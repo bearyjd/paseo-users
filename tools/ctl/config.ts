@@ -36,6 +36,29 @@ const port = z.number().int().min(1024, "port must be >= 1024").max(65535);
 export const ACKNOWLEDGEMENTS = ["shared-provider-history"] as const;
 export type Acknowledgement = (typeof ACKNOWLEDGEMENTS)[number];
 
+/** One DNS label: lower case letters, digits and inner hyphens. */
+const HOSTNAME_LABEL = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
+/** An exact hostname, or the same with one leading dot (Paseo's suffix pattern). No port, scheme, path, wildcard or specifier. */
+export const HOSTNAME_ENTRY = new RegExp(`^\\.?${HOSTNAME_LABEL}(?:\\.${HOSTNAME_LABEL})*$`);
+export const MAX_HOSTNAMES = 16;
+
+/** Problems with one person's hostnames list, as messages that start with the person's name. */
+export function hostnameIssues(name: string, hostnames: readonly string[]): string[] {
+  const issues: string[] = [];
+  if (hostnames.length > MAX_HOSTNAMES) issues.push(`${name}: at most ${MAX_HOSTNAMES} hostnames, got ${hostnames.length}`);
+  for (const h of hostnames) {
+    // "true" is a valid-looking label, but Paseo reads PASEO_HOSTNAMES=true as "allow every Host header".
+    if (h === "true" || h.length > 253 || !HOSTNAME_ENTRY.test(h)) {
+      issues.push(
+        `${name}: hostname ${JSON.stringify(h)} must be an exact lower-case hostname or a suffix with one leading dot ` +
+          `(for example "app.example.test" or ".example.test"): no port, scheme, path, wildcard, space or "true"`,
+      );
+    }
+  }
+  for (const h of dupes([...hostnames])) issues.push(`${name}: duplicate hostname ${JSON.stringify(h)}`);
+  return issues;
+}
+
 const PersonSchema = z
   .object({
     name: z
@@ -59,6 +82,12 @@ const PersonSchema = z
     install: z.enum(["shared", "separate"]).optional(),
     /** Provider CLIs to install for a separate person. Ids from the provider catalog. */
     providers: z.array(z.string()).optional(),
+    /**
+     * Public hostnames this person's daemon is reached by through a reverse proxy or tunnel. Paseo rejects a request whose
+     * Host header is not on its allowlist ("Invalid Host header"); these are added to it as PASEO_HOSTNAMES. Exact hostnames,
+     * or a leading-dot suffix such as ".example.test". Never `true` or a wildcard: that turns the check off.
+     */
+    hostnames: z.array(z.string()).optional(),
   })
   .strict();
 
@@ -109,6 +138,8 @@ export interface Person {
   install?: "separate";
   /** Provider ids to install; always empty unless `install` is "separate". */
   providers: string[];
+  /** Extra Host header names the daemon accepts (PASEO_HOSTNAMES). Empty means Paseo's defaults only. */
+  hostnames: string[];
 }
 
 export interface ResolvedConfig {
@@ -207,6 +238,7 @@ export function parseConfig(raw: unknown, registry: IsolationRegistry = defaultR
       ...(p.unixAccount ? { unixAccount: p.unixAccount } : {}),
       ...(separate ? { install: "separate" as const } : {}),
       providers: separate ? [...(p.providers ?? [])] : [],
+      hostnames: [...(p.hostnames ?? [])],
     };
   });
   for (const p of people) {
@@ -229,6 +261,7 @@ export function parseConfig(raw: unknown, registry: IsolationRegistry = defaultR
   };
 
   for (const p of c.people) {
+    issues.push(...hostnameIssues(p.name, p.hostnames ?? []));
     for (const a of p.acknowledge ?? []) {
       if (!(ACKNOWLEDGEMENTS as readonly string[]).includes(a)) {
         issues.push(`${p.name}: unknown acknowledge value "${a}" (known: ${ACKNOWLEDGEMENTS.join(", ")})`);
@@ -355,6 +388,8 @@ export function revalidateResolved(ctx: ResolvedConfig, registry: IsolationRegis
         ...(p.install !== undefined ? { install: p.install } : {}),
         // A resolved person always has a list; a non-separate one with entries is the error parseConfig reports.
         ...(p.install === "separate" || p.providers.length > 0 ? { providers: p.providers } : {}),
+        // A hand-built person may lack the list; validate what is there, as parseConfig would.
+        ...((p.hostnames ?? []).length > 0 ? { hostnames: p.hostnames } : {}),
         acknowledge: ["shared-provider-history"],
       })),
     },

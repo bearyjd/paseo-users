@@ -14,6 +14,8 @@ export interface UnitInput {
   envFile: string;
   /** Serve the bundled web UI. */
   webUi?: boolean;
+  /** Extra Host header names the daemon accepts, as PASEO_HOSTNAMES. Validated by the config; never `true` or a wildcard. */
+  hostnames?: string[];
   /** PATH for the daemon (same-user only). */
   environmentPath?: string;
   /** Optional extra EnvironmentFile (prefixed with "-" so a missing file is fine). */
@@ -37,6 +39,7 @@ export function renderUnit(i: UnitInput): string {
     `Environment=PASEO_LISTEN=${i.listen}`,
     "Environment=PASEO_RELAY_ENABLED=false",
     ...(i.webUi ? ["Environment=PASEO_WEB_UI_ENABLED=true"] : []),
+    ...(i.hostnames && i.hostnames.length > 0 ? [`Environment=PASEO_HOSTNAMES=${i.hostnames.join(",")}`] : []),
     ...(i.environmentPath ? [`Environment=PATH=${i.environmentPath}`] : []),
     `EnvironmentFile=${i.envFile}`,
   ];
