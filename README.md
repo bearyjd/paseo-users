@@ -153,7 +153,7 @@ Planned, in this order within each track. No dates.
 
 1. Verify separate mode, `migrate` and `revoke` on a real host.
 2. Manage people from a Paseo screen: read-only status first, then changes you confirm one at a time. Root steps stay in
-   a terminal. The [plan is in review](https://github.com/bearyjd/paseo-users/pull/12).
+   a terminal. See the [plan](docs/16-admin-ui-plan.md).
 
 **One daemon with accounts**
 
