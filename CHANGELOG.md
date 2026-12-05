@@ -10,6 +10,9 @@ Still a pre-release: on stock Paseo the plugin enforces nothing.
 
 ### Added
 - Separate installs (`add --separate`, `migrate`, mode in `list`; `docs/12`, `docs/13`); supersedes the `--separate` refusal in 0.1.0. Unverified on a real host.
+- `hostnames` per person (`add --hostnames`, `paseo-users hostnames <name> [--set|--clear]`, `docs/13-cli.md`): lists the public
+  hostnames a daemon is reached by through a proxy or tunnel, rendered into the unit as `PASEO_HOSTNAMES`. Without it Paseo
+  answers `{"error":"Invalid Host header"}` for any name that is not `localhost` or an IP address.
 
 ### Changed
 - Supported Paseo range is now `>=0.17.4 <0.20.0` (was `<0.18.0`, so 0.1.0 does not run on Paseo 0.18 or 0.19).

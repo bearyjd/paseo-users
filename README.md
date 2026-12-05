@@ -38,7 +38,7 @@ external identity provider required. Apache-2.0.
 - Admin-managed allowances for profiles, sandboxes, providers, credential **references**, hosts.
 - Fail-closed mapping to Paseo daemon permissions; read-only Profiles context + deny-by-default request evaluator.
 - JSON store with atomic writes, 0600 files, migration with backup and rollback.
-- 737 unit tests. Probes for the blockers on stock Paseo and for plugin load (run on 0.17.4, 0.18.2 and 0.19.1), two same-user daemons (0.19.1), and 11 end-to-end checks on a daemon built from the existing core branch (run 2026-12-04, branch not rebased).
+- 779 unit tests. Probes for the blockers on stock Paseo and for plugin load (run on 0.17.4, 0.18.2 and 0.19.1), two same-user daemons (0.19.1), and 11 end-to-end checks on a daemon built from the existing core branch (run 2026-12-04, branch not rebased).
 
 ## What does not work yet
 
