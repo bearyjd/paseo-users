@@ -88,6 +88,11 @@ const PersonSchema = z
      * or a leading-dot suffix such as ".example.test". Never `true` or a wildcard: that turns the check off.
      */
     hostnames: z.array(z.string()).optional(),
+    /**
+     * Same-user only. A folder set aside for this person's projects: created 0700 and used as the daemon's working
+     * directory. Keeps people's files apart by layout. It is NOT access control: every daemon runs as the same Linux user.
+     */
+    workspaceRoot: absPath("workspaceRoot").optional(),
   })
   .strict();
 
@@ -140,6 +145,8 @@ export interface Person {
   providers: string[];
   /** Extra Host header names the daemon accepts (PASEO_HOSTNAMES). Empty means Paseo's defaults only. */
   hostnames: string[];
+  /** Same-user only: this person's own project folder (layout, not access control). */
+  workspaceRoot?: string;
 }
 
 export interface ResolvedConfig {
@@ -239,6 +246,7 @@ export function parseConfig(raw: unknown, registry: IsolationRegistry = defaultR
       ...(separate ? { install: "separate" as const } : {}),
       providers: separate ? [...(p.providers ?? [])] : [],
       hostnames: [...(p.hostnames ?? [])],
+      ...(p.workspaceRoot !== undefined ? { workspaceRoot: p.workspaceRoot } : {}),
     };
   });
   for (const p of people) {
@@ -351,6 +359,37 @@ export function parseConfig(raw: unknown, registry: IsolationRegistry = defaultR
   }
   for (const h of dupes(homes)) issues.push(`duplicate PASEO_HOME: ${h}`);
 
+  // Workspace roots. Everything wrong is an error, never silently ignored or "fixed".
+  const rooted = people.filter((p) => p.workspaceRoot !== undefined);
+  for (const p of rooted) {
+    const root = p.workspaceRoot as string;
+    if (p.isolation !== DEFAULT_ISOLATION) {
+      issues.push(`${p.name}: workspaceRoot is only valid with isolation "${DEFAULT_ISOLATION}" (a unix-account person has a home of their own)`);
+      continue;
+    }
+    if (isInside(root, c.userHome)) issues.push(`${p.name}: workspaceRoot ${root} is, or contains, your home ${c.userHome}`);
+    if (isInside(c.userHome, root) && posix.relative(c.userHome, root).split("/")[0]?.startsWith(".")) {
+      issues.push(`${p.name}: workspaceRoot ${root} is inside a hidden directory of your home; logins and keys live there`);
+    }
+    for (const [label, other] of [["the default ~/.paseo", defaultHome], ["homeBase", homeBase], ...homes.map((h) => ["a PASEO_HOME", h] as const)] as const) {
+      if (isInside(root, other) || isInside(other, root)) {
+        issues.push(`${p.name}: workspaceRoot ${root} equals, contains or is inside ${label} ${other}`);
+      }
+    }
+    if (isInside(root, c.paseoBinary) || isInside(c.paseoBinary, root)) {
+      issues.push(`${p.name}: workspaceRoot ${root} equals, contains or is inside paseoBinary ${c.paseoBinary}`);
+    }
+  }
+  for (let i = 0; i < rooted.length; i++) {
+    for (let j = i + 1; j < rooted.length; j++) {
+      const a = rooted[i]!;
+      const b = rooted[j]!;
+      if (isInside(a.workspaceRoot as string, b.workspaceRoot as string) || isInside(b.workspaceRoot as string, a.workspaceRoot as string)) {
+        issues.push(`${a.name} and ${b.name}: workspaceRoot ${a.workspaceRoot} and ${b.workspaceRoot} overlap; each person needs a folder of their own`);
+      }
+    }
+  }
+
   if (issues.length > 0) throw new ConfigError(issues);
   return ctx;
 }
@@ -386,6 +425,7 @@ export function revalidateResolved(ctx: ResolvedConfig, registry: IsolationRegis
         port: p.port,
         ...(p.unixAccount !== undefined ? { unixAccount: p.unixAccount } : {}),
         ...(p.install !== undefined ? { install: p.install } : {}),
+        ...(p.workspaceRoot !== undefined ? { workspaceRoot: p.workspaceRoot } : {}),
         // A resolved person always has a list; a non-separate one with entries is the error parseConfig reports.
         ...(p.install === "separate" || p.providers.length > 0 ? { providers: p.providers } : {}),
         // A hand-built person may lack the list; validate what is there, as parseConfig would.

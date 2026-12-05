@@ -1,13 +1,38 @@
 # Changelog
 
-All notable changes. Format follows Keep a Changelog; versions follow SemVer once 0.1.0 is cut.
+All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
 ### Added
+- `workspaceRoot` for same-user people (`add --workspace-root`, `workspace <name> --root|--clear`, `docs/15-workspaces.md`):
+  a project folder of their own, created 0700 and used as the daemon's working directory. Layout only, not access control.
+  Refuses overlapping or unsafe folders. Real-host behaviour is unverified; levels 2 and 3 are plans only.
+  Symbolic links in the path are refused when applying, and an existing folder is changed to mode 0700.
+
+## [0.2.1] - 2026-12-05
+
+Wording only; the plugin behaves as in 0.2.0 and enforces nothing on stock Paseo.
+
+### Changed
+- `OVERVIEW.md`, `README.md` and the manifest description now say what problem the project addresses, how each mode
+  works, what is and is not protected, and what is planned.
+
+## [0.2.0] - 2026-12-05
+
+Still a pre-release: on stock Paseo the plugin enforces nothing.
+
+### Added
+- Separate installs (`add --separate`, `migrate`, mode in `list`; `docs/12`, `docs/13`); supersedes the `--separate` refusal in 0.1.0. Unverified on a real host.
 - `hostnames` per person (`add --hostnames`, `paseo-users hostnames <name> [--set|--clear]`, `docs/13-cli.md`): lists the public
   hostnames a daemon is reached by through a proxy or tunnel, rendered into the unit as `PASEO_HOSTNAMES`. Without it Paseo
   answers `{"error":"Invalid Host header"}` for any name that is not `localhost` or an IP address.
+
+### Changed
+- Supported Paseo range is now `>=0.17.4 <0.20.0` (was `<0.18.0`, so 0.1.0 does not run on Paseo 0.18 or 0.19).
+  Plugin load and the stock-daemon blocker probes were run on 0.17.4, 0.18.2 and 0.19.1.
+- `@getpaseo/plugin` development dependency pinned to 0.19.1.
+- `OVERVIEW.md` rewritten: what the installed plugin does, what the command line tool can change, and data access.
 
 ## [0.1.0] - 2026-11-27
 
@@ -41,4 +66,3 @@ core code has been changed in this repository. See `docs/07-roadmap.md` and `doc
 - Fail-closed daemon-permission mapping and Profiles integration contract v1.
 - Plugin entry with a read-only `users.status.get` RPC reporting `enforcement: "none"`.
 - Disposable-daemon probes confirming upstream blockers and plugin load.
-- Separate installs (`add --separate`, `migrate`, mode in `list`; `docs/12`, `docs/13`); supersedes the `--separate` refusal above. Unverified on a real host.

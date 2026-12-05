@@ -1,75 +1,195 @@
 # paseo-users
 
-Multi-user authentication and access management for [Paseo](https://paseo.sh): accounts, roles, sessions,
-per-user project/session authorization and a versioned contract for the Profiles plugin. Self-hosted, no cloud or
-external identity provider required. Apache-2.0.
+[![CI](https://github.com/bearyjd/paseo-users/actions/workflows/ci.yml/badge.svg)](https://github.com/bearyjd/paseo-users/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/bearyjd/paseo-users?include_prereleases)](https://github.com/bearyjd/paseo-users/releases)
+[![Paseo](https://img.shields.io/badge/Paseo-0.17.4%20to%200.19-informational)](paseo-plugin.json)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-> ## ⚠️ Status: pre-release. Not deployed, and not a boundary for developers yet.
->
-> On the local core branch (`feat/users-admission`, not pushed) administrators sign in as distinct principals and
-> the shared-password bypass is closed. **Developer accounts are refused** until core can scope resources.
-> Against stock Paseo, installing the plugin enforces nothing.
->
-> Paseo today admits one shared principal (`owner`) with every permission, plugin RPC handlers receive no caller
-> identity, and no handler checks resource ownership. A plugin cannot fix any of that. What exists here is the
-> **identity and authorization kernel** (tested) and a **verified list of the Paseo core changes** needed before
-> any login screen would be a security boundary. Installing the plugin enforces nothing and says so
-> (`users.status.get` → `enforcement: "none"`).
->
-> **Do not describe this as secure multi-tenancy.** Even with the core changes, agents running under the same Unix
-> account can read each other's files; real isolation needs separate accounts, containers or VMs.
-> See `docs/02-sdk-capability-matrix.md` and `docs/04-threat-model.md`.
+Share one machine running [Paseo](https://paseo.sh) without sharing everything in it. Self-hosted, with no cloud or
+external identity provider.
 
-## Two modes
+> [!WARNING]
+> **Pre-release. This is not secure multi-tenancy.** The plugin enforces nothing on a stock Paseo daemon. What you can
+> use today is the `paseo-users` command, and its shared mode is not a security boundary.
 
-1. **Daemon per person** (priority, no core changes): one Paseo daemon per person on the same host, either under your
-   current Linux user (shared LLM logins, data separation only) or under separate Linux users (OS isolation). Plan and
-   render with the `paseo-users` command (`docs/13-cli.md`, built from `tools/ctl`); see `docs/11-daemon-per-person-runbook.md`.
-   Never applied to a real host yet.
-2. **Single daemon, many users** (needs core changes): the identity kernel below plus the `feat/users-admission` core branch.
+## The problem
 
-## What works now
+Paseo has one owner. Everyone who holds the daemon password is that owner, with every permission. There are no accounts,
+so one person can see another's projects and sessions, open files in any directory the daemon can read, and change the
+daemon's settings. [`probes/blockers.probe.ts`](probes/blockers.probe.ts) reproduces this on a throwaway daemon.
 
-- Accounts with scrypt password hashes; admin-created accounts, invitations and admin-assisted resets.
-- Login sessions: 256-bit tokens (hash stored), idle and absolute expiry, per-device revoke, revoke-all.
-- Brute-force protection, equal-work failures, audit log.
-- Roles → permissions (`administrator`, `developer`), delegation bound, last-admin guard.
-- Project ownership/sharing and coding-session ownership decisions; revoking a share cuts dependent sessions.
-- Admin-managed allowances for profiles, sandboxes, providers, credential **references**, hosts.
-- Fail-closed mapping to Paseo daemon permissions; read-only Profiles context + deny-by-default request evaluator.
-- JSON store with atomic writes, 0600 files, migration with backup and rollback.
-- 221 unit tests; 21 probes (probe count last checked before 0.1.0, not re-run for it): blockers on stock Paseo, plugin load, and 11 end-to-end checks on a daemon built from the core branch.
+## How this project solves it
 
-## What does not work yet
+| Approach | How | Paseo changes | State |
+| --- | --- | --- | --- |
+| **One daemon per person** | The `paseo-users` command plans a daemon for each person | None | Usable. Limited real-host use |
+| **One daemon with accounts** | An identity kernel plus changes to Paseo core | Required, not published | Administrators only |
 
-Everything that needs the daemon to cooperate: authenticating connections, per-user listings/events/terminals/files,
-live-socket revocation, login/admin UI, device pairing ↔ user. See `docs/05-core-extension-requirements.md`
-(proposal only; **no Paseo core code has been changed**) and `docs/07-roadmap.md` for the decision on how to proceed.
+The **plugin** itself only registers `users.status.get`, which reports `enforcement: "none"` and what is still missing.
 
-## Install (disposable daemons only)
+## How it works
 
-Release 0.1.0 is a pre-release. It enforces nothing on stock Paseo (`docs/14-releasing.md`). Install it into a disposable
-daemon only, as described under Develop:
+Each person gets their own `PASEO_HOME`, port and password, and adds their daemon as a host in the Paseo app.
 
-```bash
-paseo plugin install github:bearyjd/paseo-users --ref v0.1.0
+```mermaid
+flowchart LR
+  subgraph host["One Linux host"]
+    A["Daemon for ann<br/>own data, port, password"]
+    B["Daemon for bob<br/>own data, port, password"]
+  end
+  AnnApp["ann's Paseo app"] --> A
+  BobApp["bob's Paseo app"] --> B
 ```
 
-The `v0.1.0` tag exists once the release is merged and tagged. A Paseo plugin-registry listing is submitted separately
-and is not live until the registry approves it.
+1. You describe the people with `paseo-users add`.
+2. `plan` shows every step and warns about the tradeoffs.
+3. `render` writes systemd units, passwords, a review-only `apply.sh` and a plain-language notice for each person.
+4. `apply`, with two explicit flags, runs one person's steps.
+
+## Shared mode or separate mode
+
+You choose for each person.
+
+| | `--shared` | `--separate` |
+| --- | --- | --- |
+| Runs as | Your Linux user | Their own Linux user |
+| Projects, sessions and password in Paseo | Own | Own |
+| Their agents can read your files | **Yes** | No, if your file permissions deny it |
+| Past conversations saved by provider tools | **Visible to each other** | Private |
+| LLM logins | Yours, shared | Their own for each provider |
+| Setup | Mostly without root | Root, a new account and its own installs |
+| Tried on a real host | Limited | Treat as unverified |
+
+A daemon used roughly 270 MB once running, with a peak of 1.7 GB while starting (one measurement,
+[runbook](docs/11-daemon-per-person-runbook.md)).
+
+Pick **shared** for people you would trust with your Linux account, when you want to share logins and keep things tidy.
+Pick **separate** when one person must not be able to read another's files and each can sign in to their own providers.
+Check that on your host before you rely on it.
+
+## What is secure, and what is not
+
+| Claim | Shared | Separate | Evidence |
+| --- | --- | --- | --- |
+| One person's password does not open another's daemon | Yes, until an agent reads the password file | Yes | [probe](probes/two-daemons.probe.ts), same-user daemons only |
+| Each daemon has its own project list | Yes | Yes | [probe](probes/two-daemons.probe.ts), same-user daemons only |
+| Files are protected from other people's agents | **No** | By Linux file permissions | By design. Unverified on a real host |
+| Provider history is private | **No** | Yes | Shared: [measured](docs/11-daemon-per-person-runbook.md). Separate: unverified |
+
+- **Shared mode keeps people out of each other's way. It is not a lock.** An agent can read another daemon's password
+  file, your keys, your provider logins and your own `~/.paseo`.
+- **Separate mode** depends on your home not being readable by their account. The plan lists checks; you run them. It
+  does not protect against root, kernel bugs or network access between daemons. See T20 in the
+  [threat model](docs/04-threat-model.md) for a known symlink race during provisioning.
+- **Both modes:** daemon passwords are stored in plain text in owner-only files, encrypting the connection (VPN or TLS
+  proxy) is up to you, and removing a person cannot undo what was already read.
+
+### Quick start
+
+You need Linux with systemd, Node.js 22 or later, and `paseo` on your `PATH`.
+
+```bash
+git clone https://github.com/bearyjd/paseo-users.git
+cd paseo-users
+npm ci
+npm run ctl:build && npm link
+
+paseo-users init --listen 127.0.0.1
+paseo-users add ann --shared
+paseo-users add bob --shared --acknowledge-shared-history
+paseo-users plan
+paseo-users render
+```
+
+None of these commands changes your services or accounts. `render` writes the unit files, passwords and a review-only
+`apply.sh` for you to read. Use another `--listen` address if people connect from other devices.
+
+`apply` is the step that changes the host, and it needs two explicit flags. Treat `apply`, `migrate`, separate accounts
+and revocation as unverified. Read the [runbook](docs/11-daemon-per-person-runbook.md) and the
+[command reference](docs/13-cli.md) first.
+
+## The plugin
+
+```bash
+paseo plugin install git:bearyjd/paseo-users --ref v0.2.1
+```
+
+It registers `users.status.get`, which reports the version, `enforcement: "none"` and the daemon capabilities that are
+still missing. Install it to review the design or follow the work. It does not add users to your daemon. Plugins are
+trusted, unsandboxed code. See [OVERVIEW.md](OVERVIEW.md).
+
+## One daemon with accounts
+
+This is the longer-term answer: one daemon, one sign-in each, and everyone sees only their own work. A plugin cannot
+build it alone, because Paseo passes plugins no caller identity and its handlers check no ownership. See the
+[core changes](docs/05-core-extension-requirements.md) it needs.
+
+On a local core branch (`feat/users-admission`, not published), administrators sign in as distinct principals and the
+shared-password bypass is closed. Developer accounts are refused until core can limit what each account sees. Even there,
+an agent running as the daemon's user can still read the local operator credential.
+
+<details>
+<summary>What the kernel does today (unit tested, not connected to a stock daemon)</summary>
+
+- Accounts with scrypt password hashes, invitations and admin-assisted resets.
+- Login sessions with 256-bit tokens (hash stored), idle and absolute expiry, and revocation.
+- Brute-force protection, equal-work failures and an audit log.
+- `administrator` and `developer` roles, a delegation bound and a last-admin guard.
+- Project ownership and sharing, and coding-session ownership decisions.
+- Allowances for profiles, sandboxes, providers, credential references and hosts.
+- Fail-closed mapping to Paseo daemon permissions, and a read-only context for a Profiles plugin.
+- JSON store with atomic writes, owner-only files, and migration with backup and rollback.
+
+</details>
+
+Not built: login and admin screens, per-user listings, events, terminals and files, and a link between device pairing
+and users.
+
+## Roadmap
+
+Planned, in this order within each track. No dates.
+
+**Daemon per person (current priority)**
+
+1. Verify separate mode, `migrate` and `revoke` on a real host.
+2. Manage people from a Paseo screen: read-only status first, then changes you confirm one at a time. Root steps stay in
+   a terminal. The [plan is in review](https://github.com/bearyjd/paseo-users/pull/12).
+
+**One daemon with accounts**
+
+1. Sign-in step in the app and account screens.
+2. Per-user limits in Paseo core on projects, sessions, terminals and files, plus separate agent tokens. This is the
+   largest piece, and developer accounts depend on it.
+3. Run each workspace under its own account or container.
+4. Later: single sign-on, passkeys and device pairing tied to a user.
+
+Details are in the [roadmap](docs/07-roadmap.md).
 
 ## Develop
 
 ```bash
-npm install
-npm run check                       # typecheck + unit tests
-PASEO_PROBE=1 npm run test:probes   # needs `paseo` on PATH; starts a DISPOSABLE daemon (temp home, loopback, ephemeral port)
+npm ci
+npm run check                       # typecheck and unit tests
+PASEO_PROBE=1 npm run test:probes   # needs `paseo` on PATH
 ```
 
-Probes never touch `~/.paseo`, port 6767 or a running daemon. Install into a disposable daemon only, e.g. with a temp
-`PASEO_HOME` and `pluginsEnabled`; do not install on a production daemon until `docs/07-roadmap.md` approvals exist.
+Probes start a disposable daemon with a temporary home, loopback address and random port. They never touch `~/.paseo`,
+port 6767 or a running daemon. [Testing and acceptance](docs/10-testing-and-acceptance.md) lists what has and has not
+been verified.
 
 ## Documentation
 
-`docs/ARCHITECTURE.md` indexes everything: current Paseo auth architecture, SDK capability matrix, security
-architecture, threat model, upstream requirements, data model, roadmap, Profiles contract, test plan.
+| Topic | Read |
+| --- | --- |
+| Where to start | [Architecture and layout](docs/ARCHITECTURE.md) |
+| Daemon per person | [Runbook](docs/11-daemon-per-person-runbook.md), [separate installs](docs/12-separate-installs-plan.md), [commands](docs/13-cli.md) |
+| Security | [Threat model](docs/04-threat-model.md), [security architecture](docs/03-security-architecture.md) |
+| What Paseo allows today | [Auth architecture](docs/01-current-paseo-auth-architecture.md), [capability matrix](docs/02-sdk-capability-matrix.md), [core changes](docs/05-core-extension-requirements.md) |
+| Design | [Data model](docs/06-data-model.md), [Profiles contract](docs/08-profiles-integration-contract.md), [roadmap](docs/07-roadmap.md) |
+| Maintaining | [Testing](docs/10-testing-and-acceptance.md), [releasing](docs/14-releasing.md), [changelog](CHANGELOG.md) |
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+
+Licensed under [Apache-2.0](LICENSE).

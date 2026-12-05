@@ -25,6 +25,12 @@ export const sharedLayout = (p: Person, ctx: ResolvedConfig) => ({
  * agents, password, port. Agents of one daemon can read the files of every other (same uid). Not OS isolation.
  * Provider CLIs keep using the user's own home, so LLM logins are shared (UNVERIFIED per provider).
  */
+/** Every directory from the top (not "/") down to the path itself. */
+function pathComponents(path: string): string[] {
+  const parts = path.split("/").filter(Boolean);
+  return parts.map((_, i) => `/${parts.slice(0, i + 1).join("/")}`);
+}
+
 export const sameUser: IsolationStrategy = {
   id: "same-user",
 
@@ -39,6 +45,7 @@ export const sameUser: IsolationStrategy = {
 
   plan(person, ctx) {
     const n = person.name;
+    const root = person.workspaceRoot;
     const steps: Step[] = [
       {
         id: "same-user.homebase",
@@ -58,6 +65,26 @@ export const sameUser: IsolationStrategy = {
         kind: "file",
         file: { path: envFile(person, ctx), mode: "0600", secretRef: n },
       },
+      ...(root
+        ? [
+            // The config checks compare paths as text, and install -d follows a link and re-modes its target. One argv
+            // each, no shell; test ! -L also passes for a component that does not exist yet.
+            ...pathComponents(root).map((dir, i) => ({
+              id: `${n}.guard-workspace-root-${i + 1}`,
+              description: `Refuse to continue if ${dir} is a symbolic link: ${n}'s project folder would really be somewhere else`,
+              kind: "command" as const,
+              command: ["test", "!", "-L", dir],
+            })),
+            {
+              id: `${n}.workspace-root`,
+              description:
+                `Create ${n}'s project folder ${root} (0700). If it already exists, its mode is changed to 0700. Layout only: every daemon ` +
+                "runs as your Linux user, so this does not stop another person's agents from reading it.",
+              kind: "dir" as const,
+              dir: { path: root, mode: "0700" },
+            },
+          ]
+        : []),
       {
         id: "same-user.unit-dir",
         description: `Create the systemd user unit directory ${unitDir(ctx)}`,
@@ -80,6 +107,7 @@ export const sameUser: IsolationStrategy = {
             ...(ctx.webUi ? { webUi: true } : {}),
             ...(person.hostnames.length > 0 ? { hostnames: person.hostnames } : {}),
             ...(ctx.environmentPath ? { environmentPath: ctx.environmentPath } : {}),
+            ...(root ? { workingDirectory: root } : {}),
           }),
         },
       },
@@ -129,7 +157,7 @@ export const sameUser: IsolationStrategy = {
         description:
           "MANUAL: same-user mode cannot stop a revoked person's agents from reading your files while they had access, " +
           "and stopping the unit may not end every process an agent started. Check with: ps -u \"$(id -un)\". " +
-          "Their data stays in " + home(person, ctx) + " until you remove it.",
+          "Their data stays in " + home(person, ctx) + (person.workspaceRoot ? ` and their project files in ${person.workspaceRoot}` : "") + " until you remove it.",
         kind: "manual",
       },
     ];
@@ -162,6 +190,21 @@ export const sameUser: IsolationStrategy = {
           unitPath(person, ctx),
           unitPath(other, ctx),
         ],
+      });
+    }
+    if (person.workspaceRoot) {
+      steps.push({
+        id: `${person.name}.verify-workspace-root`,
+        description: `${person.name}'s project folder exists and is a directory (the mode is not checked; run: ls -ld)`,
+        kind: "command",
+        command: ["test", "-d", person.workspaceRoot],
+      });
+      steps.push({
+        id: `${person.name}.verify-workspace-scope`,
+        description:
+          `MANUAL: ${person.name}'s projects must be added from ${person.workspaceRoot}. Paseo does not stop a person adding another ` +
+          "path, and same-user agents can read each other's folders. This is layout, not access control. Both are UNVERIFIED on a real host.",
+        kind: "manual",
       });
     }
     steps.push({

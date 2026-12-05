@@ -18,6 +18,8 @@ export interface UnitInput {
   hostnames?: string[];
   /** PATH for the daemon (same-user only). */
   environmentPath?: string;
+  /** Working directory for the daemon and what it starts (same-user only). The directory must exist before the unit starts. */
+  workingDirectory?: string;
   /** Optional extra EnvironmentFile (prefixed with "-" so a missing file is fine). */
   optionalEnvFile?: string;
 }
@@ -42,6 +44,7 @@ export function renderUnit(i: UnitInput): string {
     ...(i.hostnames && i.hostnames.length > 0 ? [`Environment=PASEO_HOSTNAMES=${i.hostnames.join(",")}`] : []),
     ...(i.environmentPath ? [`Environment=PATH=${i.environmentPath}`] : []),
     `EnvironmentFile=${i.envFile}`,
+    ...(i.workingDirectory ? [`WorkingDirectory=${i.workingDirectory}`] : []),
   ];
   if (i.optionalEnvFile) lines.push(`EnvironmentFile=-${i.optionalEnvFile}`);
   lines.push(

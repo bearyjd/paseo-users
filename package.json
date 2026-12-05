@@ -1,6 +1,6 @@
 {
   "name": "paseo-users",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Multi-user authentication and access management for Paseo (identity + authorization kernel, Paseo plugin, core-extension requirements).",
   "license": "Apache-2.0",
@@ -38,7 +38,7 @@
     "ctl:build": "tsc tools/ctl/bin.ts --rootDir tools --outDir dist/tools --target ES2022 --module ESNext --moduleResolution Bundler --lib ES2023 --types node --strict --noUncheckedIndexedAccess --skipLibCheck --verbatimModuleSyntax && node -e \"require('node:fs').chmodSync('dist/tools/ctl/bin.js', 0o755)\""
   },
   "devDependencies": {
-    "@getpaseo/plugin": "0.17.4",
+    "@getpaseo/plugin": "0.19.1",
     "@types/node": "^22.10.0",
     "@types/ws": "^8.18.2",
     "typescript": "^5.9.3",

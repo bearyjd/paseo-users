@@ -28,8 +28,8 @@ and revocation. Treat each as unverified until done. Apply by hand, one person a
 ## What this is
 
 One Paseo daemon per person on one host. Each daemon has its own `PASEO_HOME`, port and password. Each person adds
-their own daemon as a host in the app. The tool **plans and renders only**: it writes a plan, unit files, a review-only
-`apply.sh` and the passwords into an output directory you choose. It never starts, stops or contacts a daemon.
+their own daemon as a host in the app. The planning commands **plan and render only**: they write a plan, unit files, a review-only
+`apply.sh` and the passwords into an output directory you choose. They never start, stop or contact a daemon. `apply` and `revoke --apply` do change the host (`13-cli.md`).
 
 This is independent of the single-daemon core-extension mode (`07-roadmap.md`, Path A). It needs no core change, no
 plugin and no `paseo-users` kernel. Use one or the other for a given person.
@@ -58,6 +58,7 @@ Podman) is one new file plus one line in `registry.ts`. The planner does not cha
 - If your existing daemon runs as the same user, same-user agents can read its `~/.paseo`, including its credentials.
   List it under `existingDaemons`; the planner warns.
 - Revoking a person stops their daemon and rotates their password. It cannot undo what their agents could already read.
+- A person can have a project folder of their own (`workspaceRoot`, [15](15-workspaces.md)). It separates files by layout. It does not stop another person's agents reading it.
 
 **Shared provider history (measured).** Because all `same-user` daemons use one Linux user's home, provider-native session
 history is shared too. A second daemon's `fetch_recent_provider_sessions` returned 20 recent sessions (the default page
