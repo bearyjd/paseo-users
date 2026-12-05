@@ -2,7 +2,7 @@
 
 Read in this order (plan for shared + separate installs: `12-separate-installs-plan.md`): `01` current Paseo auth → `02` capability matrix → `03` security architecture → `04` threat model →
 `05` core-extension requirements → `06` data model → `07` roadmap/decision → `08` Profiles contract → `10` testing.
-Also: `11` daemon-per-person runbook, `13` the `paseo-users` command, `14` releasing and listing.
+Also: `11` daemon-per-person runbook, `13` the `paseo-users` command, `14` releasing and listing, `15` file workspaces for same-user people.
 
 ## Components
 
