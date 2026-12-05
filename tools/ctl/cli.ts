@@ -366,10 +366,11 @@ function failureState(plan: Plan, out: string, failedId: string | undefined, exe
           ? `The move itself failed: mv across file systems copies and then deletes, so check BOTH the old and the new PASEO_HOME for a partial copy before you restart anything.\n`
           : `A step that already ran (see ok above) may have created the account; check before you start it again: the account steps cannot be repeated.\n`),
     );
-  } else if (failedId !== undefined && failedId.includes(".guard-workspace-root-")) {
+  } else if (failedId !== undefined && /\.guard-workspace-(root|home)-/.test(failedId)) {
     // A read-only check before install -d. Running the later steps by hand would bypass it, so they are not listed.
     lines.push(
-      `The project folder was not touched. Remove the symbolic link or set the real path (paseo-users workspace), then render and run apply again. ` +
+      `The project folder was not touched. Set the real path (paseo-users workspace <name> --root <abs>, or userHome in the config), then render and run apply again. ` +
+        `Remove the link instead only if you created the link yourself: some systems use links for directories such as /home. ` +
         `Do not run the later steps from apply.sh by hand: that skips this check.\n`,
     );
     return lines.join("");
@@ -711,7 +712,8 @@ async function cmdWorkspace(args: string[], io: CliIo): Promise<number> {
     io.stdout(
       after?.install === "separate"
         ? `${name} is no longer same-user. If they are moving from a shared daemon, the next step is: paseo-users migrate ${name}\n` +
-            `The new account cannot open the old folder (yours, mode 0700). Move the files yourself first.\n`
+            `The new account cannot open the old folder (yours, mode 0700). After migrate, copy the files into the new account (needs root); ` +
+            `projects already added in Paseo still point at the old path.\n`
         : `${name} is no longer same-user: do not apply until you have read docs/11. The other account cannot open the old folder.\n`,
     );
     return 0;

@@ -8,7 +8,8 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 - `workspaceRoot` for same-user people (`add --workspace-root`, `workspace <name> --root|--clear`, `docs/15-workspaces.md`):
   a project folder of their own, created 0700 and used as the daemon's working directory. Layout only, not access control.
   Refuses overlapping or unsafe folders. Real-host behaviour is unverified; levels 2 and 3 are plans only.
-  Symbolic links in the path are refused when applying, and an existing folder is changed to mode 0700.
+  A symbolic link in the folder path or in the path to your home is refused when applying, and an existing folder is changed to mode 0700.
+  Common temporary and system directories and `environmentPath` entries are refused.
 
 ## [0.2.1] - 2026-12-05
 
