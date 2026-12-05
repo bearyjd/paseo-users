@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes. Format follows Keep a Changelog; versions follow SemVer once 0.1.0 is cut.
+All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
