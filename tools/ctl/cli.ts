@@ -366,6 +366,13 @@ function failureState(plan: Plan, out: string, failedId: string | undefined, exe
           ? `The move itself failed: mv across file systems copies and then deletes, so check BOTH the old and the new PASEO_HOME for a partial copy before you restart anything.\n`
           : `A step that already ran (see ok above) may have created the account; check before you start it again: the account steps cannot be repeated.\n`),
     );
+  } else if (failedId !== undefined && failedId.includes(".guard-workspace-root-")) {
+    // A read-only check before install -d. Running the later steps by hand would bypass it, so they are not listed.
+    lines.push(
+      `The project folder was not touched. Remove the symbolic link or set the real path (paseo-users workspace), then render and run apply again. ` +
+        `Do not run the later steps from apply.sh by hand: that skips this check.\n`,
+    );
+    return lines.join("");
   } else {
     lines.push(`apply is not resumable: a second run stops at the first step that cannot be repeated. Steps after it are listed below; they are in ${join(out, "apply.sh")}.\n`);
   }
@@ -690,13 +697,24 @@ async function cmdWorkspace(args: string[], io: CliIo): Promise<number> {
     return 0;
   }
   const next: RawConfig = { ...raw, people: people.map((x) => (x === person ? (clear ? without : { ...without, workspaceRoot: root as string }) : x)) };
-  parseConfig(next); // refuses (ConfigError) before anything is written
+  const after = parseConfig(next).people.find((x) => x.name === name); // refuses (ConfigError) before anything is written
   await writeRawConfig(store.file, next, store.ownDir);
   if (clear) {
     io.stdout(`Removed the project folder from ${name}'s config. The host is NOT changed: the folder and its files stay where they are.\n`);
   } else {
     io.stdout(`Set ${name}'s project folder. The host was not changed.\n${WORKSPACE_NOTE}`);
     io.stdout(`Projects ${name} already added elsewhere are not moved.\n`);
+  }
+  // Only --clear can reach someone who is no longer same-user (the config refuses a folder for them). apply would then
+  // be a fresh separate install beside the old shared daemon.
+  if (after?.isolation !== "same-user") {
+    io.stdout(
+      after?.install === "separate"
+        ? `${name} is no longer same-user. If they are moving from a shared daemon, the next step is: paseo-users migrate ${name}\n` +
+            `The new account cannot open the old folder (yours, mode 0700). Move the files yourself first.\n`
+        : `${name} is no longer same-user: do not apply until you have read docs/11. The other account cannot open the old folder.\n`,
+    );
+    return 0;
   }
   io.stdout(
     `Next: paseo-users render, read apply.sh, then: paseo-users apply ${name} --yes --i-understand-this-changes-the-host\n` +

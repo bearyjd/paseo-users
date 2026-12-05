@@ -1,10 +1,10 @@
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { ConfigError, parseConfig } from "../../tools/ctl/config.js";
 import { renderNotice } from "../../tools/ctl/notice.js";
 import { planHost, planRevoke } from "../../tools/ctl/plan.js";
 import { sandbox } from "./cli-helpers.js";
-import { cfg } from "./helpers.js";
+import { cfg, FakeRunner } from "./helpers.js";
 
 const two = (a: Record<string, unknown>, b: Record<string, unknown> = {}) =>
   cfg({ people: [{ name: "ann", ...a }, { name: "bob", ...b }] });
@@ -187,6 +187,32 @@ describe("paseo-users add --workspace-root and workspace", () => {
     expect(r.out).toMatch(/has no project folder/);
     expect(r.out).not.toMatch(/Removed/);
     expect(await readFile(s.configFile, "utf8")).toBe(before);
+  });
+
+  it("points someone who is moving to a separate account at migrate, never at apply", async () => {
+    const s = await ready();
+    await s.run(["add", "ann", "--shared", "--workspace-root", "/srv/work/ann"]);
+    const config = await stored(s.configFile);
+    Object.assign(config.people[0]!, { isolation: "unix-account", unixAccount: "acct-ann", install: "separate", providers: ["claude"], port: 7100 });
+    await writeFile(s.configFile, JSON.stringify({ ...config, paseoVersion: "0.17.4" }));
+    const r = await s.run(["workspace", "ann", "--clear"]);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("paseo-users migrate ann");
+    expect(r.out).not.toMatch(/paseo-users apply|systemctl --user restart/);
+    expect(r.out).toMatch(/new account cannot open/);
+  });
+
+  it("after a failed link check, says the folder was not touched and to run apply again", async () => {
+    const s = await ready();
+    await s.run(["add", "ann", "--shared", "--workspace-root", "/srv/work/ann"]);
+    await s.run(["render"]);
+    const runner = new FakeRunner((argv) => argv[0] === "test" && argv[3] === "/srv/work");
+    const r = await s.run(["apply", "ann", "--yes", "--i-understand-this-changes-the-host"], { runner });
+    expect(r.code).not.toBe(0);
+    const text = r.out + r.err;
+    expect(text).toMatch(/folder was not touched/);
+    expect(text).toMatch(/run apply again/);
+    expect(text).not.toMatch(/not resumable/);
   });
 
   it("remove names the folder it leaves behind", async () => {

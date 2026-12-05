@@ -23,7 +23,7 @@ For a person you do not trust with your files, use `add <name> --separate`. That
 ## Level 1: what is built
 
 ```bash
-paseo-users add bob --shared --workspace-root "$HOME/work/bob"
+paseo-users add bob --shared --workspace-root "$HOME/work/bob" --acknowledge-shared-history
 paseo-users workspace ann --root "$HOME/work/ann"      # an existing person
 paseo-users workspace ann --clear
 ```
@@ -42,9 +42,9 @@ restart a running daemon: run `systemctl --user restart paseo-<name>.service` af
 - Verify steps: `test -d <root>`, plus a manual note that this is layout and not access control.
 - Revoke and `remove` never delete the folder. Both name it.
 - The person's notice page says they have a folder of their own and that it is not a lock. It names no path.
-- A separate person cannot have `workspaceRoot`, so hand-editing someone to separate is refused until you clear it.
-  `remove` then `add --separate` drops it, and the new account cannot open the old folder (yours, mode 0700). Move the files
-  yourself first.
+- A separate person cannot have `workspaceRoot`, so hand-editing someone to separate is refused until you clear it
+  (`workspace <name> --clear`, then `migrate`). `remove` then `add --separate` drops it too. Either way the new account
+  cannot open the old folder (yours, mode 0700). Move the files yourself first.
 
 **Not verified:** that Paseo uses the daemon's working directory for anything. I have not
 checked whether new projects or agents default to it, or even tested that systemd starts the daemon there. Until you check, tell each person to add projects from their folder.
