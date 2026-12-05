@@ -7,7 +7,7 @@ Do not rely on it to separate mutually untrusting users.
 
 ## Supported versions
 
-Only the latest release (0.1.x) is looked at. 0.1.0 is a pre-release that enforces nothing on stock Paseo.
+Only the latest release (0.2.x) is looked at. 0.2.0 is a pre-release that enforces nothing on stock Paseo.
 
 ## Reporting a vulnerability
 

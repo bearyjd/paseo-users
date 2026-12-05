@@ -14,7 +14,7 @@ describe.skipIf(!enabled)("plugin loads in a real daemon", () => {
   let harness: Harness;
   beforeAll(async () => {
     harness = await startDisposableDaemon(cli(), {
-      config: { pluginsEnabled: true, plugins: { "paseo-users": { source: "directory", path: process.cwd(), enabled: true } } },
+      config: { pluginsEnabled: true, plugins: { "paseo-users": { source: "directory", path: process.env.PASEO_PROBE_PLUGIN_DIR ?? process.cwd(), enabled: true } } },
     });
   });
   afterAll(async () => { await harness?.stop(); });
