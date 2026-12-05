@@ -1,7 +1,8 @@
 # 02 — Plugin SDK capability matrix
 
 What can be done **entirely in a plugin**, what needs a **core change**, and what is **impossible without
-leaving the single-uid trust model**. Verified against Paseo 0.17.5 / SDK 0.17.4. Evidence is in
+leaving the single-uid trust model**. Verified against Paseo 0.17.5 / SDK 0.17.4; the *(probe)* rows were re-run on 0.18.2 and 0.19.1 (2026-12-04), the source
+citations were not re-read. Evidence is in
 `01-current-paseo-auth-architecture.md`; *(probe)* means `probes/blockers.probe.ts` confirms it on a disposable
 daemon.
 
