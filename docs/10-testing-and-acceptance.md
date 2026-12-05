@@ -61,7 +61,9 @@ Until 1, 2, 4, 5 and the corresponding disposable-instance tests pass, documenta
 - Open sockets outlive login-token idle expiry: the token is checked at connect and on API calls, not on every frame. Revocation (disable, logout, admin revoke) closes sockets; plain expiry does not.
 - Provider-mode behaviour with the relay, Hub and connected-host paths beyond reading source.
 
-- Behavior on Paseo versions other than 0.17.4 runtime / 0.17.5 source.
+- Behavior on Paseo versions other than 0.17.4 runtime / 0.17.5 source, except: plugin load and `blockers.probe.ts` also pass on
+  0.18.2 and 0.19.1 (run 2026-12-04). `two-daemons.probe.ts` passes on 0.19.1. `core-branch.probe.ts` passes (11 checks) against
+  the existing core branch, which was not rebased.
 - Real-world scrypt latency on the target host's CPU (N=2^17 measured ~230 ms on the development machine).
 - Whether plugin processes can read `users.json` by design on the target host (they can; same uid) — covered by T9, not tested.
 - Relay, Hub and connected-host admission paths beyond reading source.
