@@ -102,6 +102,40 @@ describe("workspaceRoot in the config", () => {
     expect(issues(two({ workspaceRoot: "/opt/paseo" })).join("\n")).toMatch(/paseoBinary/);
   });
 
+  it.each(["/tmp/ann", "/var/tmp/ann", "/etc/ann", "/usr/local/ann", "/proc/ann", "/dev/shm/ann", "/sys/ann", "/boot/ann", "/root/ann", "/run/user/1000/ann"])(
+    "refuses a temporary or system directory: %s",
+    (path) => {
+      expect(issues(two({ workspaceRoot: path })).join("\n")).toMatch(/temporary or system directory/);
+    },
+  );
+
+  it("still allows mounted drives, other data directories and folders inside your home", () => {
+    for (const path of ["/run/media/disk/ann", "/srv/work/ann", "/var/home/shared/ann", "/tmpdata/ann", "/home/tester/work/ann"]) {
+      expect(issues(two({ workspaceRoot: path })), path).toEqual([]);
+    }
+  });
+
+  it.each([
+    ["is a PATH entry", "/home/tester/bin"],
+    ["is inside a PATH entry", "/home/tester/bin/ann"],
+    ["is a %h PATH entry", "/home/tester/tools"],
+    ["contains a PATH entry", "/srv/opt"],
+  ])("refuses a folder that %s", (_why, path) => {
+    const raw = cfg({ environmentPath: "/home/tester/bin:%h/tools:/srv/opt/bin:/usr/bin", people: [{ name: "ann", workspaceRoot: path }] });
+    expect(issues(raw).join("\n")).toMatch(/environmentPath entry/);
+  });
+
+  it("checks that your home is not reached through a link either, since the home rules compare text", () => {
+    const plan = planHost(parseConfig(two({ workspaceRoot: "/srv/work/ann" })));
+    const guards = plan.steps.filter((s) => s.id.startsWith("ann.guard-workspace-home"));
+    expect(guards.map((s) => s.command)).toEqual(["/home", "/home/tester"].map((d) => ["test", "!", "-L", d]));
+    const ids = plan.steps.map((s) => s.id);
+    for (const g of guards) expect(ids.indexOf(g.id)).toBeLessThan(ids.indexOf("ann.workspace-root"));
+    // Components the folder's own guards already cover are not checked twice.
+    const inside = planHost(parseConfig(two({ workspaceRoot: "/home/tester/work/ann" })));
+    expect(inside.steps.some((s) => s.id.startsWith("ann.guard-workspace-home"))).toBe(false);
+  });
+
   it("refuses two people whose folders are equal or nested, in either order", () => {
     for (const [a, b] of [["/srv/w/x", "/srv/w/x"], ["/srv/w", "/srv/w/bob"], ["/srv/w/ann", "/srv/w"]] as const) {
       expect(issues(two({ workspaceRoot: a }, { workspaceRoot: b })).join("\n")).toMatch(/overlap/);
@@ -200,6 +234,8 @@ describe("paseo-users add --workspace-root and workspace", () => {
     expect(r.out).toContain("paseo-users migrate ann");
     expect(r.out).not.toMatch(/paseo-users apply|systemctl --user restart/);
     expect(r.out).toMatch(/new account cannot open/);
+    expect(r.out).toMatch(/After migrate, copy/);
+    expect(r.out).not.toMatch(/files yourself first/);
   });
 
   it("after a failed link check, says the folder was not touched and to run apply again", async () => {
@@ -212,6 +248,7 @@ describe("paseo-users add --workspace-root and workspace", () => {
     const text = r.out + r.err;
     expect(text).toMatch(/folder was not touched/);
     expect(text).toMatch(/run apply again/);
+    expect(text).toMatch(/Set the real path.*only if you created the link/);
     expect(text).not.toMatch(/not resumable/);
   });
 

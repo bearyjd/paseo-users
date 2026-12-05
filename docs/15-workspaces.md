@@ -34,17 +34,21 @@ restart a running daemon: run `systemctl --user restart paseo-<name>.service` af
 - Config field: `workspaceRoot` on a person. Same-user only: any other isolation is an error, never ignored.
 - The plan gets a `<name>.workspace-root` step (`install -d -m 0700`) before the unit, and the unit gets
   `WorkingDirectory=<root>`. Other people's units are unchanged. **An existing folder has its mode changed to 0700.**
-- Before that step, `<name>.guard-workspace-root-*` steps refuse a symbolic link at the folder or any directory above it.
-  The refusals below compare paths as written, so use real paths, including for your home.
+- Before that step, `<name>.guard-workspace-root-*` steps refuse a symbolic link at the folder or any directory above it,
+  and `<name>.guard-workspace-home-*` steps do the same for your home. The refusals below compare paths as written, so
+  use real paths.
 - Refused (exit 2, config unchanged): a relative, non-normalized or unsafe path; your home or any parent of it; anything
   inside a hidden directory of your home (`.ssh`, `.config`, ...); the default `~/.paseo`, `homeBase` or any `PASEO_HOME`;
-  `paseoBinary` itself or any directory above it; and any two people's folders that are equal or nested.
+  `paseoBinary` itself or any directory above it; a temporary or system directory outside your home (`/tmp`, `/etc`,
+  `/usr`, `/run/user` and the like); a folder that overlaps an `environmentPath` entry; and any two people's folders that
+  are equal or nested.
 - Verify steps: `test -d <root>`, plus a manual note that this is layout and not access control.
 - Revoke and `remove` never delete the folder. Both name it.
 - The person's notice page says they have a folder of their own and that it is not a lock. It names no path.
 - A separate person cannot have `workspaceRoot`, so hand-editing someone to separate is refused until you clear it
   (`workspace <name> --clear`, then `migrate`). `remove` then `add --separate` drops it too. Either way the new account
-  cannot open the old folder (yours, mode 0700). Move the files yourself first.
+  cannot open the old folder (yours, mode 0700). After the move, copy the files into the new account (needs root).
+  Projects already added in Paseo still point at the old path.
 
 **Not verified:** that Paseo uses the daemon's working directory for anything. I have not
 checked whether new projects or agents default to it, or even tested that systemd starts the daemon there. Until you check, tell each person to add projects from their folder.

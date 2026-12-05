@@ -1,6 +1,6 @@
 # 16 — Plan: operate people from the Paseo UI
 
-Status: **plan only**. Nothing here is built. It records what setting up a second person by hand showed the tool is
+Status: **plan only**. The screen is not built; the State column says which command-line fixes are. It records what setting up a second person by hand showed the tool is
 missing, and how to move those steps into an admin screen. In the State column, evidence is a file or test path, or
 **unverified**. The incidents themselves come from one by-hand run and are not recorded elsewhere.
 
@@ -11,7 +11,7 @@ Each row is a step that had to be done outside the tool, or that failed, while s
 | # | What happened | Fix | State |
 | --- | --- | --- | --- |
 | 1 | The daemon answered `{"error":"Invalid Host header"}` for the proxy's domain name. Paseo allows only `localhost`, `*.localhost` and IP addresses by default; more names come from `PASEO_HOSTNAMES`. | per-person `hostnames`, `paseo-users hostnames` | `docs/13`, `test/ctl/hostnames.test.ts`. Not run through a real proxy: **unverified** |
-| 2 | `apply` reinstalled a unit but the running daemon kept the old environment, because the plan ends with `enable --now`. | print the restart as a separate step; the UI makes it its own confirmation | printed by `hostnames`; not yet by `apply` |
+| 2 | `apply` reinstalled a unit but the running daemon kept the old environment, because the plan ends with `enable --now`. | print the restart as a separate step; the UI makes it its own confirmation | printed by `hostnames`, `workspace` and `password`; not yet by `apply` |
 | 3 | A config written before the shared-history acknowledgement rule failed `parseConfig` with a long message. It was fixed by editing the JSON by hand. | an upgrade path that names the fix and records it only after you accept it | **not built** |
 | 4 | Changing a passphrase was five commands (write, back up, install, restart, check) with no built-in rollback. | one operation: write, back up, install, restart on request, roll back on request | **not built** |
 | 5 | The person's config and render directory sat outside the default store, so every command needed `--config` and `--out`. | `init --from` into the default store, and move the whole old render directory, `secrets/` included | **not built**. `init --from` copies the config only (`docs/13`). Without the old render directory, the next `render` generates a new password (`tools/ctl/render.ts`) that `apply` would install |
@@ -38,7 +38,7 @@ not looked into.
   directly and skip it.
 - **This conflicts with a current rule.** `docs/ARCHITECTURE.md` and `index.server.ts` say there is no account-mutating
   RPC until the daemon tells the plugin who is calling (core R2). R2 alone does not stop an agent running as your user.
-  Phase 3 either waits for it, or is an explicit
+  Phase 3 either waits until an RPC can tell you apart from your agents, or is an explicit
   exception that you approve first. An exception updates both places, `docs/03` and `docs/04`, and adds a threat for a
   prompt-injected agent calling these RPCs.
 - **Rules for every RPC.** Only narrow typed inputs, never a raw config, path or binary. Never return the contents of live
@@ -64,7 +64,8 @@ not looked into.
 3. **Operator-level changes for shared people**, each showing what it will do and asking you to confirm: add a shared
    person, hostnames, set or rotate a passphrase with backup and rollback. Depends on the decision in section 2. A restart
    is always its own confirmation, never a side effect of another. The plugin never runs privileged steps, and refuses to
-   change anything if its process is root. Unless you asked to change a password, it stops when the staged one differs from the installed one.
+   change anything if its process is root. Unless you asked to change a password, it stops when the staged one differs from the installed one. Project folders
+   (`docs/15`) stay on the command line, because RPCs take no paths.
 4. **Root steps stay outside the UI.** `useradd`, `linger`, installs into another account, `migrate`, and applying changes
    to a separate or unix-account person need root. The screen shows the exact command with a copy button. Read `apply.sh` and the files it
    installs on the host before you run it: anything running as your user can edit them, and the screen is not a review. A root helper that runs a

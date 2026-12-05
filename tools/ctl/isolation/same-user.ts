@@ -69,6 +69,15 @@ export const sameUser: IsolationStrategy = {
         ? [
             // The config checks compare paths as text, and install -d follows a link and re-modes its target. One argv
             // each, no shell; test ! -L also passes for a component that does not exist yet.
+            // The home rules compare text, so a home reached through a link would let its real path slip past them.
+            ...pathComponents(ctx.userHome)
+              .filter((dir) => !pathComponents(root).includes(dir))
+              .map((dir, i) => ({
+                id: `${n}.guard-workspace-home-${i + 1}`,
+                description: `Refuse to continue if ${dir}, part of your home, is a symbolic link: set userHome in the config to the real path`,
+                kind: "command" as const,
+                command: ["test", "!", "-L", dir],
+              })),
             ...pathComponents(root).map((dir, i) => ({
               id: `${n}.guard-workspace-root-${i + 1}`,
               description: `Refuse to continue if ${dir} is a symbolic link: ${n}'s project folder would really be somewhere else`,
