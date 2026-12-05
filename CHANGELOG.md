@@ -4,6 +4,12 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+### Added
+- `workspaceRoot` for same-user people (`add --workspace-root`, `workspace <name> --root|--clear`, `docs/15-workspaces.md`):
+  a project folder of their own, created 0700 and used as the daemon's working directory. Layout only, not access control.
+  Refuses overlapping or unsafe folders. Real-host behaviour is unverified; levels 2 and 3 are plans only.
+  Symbolic links in the path are refused when applying, and an existing folder is changed to mode 0700.
+
 ## [0.2.1] - 2026-12-05
 
 Wording only; the plugin behaves as in 0.2.0 and enforces nothing on stock Paseo.
@@ -21,9 +27,6 @@ Still a pre-release: on stock Paseo the plugin enforces nothing.
 - `hostnames` per person (`add --hostnames`, `paseo-users hostnames <name> [--set|--clear]`, `docs/13-cli.md`): lists the public
   hostnames a daemon is reached by through a proxy or tunnel, rendered into the unit as `PASEO_HOSTNAMES`. Without it Paseo
   answers `{"error":"Invalid Host header"}` for any name that is not `localhost` or an IP address.
-- `workspaceRoot` for same-user people (`add --workspace-root`, `workspace <name> --root|--clear`, `docs/15-workspaces.md`):
-  a project folder of their own, created 0700 and used as the daemon's working directory. Layout only, not access control.
-  Refuses overlapping or unsafe folders. Real-host behaviour is unverified; levels 2 and 3 are plans only.
 
 ### Changed
 - Supported Paseo range is now `>=0.17.4 <0.20.0` (was `<0.18.0`, so 0.1.0 does not run on Paseo 0.18 or 0.19).

@@ -18,26 +18,33 @@ So a "separate workspace" under one user is one of three different things. Pick 
 | 2. Daemon-enforced paths (core R4) | A scoped person's file, project and terminal calls must resolve inside their registered workspace; `project.add` limited to allowed roots | The Paseo UI and API wandering into someone else's folder | Plan below. **Needs your approval** (changes Paseo core) |
 | 3. Per-agent sandbox | Each agent sees only its own folder | An agent that runs `cat` on another folder | Research. Unverified, and may not be possible under one user |
 
-For a person you do not trust with your files, use `add <name> --separate`. That is a different Linux account, which is the only thing here that holds against that person's own agents.
+For a person you do not trust with your files, use `add <name> --separate`. That is a different Linux account, the only option here designed to hold against that person's own agents. It is unverified on a real host (`12`).
 
 ## Level 1: what is built
 
 ```bash
-paseo-users add bob --shared --workspace-root /srv/work/bob
-paseo-users workspace ann --root /srv/work/ann      # an existing person
+paseo-users add bob --shared --workspace-root "$HOME/work/bob"
+paseo-users workspace ann --root "$HOME/work/ann"      # an existing person
 paseo-users workspace ann --clear
 ```
 
+The folder is created by your own user, so choose a place you can write to. For an existing person, applying does not
+restart a running daemon: run `systemctl --user restart paseo-<name>.service` afterwards.
+
 - Config field: `workspaceRoot` on a person. Same-user only: any other isolation is an error, never ignored.
 - The plan gets a `<name>.workspace-root` step (`install -d -m 0700`) before the unit, and the unit gets
-  `WorkingDirectory=<root>`. Other people's units are unchanged.
+  `WorkingDirectory=<root>`. Other people's units are unchanged. **An existing folder has its mode changed to 0700.**
+- Before that step, `<name>.guard-workspace-root-*` steps refuse a symbolic link at the folder or any directory above it.
+  The refusals below compare paths as written, so use real paths, including for your home.
 - Refused (exit 2, config unchanged): a relative, non-normalized or unsafe path; your home or any parent of it; anything
   inside a hidden directory of your home (`.ssh`, `.config`, ...); the default `~/.paseo`, `homeBase` or any `PASEO_HOME`;
-  the directory of `paseoBinary`; and any two people's folders that are equal or nested.
+  `paseoBinary` itself or any directory above it; and any two people's folders that are equal or nested.
 - Verify steps: `test -d <root>`, plus a manual note that this is layout and not access control.
-- Revoke never deletes the folder. The revoke note names it.
+- Revoke and `remove` never delete the folder. Both name it.
 - The person's notice page says they have a folder of their own and that it is not a lock. It names no path.
-- A person with a folder cannot be moved to a separate install until you clear it (`migrate` requires the unix-account shape, which refuses `workspaceRoot`).
+- A separate person cannot have `workspaceRoot`, so hand-editing someone to separate is refused until you clear it.
+  `remove` then `add --separate` drops it, and the new account cannot open the old folder (yours, mode 0700). Move the files
+  yourself first.
 
 **Not verified:** that Paseo uses the daemon's working directory for anything. I have not
 checked whether new projects or agents default to it, or even tested that systemd starts the daemon there. Until you check, tell each person to add projects from their folder.

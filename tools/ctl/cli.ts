@@ -668,7 +668,7 @@ async function cmdHostnames(args: string[], io: CliIo): Promise<number> {
 }
 
 const WORKSPACE_NOTE =
-  "The project folder separates people's files by layout only. It is not access control: every same-user daemon runs as your Linux user, so an agent can still read another person's folder. UNVERIFIED on a real host.\n";
+  "The project folder separates people's files by layout only. It is not access control: every same-user daemon runs as your Linux user, so an agent can still read another person's folder. Applying creates the folder, or changes an existing folder to mode 0700; its parent must be one you can write to. UNVERIFIED on a real host.\n";
 
 /** `workspace <name> --root <abs> | --clear`: set or drop a same-user person's project folder. Config only, never the host. */
 async function cmdWorkspace(args: string[], io: CliIo): Promise<number> {
@@ -684,16 +684,24 @@ async function cmdWorkspace(args: string[], io: CliIo): Promise<number> {
   const people = raw.people ?? [];
   const person = people.find((x) => x.name === name);
   if (!person) throw new UsageError(`unknown person "${name}" (known: ${people.map((x) => x.name).join(", ") || "none"})`);
-  const { workspaceRoot: _old, ...without } = person;
+  const { workspaceRoot: old, ...without } = person;
+  if (clear && old === undefined) {
+    io.stdout(`${name} has no project folder. Nothing changed.\n`);
+    return 0;
+  }
   const next: RawConfig = { ...raw, people: people.map((x) => (x === person ? (clear ? without : { ...without, workspaceRoot: root as string }) : x)) };
   parseConfig(next); // refuses (ConfigError) before anything is written
   await writeRawConfig(store.file, next, store.ownDir);
   if (clear) {
-    io.stdout(`Removed the project folder from ${name}'s config. The host is NOT changed: the folder and its files stay where they are, and a running daemon keeps its working directory until you re-apply.\n`);
+    io.stdout(`Removed the project folder from ${name}'s config. The host is NOT changed: the folder and its files stay where they are.\n`);
   } else {
     io.stdout(`Set ${name}'s project folder. The host was not changed.\n${WORKSPACE_NOTE}`);
-    io.stdout(`Next: paseo-users render, read apply.sh, then re-apply ${name}. Projects ${name} already added elsewhere are not moved.\n`);
+    io.stdout(`Projects ${name} already added elsewhere are not moved.\n`);
   }
+  io.stdout(
+    `Next: paseo-users render, read apply.sh, then: paseo-users apply ${name} --yes --i-understand-this-changes-the-host\n` +
+      `That reinstalls the unit but does NOT restart a daemon that is already running. Restart it yourself: systemctl --user restart paseo-${name}.service\n`,
+  );
   return 0;
 }
 
@@ -704,7 +712,8 @@ async function cmdRemove(args: string[], io: CliIo): Promise<number> {
   const store = storeFor(io, p);
   const raw = await readRawConfig(store.file);
   const people = raw.people ?? [];
-  if (!people.some((x) => x.name === name)) {
+  const removed = people.find((x) => x.name === name);
+  if (!removed) {
     throw new UsageError(`unknown person "${name}" (known: ${people.map((x) => x.name).join(", ") || "none"})`);
   }
   const remaining = people.filter((x) => x.name !== name);
@@ -729,6 +738,12 @@ async function cmdRemove(args: string[], io: CliIo): Promise<number> {
   await writeRawConfig(store.file, next, store.ownDir);
   const forgot = await forgetStagedSecrets(io, store, [name]);
   io.stdout(`Removed ${name} from the config. The host is NOT changed: their daemon, files and password still exist.\n`);
+  if (removed.workspaceRoot !== undefined) {
+    io.stdout(
+      `Their project folder ${removed.workspaceRoot} stays as it is, owned by your user with mode 0700 if it was applied. A separate account cannot open it, ` +
+        `and giving the same folder to someone else gives them these files.\n`,
+    );
+  }
   if (pinned.length > 0) io.stdout(`Kept the port of everyone else where it was (written into the config): ${pinned.join(", ")}.\n`);
   io.stdout(
     forgot === "deleted"

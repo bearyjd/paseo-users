@@ -25,6 +25,12 @@ export const sharedLayout = (p: Person, ctx: ResolvedConfig) => ({
  * agents, password, port. Agents of one daemon can read the files of every other (same uid). Not OS isolation.
  * Provider CLIs keep using the user's own home, so LLM logins are shared (UNVERIFIED per provider).
  */
+/** Every directory from the top (not "/") down to the path itself. */
+function pathComponents(path: string): string[] {
+  const parts = path.split("/").filter(Boolean);
+  return parts.map((_, i) => `/${parts.slice(0, i + 1).join("/")}`);
+}
+
 export const sameUser: IsolationStrategy = {
   id: "same-user",
 
@@ -61,11 +67,19 @@ export const sameUser: IsolationStrategy = {
       },
       ...(root
         ? [
+            // The config checks compare paths as text, and install -d follows a link and re-modes its target. One argv
+            // each, no shell; test ! -L also passes for a component that does not exist yet.
+            ...pathComponents(root).map((dir, i) => ({
+              id: `${n}.guard-workspace-root-${i + 1}`,
+              description: `Refuse to continue if ${dir} is a symbolic link: ${n}'s project folder would really be somewhere else`,
+              kind: "command" as const,
+              command: ["test", "!", "-L", dir],
+            })),
             {
               id: `${n}.workspace-root`,
               description:
-                `Create ${n}'s project folder ${root} (0700). Layout only: every daemon runs as your Linux user, so this does not stop ` +
-                "another person's agents from reading it.",
+                `Create ${n}'s project folder ${root} (0700). If it already exists, its mode is changed to 0700. Layout only: every daemon ` +
+                "runs as your Linux user, so this does not stop another person's agents from reading it.",
               kind: "dir" as const,
               dir: { path: root, mode: "0700" },
             },

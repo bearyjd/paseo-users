@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { ConfigError, parseConfig } from "../../tools/ctl/config.js";
 import { renderNotice } from "../../tools/ctl/notice.js";
-import { planHost } from "../../tools/ctl/plan.js";
+import { planHost, planRevoke } from "../../tools/ctl/plan.js";
 import { sandbox } from "./cli-helpers.js";
 import { cfg } from "./helpers.js";
 
@@ -53,10 +53,23 @@ describe("workspaceRoot in the config", () => {
   });
 
   it("the revoke note names the folder, and nothing deletes it", () => {
+    const plan = planRevoke(parseConfig(two({ workspaceRoot: "/srv/work/ann" })), "ann");
+    expect(plan.steps.filter((s) => s.kind === "manual").map((s) => s.description).join("\n")).toContain("project files in /srv/work/ann");
+    expect(JSON.stringify(plan)).not.toMatch(/"(rm|rmdir)"/);
+  });
+
+  it("refuses a symbolic link at the folder or any directory above it, before touching the folder", () => {
     const plan = planHost(parseConfig(two({ workspaceRoot: "/srv/work/ann" })));
-    const text = JSON.stringify(plan);
-    expect(text).not.toMatch(/"(rm|rmdir)"/);
-    expect(text).toContain("/srv/work/ann");
+    const guards = plan.steps.filter((s) => s.id.startsWith("ann.guard-workspace-root"));
+    expect(guards.map((s) => s.command)).toEqual(["/srv", "/srv/work", "/srv/work/ann"].map((d) => ["test", "!", "-L", d]));
+    const ids = plan.steps.map((s) => s.id);
+    for (const g of guards) expect(ids.indexOf(g.id)).toBeLessThan(ids.indexOf("ann.workspace-root"));
+    expect(plan.steps.some((s) => s.id.startsWith("bob.guard-workspace-root"))).toBe(false);
+  });
+
+  it("says that an existing folder has its mode changed", () => {
+    const plan = planHost(parseConfig(two({ workspaceRoot: "/srv/work/ann" })));
+    expect(plan.steps.find((s) => s.id === "ann.workspace-root")?.description).toMatch(/already exists.*0700/);
   });
 
   it.each([
@@ -153,6 +166,36 @@ describe("paseo-users add --workspace-root and workspace", () => {
     expect(cleared.code).toBe(0);
     expect(cleared.out).toMatch(/files stay where they are/);
     expect((await stored(s.configFile)).people[0]).not.toHaveProperty("workspaceRoot");
+  });
+
+  it("tells you to restart the daemon, because applying does not", async () => {
+    const s = await ready();
+    await s.run(["add", "ann", "--shared"]);
+    const set = await s.run(["workspace", "ann", "--root", "/srv/work/ann"]);
+    expect(set.out).toContain("systemctl --user restart paseo-ann.service");
+    expect(set.out).toMatch(/existing folder.*0700/);
+    const cleared = await s.run(["workspace", "ann", "--clear"]);
+    expect(cleared.out).toContain("systemctl --user restart paseo-ann.service");
+  });
+
+  it("says nothing changed when there is no folder to clear", async () => {
+    const s = await ready();
+    await s.run(["add", "ann", "--shared"]);
+    const before = await readFile(s.configFile, "utf8");
+    const r = await s.run(["workspace", "ann", "--clear"]);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/has no project folder/);
+    expect(r.out).not.toMatch(/Removed/);
+    expect(await readFile(s.configFile, "utf8")).toBe(before);
+  });
+
+  it("remove names the folder it leaves behind", async () => {
+    const s = await ready();
+    await s.run(["add", "ann", "--shared", "--workspace-root", "/srv/work/ann"]);
+    const r = await s.run(["remove", "ann"]);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("/srv/work/ann");
+    expect(r.out).toMatch(/separate account cannot open it/);
   });
 
   it("refuses an overlapping folder with the config unchanged, and unknown people and bad usage", async () => {
