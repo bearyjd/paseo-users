@@ -105,7 +105,7 @@ describe("workspaceRoot in the config", () => {
   it.each(["/tmp/ann", "/var/tmp/ann", "/etc/ann", "/usr/local/ann", "/proc/ann", "/dev/shm/ann", "/sys/ann", "/boot/ann", "/root/ann", "/run/user/1000/ann", "/run/lock/ann", "/bin/ann", "/sbin/ann", "/lib/ann", "/lib64/ann", "/var", "/run"])(
     "refuses a temporary or system directory: %s",
     (path) => {
-      expect(issues(two({ workspaceRoot: path })).join("\n")).toMatch(/temporary or system directory/);
+      expect(issues(two({ workspaceRoot: path })).join("\n")).toMatch(/temporary or system directory; choose another folder.*edit workspaceRoot in the config file/);
     },
   );
 
@@ -133,7 +133,7 @@ describe("workspaceRoot in the config", () => {
     ["contains a PATH entry", "/srv/opt"],
   ])("refuses a folder that %s", (_why, path) => {
     const raw = cfg({ environmentPath: "/home/tester/bin:%h/tools:/srv/opt/bin:/srv/sloppy/./bin:/usr/bin", people: [{ name: "ann", workspaceRoot: path }] });
-    expect(issues(raw).join("\n")).toMatch(/environmentPath entry.*edit workspaceRoot in the config file/);
+    expect(issues(raw).join("\n")).toMatch(/environmentPath entry.*choose another folder.*edit workspaceRoot in the config file/);
   });
 
   it("checks that your home is not reached through a link either, since the home rules compare text", () => {
@@ -271,7 +271,7 @@ describe("paseo-users add --workspace-root and workspace", () => {
     const r = await s.run(["apply", "ann", "--yes", "--i-understand-this-changes-the-host"], { runner });
     const text = r.out + r.err;
     expect(text).toMatch(/folder was not touched/);
-    expect(text).toContain("userHome in the config");
+    expect(text).toContain("or userHome in the config");
     expect(text).toContain("paseo-users workspace <name> --root <abs>");
   });
 

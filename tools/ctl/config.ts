@@ -388,12 +388,12 @@ export function parseConfig(raw: unknown, registry: IsolationRegistry = defaultR
     }
     // Your own home wins, wherever it is: the home rules above already cover it.
     if (!isInside(c.userHome, root) && SYSTEM_DIRS.some((dir) => isInside(dir, root) || isInside(root, dir))) {
-      issues.push(`${p.name}: workspaceRoot ${root} is, or contains, a temporary or system directory; edit workspaceRoot in the config file`);
+      issues.push(`${p.name}: workspaceRoot ${root} is, or contains, a temporary or system directory; choose another folder (if it is already stored, edit workspaceRoot in the config file)`);
     }
     for (const entry of pathEntries) {
       // PATH lookup is not recursive: a folder inside an entry puts nothing on the PATH.
       if (isInside(root, entry)) {
-        issues.push(`${p.name}: workspaceRoot ${root} is, or contains, environmentPath entry ${entry}: every daemon would run programs from a person's folder; edit workspaceRoot in the config file`);
+        issues.push(`${p.name}: workspaceRoot ${root} is, or contains, environmentPath entry ${entry}: every daemon would run programs from a person's folder; choose another folder (if it is already stored, edit workspaceRoot in the config file)`);
       }
     }
   }

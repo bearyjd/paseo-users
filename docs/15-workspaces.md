@@ -35,12 +35,12 @@ restart a running daemon: run `systemctl --user restart paseo-<name>.service` af
 - The plan gets a `<name>.workspace-root` step (`install -d -m 0700`) before the unit, and the unit gets
   `WorkingDirectory=<root>`. Other people's units are unchanged. **An existing folder has its mode changed to 0700.**
 - Before that step, `<name>.guard-workspace-root-*` steps refuse a symbolic link at the folder or any directory above it,
-  and `<name>.guard-workspace-home-*` steps cover any part of the path to your home not already checked. Links elsewhere
-  are not followed. The refusals below compare paths as written, so use real paths, in `environmentPath` too.
+  and `<name>.guard-workspace-home-*` steps cover any part of the path to your home not already checked. Links anywhere
+  else are not checked. The refusals below compare paths as written, so use real paths, in `environmentPath` too.
 - Refused (exit 2, config unchanged): a relative, non-normalized or unsafe path; your home or any parent of it; anything
   inside a hidden directory of your home (`.ssh`, `.config`, ...); the default `~/.paseo`, `homeBase` or any `PASEO_HOME`;
   `paseoBinary` itself or any directory above it; a common temporary or system directory outside your home, or a parent of one
-  (`/tmp`, `/etc`, `/usr`, `/var`, `/run/user` and the like; the list is not complete); a folder that is, or contains, an
+  (`/tmp`, `/etc`, `/usr`, `/var` itself, `/run/user` and the like; the list is not complete); a folder that is, or contains, an
   `environmentPath` entry; and any two people's folders that
   are equal or nested.
 - Verify steps: `test -d <root>`, plus a manual note that this is layout and not access control.
