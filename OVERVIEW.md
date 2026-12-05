@@ -1,36 +1,65 @@
-Paseo Users is a pre-release identity and authorization kernel for running Paseo with more than one person. It is not an access boundary. Installed on a stock Paseo daemon, it enforces nothing, and it says so. There is no screen, command or setting: installing it adds one status call.
+Paseo Users is a pre-release project for people who want to share one machine running Paseo without sharing everything in it. Installing the plugin does not do that yet: it adds one status call and enforces nothing.
+
+## The problem
+
+Paseo has one owner. Everyone who holds the daemon password is that owner, with every permission. There are no accounts, so one person can see another's projects and sessions, open files in any directory the daemon can read, and change the daemon's settings.
+
+## How this project approaches it
+
+**One daemon per person (usable now, outside the plugin).** A separate command line tool, `paseo-users`, in the same repository plans one Paseo daemon for each person on one Linux host. Each daemon has its own data folder, port and password, and each person adds their own daemon as a host in the Paseo app. No changes to Paseo are needed.
+
+**One daemon with accounts (not usable yet).** The repository holds code for accounts, login sessions, roles, project sharing and an audit log. Paseo gives plugins no caller identity and checks no resource ownership, so this needs changes to Paseo itself.
 
 ## What the installed plugin does
 
-The plugin registers one read-only call, `users.status.get`. It reports the plugin version, `enforcement: "none"`, and the daemon capabilities that are still missing. It does not create accounts or sessions, change your daemon's logins, or restrict what anyone can see.
+It registers one read-only call, `users.status.get`, which reports the plugin version, `enforcement: "none"` and the Paseo capabilities that are still missing. There is no screen, account, command or setting. Installing it does not build or run the command line tool.
 
-The repository also holds code for accounts, roles, login sessions, project ownership and sharing, and an audit log. That code is covered by unit tests and is not connected to a stock daemon. Paseo admits one shared owner with every permission and gives plugin handlers no caller identity, so a plugin cannot change that on its own.
+## Shared mode or separate mode
 
-Install it if you want to review the design or follow the work. Do not install it expecting to add users to your daemon.
+With the command line tool you choose a mode for each person.
 
-## Other parts of the repository
+| | Shared mode | Separate mode |
+| --- | --- | --- |
+| Runs as | Your Linux user | Their own Linux user |
+| Projects, sessions and password in Paseo | Own | Own |
+| Their agents can read your files | Yes | No, if your file permissions deny it |
+| Past conversations saved by provider tools | Visible to each other | Private |
+| LLM logins | Yours, shared | Their own for each provider |
+| Setup | Mostly without root | Needs root, creates an account and installs software |
+| Tried on a real host | Limited | Treat as unverified |
 
-Installing the plugin does not build or run either of these.
+## What is protected and what is not
 
-- **One daemon per person.** A separate command line tool, `paseo-users`, plans one Paseo daemon per person on the same Linux host, under your own Linux user or under separate ones. You build it from a clone of the repository (see `docs/13-cli.md`). Its setup and planning commands do not change the host. Its `apply` and `migrate --apply` commands do, only with two explicit confirmation flags, and can create accounts and system services. For a person with separate installs, they download the Paseo CLI (at a version you choose) and provider CLIs (latest, not pinned) from npm. Real-host use has been limited. Treat the `apply` and `migrate` commands, separate accounts and revocation as unverified.
-- **One daemon for many users.** Needs a patched Paseo core, which is not published. The repository documents the required changes. On a local branch, administrators sign in as distinct principals and developer accounts are refused.
+Tested on throwaway daemons: one person's daemon password does not open another person's daemon, and each daemon keeps its own project list.
+
+Shared mode keeps people out of each other's way. It is not a security boundary. Every daemon and agent runs as your Linux user, so an agent can read another daemon's password file, your keys and your provider logins. Use it only for people you would trust with your Linux account.
+
+Separate mode relies on Linux file permissions between accounts. The plan lists checks for you to run. They are not run for you. It does not protect against root, kernel bugs or network access between daemons on the same host.
+
+In both modes, daemon passwords are stored in plain text in files only their daemon's user can read, and encrypting the network connection is up to you. Removing a person cannot undo what they or their agents already read.
+
+The account code is covered by unit tests. On an unpublished patched Paseo, administrators sign in as separate users. Developer accounts are refused because Paseo cannot yet limit what each one sees.
+
+## Roadmap
+
+Planned, with no dates:
+
+1. Check separate mode, moving a person from shared to separate, and removal on a real host.
+2. Manage people from a screen in Paseo: first read-only status, then changes you confirm one at a time. Steps that need root stay in a terminal.
+3. One daemon with accounts: sign-in and account screens, then per-user limits on projects, sessions, terminals and files in Paseo itself. Developer accounts depend on this.
+4. Later: running each workspace in its own account or container, and single sign-on or passkeys.
 
 ## Setup
 
 - Paseo 0.17.4 up to, but not including, 0.20. Plugin loading was checked on 0.17.4, 0.18.2 and 0.19.1.
 - Node.js 22 or later. Paseo 0.19 itself needs 22.16 or later.
-- No settings, accounts, tokens or external tools.
-- Tested on Linux only.
+- The plugin needs no settings, accounts, tokens or external tools.
+- Tested on Linux only. The command line tool needs systemd and is built from a clone of the repository (see `docs/13-cli.md`).
 
 ## Data and permissions
 
 - The installed plugin reads no files, writes no files, makes no network calls, and sends nothing to agents or providers.
 - Calling `users.status.get` needs the daemon's management permission.
-- If you load the account code into a patched daemon, it stores accounts and an audit log in the daemon's plugin data folder with owner-only permissions. Passwords are stored as scrypt hashes and session tokens as hashes.
 - Like every Paseo plugin, it runs as trusted code without a sandbox.
-
-## Limits
-
-- This is not secure multi-tenancy. Even with the core changes, agents that run under the same Unix account can read each other's files. Real isolation needs separate accounts, containers or virtual machines.
-- There is no login or admin screen, no per-user listings or events, no revocation of live connections on a stock daemon, and no link between device pairing and users.
-- The threat model and the full list of required core changes are in the `docs` folder of the repository.
+- The command line tool's setup and planning commands do not change the host. `apply` and `migrate --apply` do, only with two explicit confirmation flags, and can create accounts and system services. For separate mode they download the Paseo CLI (at a version you choose) and provider CLIs (latest, not pinned) from npm.
+- The account code, if loaded into a patched Paseo, stores accounts and an audit log in the daemon's plugin data folder. Passwords are stored as scrypt hashes and session tokens as hashes.
