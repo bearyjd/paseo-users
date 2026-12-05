@@ -23,7 +23,7 @@ For a person you do not trust with your files, use `add <name> --separate`. That
 ## Level 1: what is built
 
 ```bash
-paseo-users add jack --shared --workspace-root /srv/work/jack
+paseo-users add bob --shared --workspace-root /srv/work/bob
 paseo-users workspace ann --root /srv/work/ann      # an existing person
 paseo-users workspace ann --clear
 ```
