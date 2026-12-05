@@ -49,6 +49,7 @@ A value flag may be given once. A repeated flag (for example two `--providers`) 
 | `add <name> --shared [--port n] [--acknowledge-shared-history]` | Add a same-user person. | No |
 | `add <name> --separate --unix-account <acct> --providers <id,id> [--paseo-version x.y.z] [--port n]` | Add a person with their own computer account and own installs ([12](12-separate-installs-plan.md)). Nothing defaults: account, providers and an exact version are required (the version may be left out once one is stored; a different one is refused). The result is validated before anything is written; a refusal exits 2 and leaves the config as it was. Providers: `claude`, `codex`, `opencode`. The person logs in to each provider by hand. `--shared` and `--separate` exclude each other and one is required; `--unix-account`, `--providers` and `--paseo-version` are refused with `--shared`, and `--acknowledge-shared-history` with `--separate` (all exit 2). A separate person is not a neighbour, so no acknowledgement is needed for them. **UNVERIFIED on a real host.** | No |
 | `remove <name>` | Remove from the config only. Run `revoke` first if they were ever applied. Also deletes that name's staged password files (`secrets/<name>.*`) in the default render directory, so a later person with the same name gets a new password; delete them yourself in any `--out` directory you rendered into. `add` does the same for its name. Only the default config does this: with another `--config` file the default render directory is left alone. `init --force` does it for every name that is gone from the replaced config or is now a different kind of person (another account or mode). Removing someone writes the auto-assigned port of the people after them into the config, so their ports do not move. `add` refuses a `--port` that would move an earlier person's port (exit 2, config unchanged). | No |
+| `hostnames <name> [--set <host,host,...> \| --clear]` | Show, set or clear the public hostnames this person's daemon is reached by through a reverse proxy or tunnel (`PASEO_HOSTNAMES`, see [Hostnames](#hostnames-behind-a-proxy)). Changes the stored config only; prints what is left to do, including the restart. `add` also takes `--hostnames`. | No |
 | `list [--json]` | People, mode (`shared`, `separate`, or `unix-account` for an account that uses the host binary), port and state. State is `systemctl --user is-active paseo-<name>.service`, asked only for `shared` people (their daemon runs in your user manager). Every unix-account person shows `unknown`, because their daemon is in another account's user manager, as does anything the command cannot tell. | No (read-only) |
 | `plan [name] [--json]` | Show the plan. With a name: that person's steps plus, for a shared person, the `same-user.` prerequisites, still validated against everyone. A separate person's plan has only their own steps and names none of your home, host `paseoBinary` or `environmentPath`. `--json` carries `install` and `providers` for a separate person. | No |
 | `render [--out d] [--rotate name\|all]` | Write the plan, `apply.sh`, units, secrets and `notice-<name>.md` (a separate person gets the separate page). | No |
@@ -85,6 +86,31 @@ A same-user person who has a neighbour (another person who is not a separate ins
 `"shared-provider-history"` in `acknowledge`, or validation fails. Reason: same-user people share the Linux user's
 provider session history and project directories. `add --acknowledge-shared-history` writes it. It also records it for
 existing same-user people who gain their first neighbour from this `add`, and says so. A separate person has their own Linux user and shares no history with anyone, so they are not a neighbour: `add <name> --separate` works next to a lone shared person without any acknowledgement. Unknown values are errors.
+
+## Hostnames behind a proxy
+
+A daemon answers `{"error":"Invalid Host header"}` (HTTP 403) when the request's `Host` is not on its allowlist. Paseo allows
+`localhost`, `*.localhost` and any IP address by default, so a daemon reached by its IP works and the same daemon reached through
+`https://app.example.test` does not. List the name you use:
+
+```bash
+paseo-users hostnames ann --set ann.example.test      # or: add ann --shared --hostnames ann.example.test
+paseo-users render
+```
+
+- Each entry is an exact lower-case hostname, or the same with one leading dot (`.example.test` matches `example.test` and every
+  subdomain). No port, scheme, path, wildcard or space. `true` and `*` are refused: they would switch the check off for everyone.
+  At most 16 entries per person, no duplicates. The config refuses anything else (exit 2) and writes nothing.
+- It becomes one line in that person's unit only: `Environment=PASEO_HOSTNAMES=a,b`. Other people are unaffected.
+- **A running daemon does not pick it up.** `apply` reinstalls the unit, but its `enable --now` leaves a running daemon alone. The
+  command prints the restart for you to run (`systemctl --user restart paseo-<name>.service`; for a separate person
+  `systemctl --machine=<acct>@.host --user restart ...`, and the unit is installed by hand because a second `apply` stops at
+  `useradd`). Connected apps drop and reconnect.
+- The proxy or tunnel itself, and its TLS, are yours to set up; this only tells the daemon which names are expected.
+
+Verified: the allowlist rules, the `PASEO_HOSTNAMES` name and its comma-separated format were read from the installed Paseo
+0.19.0 server source (`server/hostnames.js`, `server/config.js`); the rendered unit line is covered by `test/ctl/hostnames.test.ts`.
+**UNVERIFIED:** a request through a real proxy after the restart, and the separate-person install-by-hand commands.
 
 ## Passwords
 

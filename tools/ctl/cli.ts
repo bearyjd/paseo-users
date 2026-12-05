@@ -5,6 +5,7 @@ import { applyPlan, ApplyRefused, type CommandRunner } from "./apply.js";
 import { ConfigError, parseConfig, PERSON_NAME, type RawConfig, type ResolvedConfig } from "./config.js";
 import type { Detected, Detector } from "./detect.js";
 import { sharedLayout } from "./isolation/same-user.js";
+import { accountLayout } from "./isolation/unix-account.js";
 import { writeNotices } from "./notice.js";
 import { passphraseProblem } from "./passphrase.js";
 import { personStepFilter, planForPerson, planHost, planMigrate, planRevoke, type Plan } from "./plan.js";
@@ -39,12 +40,16 @@ const USAGE = `paseo-users (formerly paseo-ctl): plan and render one Paseo daemo
 Setup and people (these change only the stored config, never the host):
   init [--from <config.json>] [--listen <addr>] [--port <n>] [--existing <name>:<port>]...
        [--paseo-binary <abs>] [--path <PATH>] [--web-ui] [--force]
-  add <name> --shared [--port <n>] [--acknowledge-shared-history]
-  add <name> --separate --unix-account <acct> --providers <id,id,...> [--paseo-version <x.y.z>] [--port <n>]
+  add <name> --shared [--port <n>] [--acknowledge-shared-history] [--hostnames <host,host,...>]
+  add <name> --separate --unix-account <acct> --providers <id,id,...> [--paseo-version <x.y.z>] [--port <n>] [--hostnames <host,host,...>]
        own computer account and own installs. --paseo-version is exact (no range, no "latest"); it is stored once
        for every separate person and may be left out after the first. Providers: claude, codex, opencode.
        The person logs in to each provider by hand: the plan cannot do it. UNVERIFIED on a real host.
   remove <name>
+  hostnames <name> [--set <host,host,...> | --clear]
+       the public hostnames a person's daemon is reached by through a proxy or tunnel (PASEO_HOSTNAMES). Without
+       --set or --clear it shows them. Changes the stored config only; it prints what is left to do, including the
+       restart, which this tool never does for you. add also takes --hostnames <host,host,...>.
   list [--json]                people, mode, port and whether the daemon is running (read-only)
 
 Plan and render (the stored config is used; pass --config <file> to use another):
@@ -476,9 +481,9 @@ function refuseMovedPorts(before: RawConfig, after: ResolvedConfig, added: strin
 const SEPARATE_ONLY_FLAGS = ["--unix-account", "--providers", "--paseo-version"];
 
 async function cmdAdd(args: string[], io: CliIo): Promise<number> {
-  const p = parseFlags(args, ["--port", "--config", ...SEPARATE_ONLY_FLAGS], ["--shared", "--separate", "--acknowledge-shared-history"]);
+  const p = parseFlags(args, ["--port", "--config", "--hostnames", ...SEPARATE_ONLY_FLAGS], ["--shared", "--separate", "--acknowledge-shared-history"]);
   const name = p.positional[0];
-  const usage = "usage: add <name> --shared [--port <n>] [--acknowledge-shared-history]\n   or: add <name> --separate --unix-account <acct> --providers <id,id,...> [--paseo-version <x.y.z>] [--port <n>]";
+  const usage = "usage: add <name> --shared [--port <n>] [--acknowledge-shared-history] [--hostnames <host,host,...>]\n   or: add <name> --separate --unix-account <acct> --providers <id,id,...> [--paseo-version <x.y.z>] [--port <n>] [--hostnames <host,host,...>]";
   if (!name || p.positional.length > 1) throw new UsageError(usage);
   const shared = p.bools.has("--shared");
   const separate = p.bools.has("--separate");
@@ -498,7 +503,10 @@ async function cmdAdd(args: string[], io: CliIo): Promise<number> {
   const port = portText === undefined ? undefined : Number(portText);
   if (port !== undefined && !Number.isInteger(port)) throw new UsageError("--port must be a whole number");
 
-  if (separate) return addSeparate(p, name, port, store, raw, io);
+  const hostnamesText = p.value("--hostnames");
+  const hostnames = hostnamesText === undefined ? undefined : parseHostnameList("--hostnames", hostnamesText);
+
+  if (separate) return addSeparate(p, name, port, hostnames, store, raw, io);
 
   const ack = p.bools.has("--acknowledge-shared-history");
   let people = [...(raw.people ?? [])];
@@ -511,7 +519,12 @@ async function cmdAdd(args: string[], io: CliIo): Promise<number> {
       return { ...x, acknowledge: [...(x.acknowledge ?? []), "shared-provider-history"] };
     });
   }
-  people.push({ name, ...(port !== undefined ? { port } : {}), ...(ack ? { acknowledge: ["shared-provider-history"] } : {}) });
+  people.push({
+    name,
+    ...(port !== undefined ? { port } : {}),
+    ...(hostnames ? { hostnames } : {}),
+    ...(ack ? { acknowledge: ["shared-provider-history"] } : {}),
+  });
   const next: RawConfig = { ...raw, people };
   const resolved = parseConfig(next); // refuses (ConfigError) before anything is written
   refuseMovedPorts(raw, resolved, name);
@@ -528,7 +541,7 @@ async function cmdAdd(args: string[], io: CliIo): Promise<number> {
  * `add <name> --separate`: own unix account, own installs. Every value is explicit (no default account, no default
  * version). The result is validated by parseConfig before anything is written. UNVERIFIED on a real host.
  */
-async function addSeparate(p: Parsed, name: string, port: number | undefined, store: Store, raw: RawConfig, io: CliIo): Promise<number> {
+async function addSeparate(p: Parsed, name: string, port: number | undefined, hostnames: string[] | undefined, store: Store, raw: RawConfig, io: CliIo): Promise<number> {
   const unixAccount = p.value("--unix-account");
   if (unixAccount === undefined) throw new UsageError("--separate needs --unix-account <acct>: there is no default account name");
   const providersText = p.value("--providers");
@@ -549,7 +562,15 @@ async function addSeparate(p: Parsed, name: string, port: number | undefined, st
     throw new UsageError("--separate needs --paseo-version <x.y.z> (exact, no range or tag): none is stored yet");
   }
 
-  const person = { name, isolation: "unix-account", unixAccount, install: "separate" as const, providers, ...(port !== undefined ? { port } : {}) };
+  const person = {
+    name,
+    isolation: "unix-account",
+    unixAccount,
+    install: "separate" as const,
+    providers,
+    ...(port !== undefined ? { port } : {}),
+    ...(hostnames ? { hostnames } : {}),
+  };
   const next: RawConfig = { ...raw, paseoVersion, people: [...(raw.people ?? []), person] };
   const resolved = parseConfig(next); // refuses (ConfigError) before anything is written: exact version, known providers, account rules
   refuseMovedPorts(raw, resolved, name);
@@ -561,6 +582,80 @@ async function addSeparate(p: Parsed, name: string, port: number | undefined, st
   );
   io.stdout(`${name} must log in to each provider (${providers.join(", ")}) by hand, in a shell as their own account. The plan cannot do it and copies no login. UNVERIFIED on a real host.\n`);
   io.stdout(`Next: paseo-users plan ${name}   then   paseo-users render   then read apply.sh and run: paseo-users apply ${name} --yes --i-understand-this-changes-the-host\n`);
+  return 0;
+}
+
+/**
+ * Splits a comma-separated hostnames flag. "," only: no trimming and no case folding, so what is stored is what was typed;
+ * parseConfig then names every bad entry. An empty entry is a usage error here, because it is almost always a typo.
+ */
+function parseHostnameList(flag: string, text: string): string[] {
+  const list = text.split(",");
+  if (list.some((x) => x === "")) throw new UsageError(`${flag} needs a comma-separated list of hostnames without empty entries, got "${text}"`);
+  return list;
+}
+
+/**
+ * `hostnames <name> [--set a,b | --clear]`: the Host header names this person's daemon accepts besides Paseo's defaults
+ * (PASEO_HOSTNAMES in their unit). Changes the stored config only. Nothing here applies it: an `apply` reinstalls the unit but
+ * `enable --now` leaves a running daemon alone, so the restart is printed for you to run.
+ */
+async function cmdHostnames(args: string[], io: CliIo): Promise<number> {
+  const p = parseFlags(args, ["--set", "--config"], ["--clear"]);
+  const name = p.positional[0];
+  if (!name || p.positional.length > 1) throw new UsageError("usage: hostnames <name> [--set <host,host,...> | --clear]");
+  const set = p.value("--set");
+  const clear = p.bools.has("--clear");
+  if (set !== undefined && clear) throw new UsageError("--set and --clear exclude each other: choose one");
+  const store = storeFor(io, p);
+  const raw = await readRawConfig(store.file);
+  const people = raw.people ?? [];
+  const current = people.find((x) => x.name === name);
+  if (!current) throw new UsageError(`unknown person "${name}" (known: ${people.map((x) => x.name).join(", ")})`);
+
+  if (set === undefined && !clear) {
+    const have = current.hostnames ?? [];
+    io.stdout(have.length > 0 ? `Hostnames for ${name}: ${have.join(", ")}\n` : `Hostnames for ${name}: none (only Paseo's own defaults are accepted)\n`);
+    return 0;
+  }
+
+  const list = set !== undefined ? parseHostnameList("--set", set) : [];
+  const next: RawConfig = {
+    ...raw,
+    people: people.map((x) => {
+      if (x.name !== name) return x;
+      const { hostnames: _previous, ...rest } = x;
+      return list.length > 0 ? { ...rest, hostnames: list } : rest;
+    }),
+  };
+  const resolved = parseConfig(next); // refuses (ConfigError) before anything is written
+  await writeRawConfig(store.file, next, store.ownDir);
+  const person = resolved.people.find((x) => x.name === name);
+  io.stdout(
+    list.length > 0
+      ? `Hostnames for ${name} are now: ${list.join(", ")}. The host was not changed.\n`
+      : `Hostnames for ${name} cleared. The host was not changed.\n`,
+  );
+  const unit = `paseo-${name}.service`;
+  const reconnect = `Apps connected to ${name}'s daemon drop and reconnect when it restarts.`;
+  if (person && person.isolation === "same-user") {
+    io.stdout(
+      `Next: paseo-users render, then: paseo-users apply ${name} --yes --i-understand-this-changes-the-host\n` +
+        `That reinstalls the unit but does NOT restart a daemon that is already running, so it will not see the change yet. Restart it yourself: systemctl --user restart ${unit}\n` +
+        `${reconnect}\n`,
+    );
+  } else if (person) {
+    const layout = accountLayout(person, resolved);
+    const target = `${layout.accountHome}/.config/systemd/user/${unit}`;
+    const machine = `--machine=${layout.account}@.host`;
+    io.stdout(
+      `Next: paseo-users render. A second apply stops at useradd for this person, so install the new unit by hand, as root, from your render directory:\n` +
+        `  install -m 0644 -o ${layout.account} -g ${layout.account} <render-dir>/files${target} ${target}\n` +
+        `  systemctl ${machine} --user daemon-reload\n` +
+        `  systemctl ${machine} --user restart ${unit}\n` +
+        `${reconnect} UNVERIFIED on a real host.\n`,
+    );
+  }
   return 0;
 }
 
@@ -877,6 +972,8 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
         return await cmdAdd(rest, io);
       case "remove":
         return await cmdRemove(rest, io);
+      case "hostnames":
+        return await cmdHostnames(rest, io);
       case "list":
         return await cmdList(rest, io);
       case "plan":

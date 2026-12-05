@@ -126,6 +126,7 @@ export const unixAccount: IsolationStrategy = {
             envFile: envFile(person, ctx),
             optionalEnvFile: optionalEnvFile(person, ctx),
             ...(ctx.webUi ? { webUi: true } : {}),
+            ...(person.hostnames.length > 0 ? { hostnames: person.hostnames } : {}),
           }),
         },
       }),
