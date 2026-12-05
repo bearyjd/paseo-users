@@ -102,7 +102,7 @@ describe("workspaceRoot in the config", () => {
     expect(issues(two({ workspaceRoot: "/opt/paseo" })).join("\n")).toMatch(/paseoBinary/);
   });
 
-  it.each(["/tmp/ann", "/var/tmp/ann", "/etc/ann", "/usr/local/ann", "/proc/ann", "/dev/shm/ann", "/sys/ann", "/boot/ann", "/root/ann", "/run/user/1000/ann"])(
+  it.each(["/tmp/ann", "/var/tmp/ann", "/etc/ann", "/usr/local/ann", "/proc/ann", "/dev/shm/ann", "/sys/ann", "/boot/ann", "/root/ann", "/run/user/1000/ann", "/run/lock/ann", "/bin/ann", "/sbin/ann", "/lib/ann", "/lib64/ann", "/var", "/run"])(
     "refuses a temporary or system directory: %s",
     (path) => {
       expect(issues(two({ workspaceRoot: path })).join("\n")).toMatch(/temporary or system directory/);
@@ -115,14 +115,25 @@ describe("workspaceRoot in the config", () => {
     }
   });
 
+  it("allows your own home even when it sits under a system directory", () => {
+    const raw = cfg({ userHome: "/usr/people/op", people: [{ name: "ann", workspaceRoot: "/usr/people/op/work/ann" }] });
+    expect(issues(raw)).toEqual([]);
+  });
+
+  it("allows a folder inside a PATH entry, which puts nothing on the PATH", () => {
+    const raw = cfg({ environmentPath: "%h:/srv/tools:/usr/bin", people: [{ name: "ann", workspaceRoot: "/srv/tools/ann" }] });
+    expect(issues(raw)).toEqual([]);
+    expect(issues(cfg({ environmentPath: "%h:/usr/bin", people: [{ name: "ann", workspaceRoot: "/home/tester/work/ann" }] }))).toEqual([]);
+  });
+
   it.each([
     ["is a PATH entry", "/home/tester/bin"],
-    ["is inside a PATH entry", "/home/tester/bin/ann"],
+    ["is a PATH entry written with a dot segment", "/srv/sloppy/bin"],
     ["is a %h PATH entry", "/home/tester/tools"],
     ["contains a PATH entry", "/srv/opt"],
   ])("refuses a folder that %s", (_why, path) => {
-    const raw = cfg({ environmentPath: "/home/tester/bin:%h/tools:/srv/opt/bin:/usr/bin", people: [{ name: "ann", workspaceRoot: path }] });
-    expect(issues(raw).join("\n")).toMatch(/environmentPath entry/);
+    const raw = cfg({ environmentPath: "/home/tester/bin:%h/tools:/srv/opt/bin:/srv/sloppy/./bin:/usr/bin", people: [{ name: "ann", workspaceRoot: path }] });
+    expect(issues(raw).join("\n")).toMatch(/environmentPath entry.*edit workspaceRoot in the config file/);
   });
 
   it("checks that your home is not reached through a link either, since the home rules compare text", () => {
@@ -250,6 +261,18 @@ describe("paseo-users add --workspace-root and workspace", () => {
     expect(text).toMatch(/run apply again/);
     expect(text).toMatch(/Set the real path.*only if you created the link/);
     expect(text).not.toMatch(/not resumable/);
+  });
+
+  it("gives the same advice when the link is in your home", async () => {
+    const s = await ready();
+    await s.run(["add", "ann", "--shared", "--workspace-root", "/srv/work/ann"]);
+    await s.run(["render"]);
+    const runner = new FakeRunner((argv) => argv[0] === "test" && argv[3] === "/home");
+    const r = await s.run(["apply", "ann", "--yes", "--i-understand-this-changes-the-host"], { runner });
+    const text = r.out + r.err;
+    expect(text).toMatch(/folder was not touched/);
+    expect(text).toContain("userHome in the config");
+    expect(text).toContain("paseo-users workspace <name> --root <abs>");
   });
 
   it("remove names the folder it leaves behind", async () => {

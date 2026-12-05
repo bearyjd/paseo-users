@@ -369,7 +369,7 @@ function failureState(plan: Plan, out: string, failedId: string | undefined, exe
   } else if (failedId !== undefined && /\.guard-workspace-(root|home)-/.test(failedId)) {
     // A read-only check before install -d. Running the later steps by hand would bypass it, so they are not listed.
     lines.push(
-      `The project folder was not touched. Set the real path (paseo-users workspace, or userHome in the config), then render and run apply again. ` +
+      `The project folder was not touched. Set the real path (paseo-users workspace <name> --root <abs>, or userHome in the config), then render and run apply again. ` +
         `Remove the link instead only if you created the link yourself: some systems use links for directories such as /home. ` +
         `Do not run the later steps from apply.sh by hand: that skips this check.\n`,
     );

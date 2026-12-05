@@ -60,7 +60,7 @@ export function hostnameIssues(name: string, hostnames: readonly string[]): stri
 }
 
 /** Where a project folder never belongs. Not all of /run or /var: mounted drives and some homes live there. */
-const SYSTEM_DIRS = ["/bin", "/boot", "/dev", "/etc", "/lib", "/lib64", "/proc", "/root", "/run/user", "/sbin", "/sys", "/tmp", "/usr", "/var/tmp"];
+const SYSTEM_DIRS = ["/bin", "/boot", "/dev", "/etc", "/lib", "/lib64", "/proc", "/root", "/run/lock", "/run/user", "/sbin", "/sys", "/tmp", "/usr", "/var/tmp"];
 
 const PersonSchema = z
   .object({
@@ -387,12 +387,13 @@ export function parseConfig(raw: unknown, registry: IsolationRegistry = defaultR
       issues.push(`${p.name}: workspaceRoot ${root} equals, contains or is inside paseoBinary ${c.paseoBinary}`);
     }
     // Your own home wins, wherever it is: the home rules above already cover it.
-    if (!isInside(c.userHome, root) && SYSTEM_DIRS.some((dir) => isInside(dir, root))) {
-      issues.push(`${p.name}: workspaceRoot ${root} is a temporary or system directory`);
+    if (!isInside(c.userHome, root) && SYSTEM_DIRS.some((dir) => isInside(dir, root) || isInside(root, dir))) {
+      issues.push(`${p.name}: workspaceRoot ${root} is, or contains, a temporary or system directory; edit workspaceRoot in the config file`);
     }
     for (const entry of pathEntries) {
-      if (isInside(root, entry) || isInside(entry, root)) {
-        issues.push(`${p.name}: workspaceRoot ${root} equals, contains or is inside environmentPath entry ${entry}: every daemon would run programs from a person's folder`);
+      // PATH lookup is not recursive: a folder inside an entry puts nothing on the PATH.
+      if (isInside(root, entry)) {
+        issues.push(`${p.name}: workspaceRoot ${root} is, or contains, environmentPath entry ${entry}: every daemon would run programs from a person's folder; edit workspaceRoot in the config file`);
       }
     }
   }
