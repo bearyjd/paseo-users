@@ -4,6 +4,14 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-05
+
+Wording only; the plugin behaves as in 0.2.0 and enforces nothing on stock Paseo.
+
+### Changed
+- `OVERVIEW.md`, `README.md` and the manifest description now say what problem the project addresses, how each mode
+  works, what is and is not protected, and what is planned.
+
 ## [0.2.0] - 2026-12-05
 
 Still a pre-release: on stock Paseo the plugin enforces nothing.

@@ -1,6 +1,6 @@
 {
   "id": "paseo-users",
   "name": "Paseo Users",
-  "description": "Multi-user authentication and access management (pre-release: identity kernel only; reports enforcement status, enforces nothing).",
+  "description": "Groundwork for sharing one machine running Paseo between several people (pre-release: the plugin reports status and enforces nothing).",
   "requirements": { "paseo": ">=0.17.4 <0.20.0" }
 }

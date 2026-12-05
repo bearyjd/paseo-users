@@ -5,41 +5,84 @@
 [![Paseo](https://img.shields.io/badge/Paseo-0.17.4%20to%200.19-informational)](paseo-plugin.json)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-Run [Paseo](https://paseo.sh) for more than one person. Self-hosted, with no cloud or external identity provider.
+Share one machine running [Paseo](https://paseo.sh) without sharing everything in it. Self-hosted, with no cloud or
+external identity provider.
 
 > [!WARNING]
-> **Pre-release. This is not secure multi-tenancy.** Installed on a stock Paseo daemon, the plugin enforces nothing and
-> says so (`users.status.get` returns `enforcement: "none"`). Agents that run under the same Unix account can read each
-> other's files. Real isolation needs separate accounts, containers or virtual machines.
+> **Pre-release. This is not secure multi-tenancy.** The plugin enforces nothing on a stock Paseo daemon. What you can
+> use today is the `paseo-users` command, and its shared mode is not a security boundary.
 
-## What you can use
+## The problem
 
-| Part | What you get | Paseo core changes | State |
+Paseo has one owner. Everyone who holds the daemon password is that owner, with every permission. There are no accounts,
+so one person can see another's projects and sessions, open files in any directory the daemon can read, and change the
+daemon's settings. [`probes/blockers.probe.ts`](probes/blockers.probe.ts) reproduces this on a throwaway daemon.
+
+## How this project solves it
+
+| Approach | How | Paseo changes | State |
 | --- | --- | --- | --- |
-| **`paseo-users` command** | Plans one Paseo daemon per person on one Linux host | None | Unit tested. Limited real-host use |
-| **Plugin** | One read-only status call. No screen, accounts or access control | None | Loads on 0.17.4, 0.18.2 and 0.19.1 |
-| **Identity kernel** | Accounts, sessions, roles and sharing for one daemon with many users | Required, not published | Administrators only |
+| **One daemon per person** | The `paseo-users` command plans a daemon for each person | None | Usable. Limited real-host use |
+| **One daemon with accounts** | An identity kernel plus changes to Paseo core | Required, not published | Administrators only |
 
-## One daemon per person
+The **plugin** itself only registers `users.status.get`, which reports `enforcement: "none"` and what is still missing.
+
+## How it works
 
 Each person gets their own `PASEO_HOME`, port and password, and adds their daemon as a host in the Paseo app.
 
 ```mermaid
 flowchart LR
   subgraph host["One Linux host"]
-    A["Daemon for ann<br/>own home, port, password"]
-    B["Daemon for bob<br/>own home, port, password"]
+    A["Daemon for ann<br/>own data, port, password"]
+    B["Daemon for bob<br/>own data, port, password"]
   end
   AnnApp["ann's Paseo app"] --> A
   BobApp["bob's Paseo app"] --> B
 ```
 
-You choose a mode for each person:
+1. You describe the people with `paseo-users add`.
+2. `plan` shows every step and warns about the tradeoffs.
+3. `render` writes systemd units, passwords, a review-only `apply.sh` and a plain-language notice for each person.
+4. `apply`, with two explicit flags, runs one person's steps.
 
-| Mode | Runs as | LLM logins | What separates people |
+## Shared mode or separate mode
+
+You choose for each person.
+
+| | `--shared` | `--separate` |
+| --- | --- | --- |
+| Runs as | Your Linux user | Their own Linux user |
+| Projects, sessions and password in Paseo | Own | Own |
+| Their agents can read your files | **Yes** | No, if your file permissions deny it |
+| Past conversations saved by provider tools | **Visible to each other** | Private |
+| LLM logins | Yours, shared | Their own for each provider |
+| Setup | Mostly without root | Root, a new account and its own installs |
+| Tried on a real host | Limited | Treat as unverified |
+
+A daemon used roughly 270 MB once running, with a peak of 1.7 GB while starting (one measurement,
+[runbook](docs/11-daemon-per-person-runbook.md)).
+
+Pick **shared** for people you would trust with your Linux account, when you want to share logins and keep things tidy.
+Pick **separate** when one person must not be able to read another's files and each can sign in to their own providers.
+Check that on your host before you rely on it.
+
+## What is secure, and what is not
+
+| Claim | Shared | Separate | Evidence |
 | --- | --- | --- | --- |
-| `--shared` | Your Linux user | Yours, shared | Data layout only. Agents can read each other's files |
-| `--separate` | Their own Linux user | Their own | Operating system file permissions. Unverified on a real host |
+| One person's password does not open another's daemon | Yes, until an agent reads the password file | Yes | [probe](probes/two-daemons.probe.ts), same-user daemons only |
+| Each daemon has its own project list | Yes | Yes | [probe](probes/two-daemons.probe.ts), same-user daemons only |
+| Files are protected from other people's agents | **No** | By Linux file permissions | By design. Unverified on a real host |
+| Provider history is private | **No** | Yes | Shared: [measured](docs/11-daemon-per-person-runbook.md). Separate: unverified |
+
+- **Shared mode keeps people out of each other's way. It is not a lock.** An agent can read another daemon's password
+  file, your keys, your provider logins and your own `~/.paseo`.
+- **Separate mode** depends on your home not being readable by their account. The plan lists checks; you run them. It
+  does not protect against root, kernel bugs or network access between daemons. See T20 in the
+  [threat model](docs/04-threat-model.md) for a known symlink race during provisioning.
+- **Both modes:** daemon passwords are stored in plain text in owner-only files, encrypting the connection (VPN or TLS
+  proxy) is up to you, and removing a person cannot undo what was already read.
 
 ### Quick start
 
@@ -68,21 +111,22 @@ and revocation as unverified. Read the [runbook](docs/11-daemon-per-person-runbo
 ## The plugin
 
 ```bash
-paseo plugin install git:bearyjd/paseo-users --ref v0.2.0
+paseo plugin install git:bearyjd/paseo-users --ref v0.2.1
 ```
 
 It registers `users.status.get`, which reports the version, `enforcement: "none"` and the daemon capabilities that are
 still missing. Install it to review the design or follow the work. It does not add users to your daemon. Plugins are
 trusted, unsandboxed code. See [OVERVIEW.md](OVERVIEW.md).
 
-## One daemon for many users
+## One daemon with accounts
 
-Paseo admits one shared principal (`owner`) with every permission, gives plugin handlers no caller identity and checks
-no resource ownership. A plugin cannot fix that. This repository holds the identity kernel and a verified list of the
-[core changes](docs/05-core-extension-requirements.md) needed first.
+This is the longer-term answer: one daemon, one sign-in each, and everyone sees only their own work. A plugin cannot
+build it alone, because Paseo passes plugins no caller identity and its handlers check no ownership. See the
+[core changes](docs/05-core-extension-requirements.md) it needs.
 
 On a local core branch (`feat/users-admission`, not published), administrators sign in as distinct principals and the
-shared-password bypass is closed. Developer accounts are refused until core can limit what each account sees.
+shared-password bypass is closed. Developer accounts are refused until core can limit what each account sees. Even there,
+an agent running as the daemon's user can still read the local operator credential.
 
 <details>
 <summary>What the kernel does today (unit tested, not connected to a stock daemon)</summary>
@@ -100,6 +144,26 @@ shared-password bypass is closed. Developer accounts are refused until core can 
 
 Not built: login and admin screens, per-user listings, events, terminals and files, and a link between device pairing
 and users.
+
+## Roadmap
+
+Planned, in this order within each track. No dates.
+
+**Daemon per person (current priority)**
+
+1. Verify separate mode, `migrate` and `revoke` on a real host.
+2. Manage people from a Paseo screen: read-only status first, then changes you confirm one at a time. Root steps stay in
+   a terminal. The [plan is in review](https://github.com/bearyjd/paseo-users/pull/12).
+
+**One daemon with accounts**
+
+1. Sign-in step in the app and account screens.
+2. Per-user limits in Paseo core on projects, sessions, terminals and files, plus separate agent tokens. This is the
+   largest piece, and developer accounts depend on it.
+3. Run each workspace under its own account or container.
+4. Later: single sign-on, passkeys and device pairing tied to a user.
+
+Details are in the [roadmap](docs/07-roadmap.md).
 
 ## Develop
 
