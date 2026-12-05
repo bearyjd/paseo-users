@@ -1,7 +1,8 @@
 # 02 — Plugin SDK capability matrix
 
 What can be done **entirely in a plugin**, what needs a **core change**, and what is **impossible without
-leaving the single-uid trust model**. Verified against Paseo 0.17.5 / SDK 0.17.4. Evidence is in
+leaving the single-uid trust model**. Verified against Paseo 0.17.5 / SDK 0.17.4; the *(probe)* rows were re-run on 0.18.2 and 0.19.1 (2026-12-04), the source
+citations were not re-read. Evidence is in
 `01-current-paseo-auth-architecture.md`; *(probe)* means `probes/blockers.probe.ts` confirms it on a disposable
 daemon.
 
@@ -12,7 +13,7 @@ Legend: ✅ plugin-only · 🟡 plugin + small core change · 🔴 core change r
 
 | # | Capability | Status | Why / evidence | Smallest fix |
 | --- | --- | --- | --- | --- |
-| 1 | Store accounts, hash passwords, issue and revoke login tokens, throttle, audit | ✅ | This repo's kernel (`server/kernel`), 74 unit tests. Needs only `node:crypto` and files. | — |
+| 1 | Store accounts, hash passwords, issue and revoke login tokens, throttle, audit | ✅ | This repo's kernel (`server/kernel`), covered by unit tests. Needs only `node:crypto` and files. | — |
 | 2 | **Authenticate a connection** as a user so direct daemon/RPC access cannot bypass login | 🔴 | Admission is core: one `owner` principal for the shared password; no hook. *(probe)* | Pluggable admission provider (`05-…` R1). |
 | 3 | Know **who is calling** inside a plugin RPC / hook | 🔴 | `PluginHandlerContext = { paseo }`; hook payloads carry no caller. *(probe, static)* | Pass authenticated principal in handler context (R2). |
 | 4 | Let a non-operator call a plugin RPC (e.g. login, "my sessions") | 🔴 | `plugin.rpc.invoke` requires `daemon.manage`. *(probe)* | Per-RPC declared permission, or a dedicated `auth.*` pre-admission message (R1). |

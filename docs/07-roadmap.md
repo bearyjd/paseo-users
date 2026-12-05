@@ -26,7 +26,7 @@ Two ways forward; they share the identity kernel built in slice 1.
 
 | | **Path A — core extension** (R1–R8, shared daemon) | **Path B — daemon per Unix account** (no core change) |
 | --- | --- | --- |
-| What you get | One app login, one daemon, shared projects, per-user views | Real isolation now; two daemons on the target host (e.g. `:6767` operator, `:6768` son), each with own uid/home/password/credentials |
+| What you get | One app login, one daemon, shared projects, per-user views | Real isolation now; two daemons on the target host (e.g. `:6767` operator, `:6768` second person), each with own uid/home/password/credentials |
 | Cost | R3 is a multi-PR upstream-scale change; fork drift (44 commits behind) | Provisioning tooling + operator runbook; no live shared workspace |
 | Security claim | API-level only until agents are wrapped into per-user accounts/containers | OS-enforced separation |
 | Approval needed for | Modifying fork/core | Creating Unix accounts, systemd user units on the target host (system changes) |
@@ -46,7 +46,7 @@ authenticated logins and revocation; R3 last) for the community-facing plugin. S
 | 4 | R3/R4/R6/R7: resource scoping, path binding, per-agent MCP tokens, redacted daemon.read; full cross-user acceptance suite | Blocked on slice 2; largest |
 | 5 | Execution layer: workspace → Unix account/rootless Podman mapping via `wrap`; credential-reference broker interface; notifications (R5) | After 4 (or immediately for Path B) |
 | 6 | OIDC / passkeys via `IdentityProvider`; device pairing ↔ user; invitations over QR | Later |
-| B1 | Daemon-per-person provisioning: `tools/ctl` planner (same-user and unix-account strategies), runbook `11-...` | **Built** (plan/render only, never applied). Applying it to a real host needs approval |
+| B1 | Daemon-per-person provisioning: `tools/ctl` planner (same-user and unix-account strategies), runbook `11-...` | **Built.** Limited real-host use (`11-…`). Applying it to a real host needs approval |
 
 ## MVP acceptance mapping (brief §12)
 
@@ -72,4 +72,4 @@ authenticated logins and revocation; R3 last) for the community-facing plugin. S
 3. Creating accounts, migrating state, or installing this plugin on the target host's running daemon.
 4. Path B: creating Unix accounts and systemd units; opening additional ports.
 5. ~~Publishing the repository to GitHub.~~ **Done**: `bearyjd/paseo-users` is public (checked with `gh repo view`, 2026-11-27).
-6. Cutting the 0.1.0 release tag and submitting the plugin to the Paseo registry (`14-releasing.md`). Not done until you do it.
+6. Submitting the plugin to the Paseo registry (`14-releasing.md`). This is the maintainer's step. Releases are tagged on GitHub.
