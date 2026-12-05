@@ -40,7 +40,10 @@ const USAGE = `paseo-users (formerly paseo-ctl): plan and render one Paseo daemo
 Setup and people (these change only the stored config, never the host):
   init [--from <config.json>] [--listen <addr>] [--port <n>] [--existing <name>:<port>]...
        [--paseo-binary <abs>] [--path <PATH>] [--web-ui] [--force]
-  add <name> --shared [--port <n>] [--acknowledge-shared-history] [--hostnames <host,host,...>]
+  add <name> --shared [--port <n>] [--acknowledge-shared-history] [--hostnames <host,host,...>] [--workspace-root <abs>]
+  workspace <name> --root <abs> | --clear
+       give a same-user person a project folder of their own (or take it away). Layout only, not access control:
+       every same-user daemon runs as your Linux user. UNVERIFIED on a real host.
   add <name> --separate --unix-account <acct> --providers <id,id,...> [--paseo-version <x.y.z>] [--port <n>] [--hostnames <host,host,...>]
        own computer account and own installs. --paseo-version is exact (no range, no "latest"); it is stored once
        for every separate person and may be left out after the first. Providers: claude, codex, opencode.
@@ -481,9 +484,9 @@ function refuseMovedPorts(before: RawConfig, after: ResolvedConfig, added: strin
 const SEPARATE_ONLY_FLAGS = ["--unix-account", "--providers", "--paseo-version"];
 
 async function cmdAdd(args: string[], io: CliIo): Promise<number> {
-  const p = parseFlags(args, ["--port", "--config", "--hostnames", ...SEPARATE_ONLY_FLAGS], ["--shared", "--separate", "--acknowledge-shared-history"]);
+  const p = parseFlags(args, ["--port", "--config", "--hostnames", "--workspace-root", ...SEPARATE_ONLY_FLAGS], ["--shared", "--separate", "--acknowledge-shared-history"]);
   const name = p.positional[0];
-  const usage = "usage: add <name> --shared [--port <n>] [--acknowledge-shared-history] [--hostnames <host,host,...>]\n   or: add <name> --separate --unix-account <acct> --providers <id,id,...> [--paseo-version <x.y.z>] [--port <n>] [--hostnames <host,host,...>]";
+  const usage = "usage: add <name> --shared [--port <n>] [--acknowledge-shared-history] [--hostnames <host,host,...>] [--workspace-root <abs>]\n   or: add <name> --separate --unix-account <acct> --providers <id,id,...> [--paseo-version <x.y.z>] [--port <n>] [--hostnames <host,host,...>]";
   if (!name || p.positional.length > 1) throw new UsageError(usage);
   const shared = p.bools.has("--shared");
   const separate = p.bools.has("--separate");
@@ -496,6 +499,8 @@ async function cmdAdd(args: string[], io: CliIo): Promise<number> {
     for (const f of SEPARATE_ONLY_FLAGS) if (p.values.has(f)) throw new UsageError(`${f} is only valid with --separate`);
   } else if (p.bools.has("--acknowledge-shared-history")) {
     throw new UsageError("--acknowledge-shared-history is only valid with --shared");
+  } else if (p.values.has("--workspace-root")) {
+    throw new UsageError("--workspace-root is only valid with --shared (a separate person has an account home of their own)");
   }
   const store = storeFor(io, p);
   const raw = await readRawConfig(store.file);
@@ -519,11 +524,13 @@ async function cmdAdd(args: string[], io: CliIo): Promise<number> {
       return { ...x, acknowledge: [...(x.acknowledge ?? []), "shared-provider-history"] };
     });
   }
+  const workspaceRoot = p.value("--workspace-root");
   people.push({
     name,
     ...(port !== undefined ? { port } : {}),
     ...(hostnames ? { hostnames } : {}),
     ...(ack ? { acknowledge: ["shared-provider-history"] } : {}),
+    ...(workspaceRoot !== undefined ? { workspaceRoot } : {}),
   });
   const next: RawConfig = { ...raw, people };
   const resolved = parseConfig(next); // refuses (ConfigError) before anything is written
@@ -532,6 +539,7 @@ async function cmdAdd(args: string[], io: CliIo): Promise<number> {
   await forgetStagedSecrets(io, store, [name]);
   const added = resolved.people.find((x) => x.name === name);
   io.stdout(`Added ${name} (shared, same Linux user) on port ${added?.port}. The host was not changed.\n`);
+  if (workspaceRoot !== undefined) io.stdout(WORKSPACE_NOTE);
   if (widened.length) io.stdout(`Also recorded the shared-history acknowledgement for: ${widened.join(", ")}\n`);
   io.stdout(`Next: paseo-users plan ${name}   then   paseo-users render   then read apply.sh and run: paseo-users apply ${name} --yes --i-understand-this-changes-the-host\n`);
   return 0;
@@ -655,6 +663,36 @@ async function cmdHostnames(args: string[], io: CliIo): Promise<number> {
         `  systemctl ${machine} --user restart ${unit}\n` +
         `${reconnect} UNVERIFIED on a real host.\n`,
     );
+  }
+  return 0;
+}
+
+const WORKSPACE_NOTE =
+  "The project folder separates people's files by layout only. It is not access control: every same-user daemon runs as your Linux user, so an agent can still read another person's folder. UNVERIFIED on a real host.\n";
+
+/** `workspace <name> --root <abs> | --clear`: set or drop a same-user person's project folder. Config only, never the host. */
+async function cmdWorkspace(args: string[], io: CliIo): Promise<number> {
+  const p = parseFlags(args, ["--root", "--config"], ["--clear"]);
+  const name = p.positional[0];
+  const usage = "usage: workspace <name> --root <abs> | --clear";
+  if (!name || p.positional.length > 1) throw new UsageError(usage);
+  const root = p.value("--root");
+  const clear = p.bools.has("--clear");
+  if (clear === (root !== undefined)) throw new UsageError(usage);
+  const store = storeFor(io, p);
+  const raw = await readRawConfig(store.file);
+  const people = raw.people ?? [];
+  const person = people.find((x) => x.name === name);
+  if (!person) throw new UsageError(`unknown person "${name}" (known: ${people.map((x) => x.name).join(", ") || "none"})`);
+  const { workspaceRoot: _old, ...without } = person;
+  const next: RawConfig = { ...raw, people: people.map((x) => (x === person ? (clear ? without : { ...without, workspaceRoot: root as string }) : x)) };
+  parseConfig(next); // refuses (ConfigError) before anything is written
+  await writeRawConfig(store.file, next, store.ownDir);
+  if (clear) {
+    io.stdout(`Removed the project folder from ${name}'s config. The host is NOT changed: the folder and its files stay where they are, and a running daemon keeps its working directory until you re-apply.\n`);
+  } else {
+    io.stdout(`Set ${name}'s project folder. The host was not changed.\n${WORKSPACE_NOTE}`);
+    io.stdout(`Next: paseo-users render, read apply.sh, then re-apply ${name}. Projects ${name} already added elsewhere are not moved.\n`);
   }
   return 0;
 }
@@ -974,6 +1012,8 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
         return await cmdRemove(rest, io);
       case "hostnames":
         return await cmdHostnames(rest, io);
+      case "workspace":
+        return await cmdWorkspace(rest, io);
       case "list":
         return await cmdList(rest, io);
       case "plan":

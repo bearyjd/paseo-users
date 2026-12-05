@@ -8,7 +8,7 @@ import { getProvider } from "./providers.js";
  * their providers: no host, address, port, path, version, account name or secret. Fails closed: a separate person without
  * providers, or with an unknown one, gets no page (throws).
  */
-export function renderNotice(person: Pick<PlanPerson, "name" | "isolation" | "install" | "providers">): string {
+export function renderNotice(person: Pick<PlanPerson, "name" | "isolation" | "install" | "providers" | "workspaceRoot">): string {
   const { name } = person;
   const shared = person.isolation === "same-user";
   const separate = person.install === "separate";
@@ -36,6 +36,13 @@ export function renderNotice(person: Pick<PlanPerson, "name" | "isolation" | "in
       "- LLM accounts: your agents use the owner's logins for Claude, Codex and other providers, so usage and limits are shared.",
       "- Provider history: past conversations that those provider tools saved on this account can be seen and imported from your Paseo, and the other way round.",
       "- The files on the machine: your agents can read the same files as the owner's agents. This is separation of data, not a lock.",
+      ...(person.workspaceRoot !== undefined
+        ? [
+            "",
+            "Your project files have a folder of their own, kept apart from other people's. Add your projects from that folder. It keeps things",
+            "tidy and easy to find. It is not a lock: the same computer account owns every folder, so an agent that goes looking can open another one.",
+          ]
+        : []),
       "",
     );
   } else if (separate) {

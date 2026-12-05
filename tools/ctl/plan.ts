@@ -16,6 +16,8 @@ export interface PlanPerson {
   install?: "separate";
   /** Provider ids installed for a separate person, in config order. Present only together with `install`. */
   providers?: string[];
+  /** Same-user only: the person's own project folder. Present only when configured. */
+  workspaceRoot?: string;
 }
 
 export interface Plan {
@@ -53,6 +55,7 @@ function describe(p: Person, ctx: ResolvedConfig, registry: IsolationRegistry): 
     paseoHome: registry.get(p.isolation).paseoHome(p, ctx),
     ...(p.unixAccount ? { unixAccount: p.unixAccount } : {}),
     ...(p.install === "separate" ? { install: "separate" as const, providers: [...p.providers] } : {}),
+    ...(p.workspaceRoot !== undefined ? { workspaceRoot: p.workspaceRoot } : {}),
   };
 }
 

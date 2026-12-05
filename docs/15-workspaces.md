@@ -1,0 +1,82 @@
+# 15 — Separate file workspaces for same-user people
+
+You want each person to have their own file workspace even though every daemon runs as one Linux user.
+This page says what is built, what it does not do, and the plan for the stronger options.
+
+Status: level 1 is implemented and unit tested (`test/ctl/workspace-root.test.ts`, fake runner, temp directories).
+**Nothing here has been run against a real host.** Levels 2 and 3 are plans only. No Paseo core code has been changed.
+
+## The limit
+
+Every same-user daemon and every agent it starts runs as your Linux user. Any of them can read any file that user can
+read. Nothing in `tools/ctl` can change that, and a plugin cannot either (`04-threat-model.md` T3, `02`).
+So a "separate workspace" under one user is one of three different things. Pick by what you need to stop.
+
+| Level | What it gives | What it stops | Status |
+| --- | --- | --- | --- |
+| 1. Folder per person | Each person has their own project folder, created 0700, used as the daemon's working directory | Mix-ups and tidiness. Nothing else | **Built** |
+| 2. Daemon-enforced paths (core R4) | A scoped person's file, project and terminal calls must resolve inside their registered workspace; `project.add` limited to allowed roots | The Paseo UI and API wandering into someone else's folder | Plan below. **Needs your approval** (changes Paseo core) |
+| 3. Per-agent sandbox | Each agent sees only its own folder | An agent that runs `cat` on another folder | Research. Unverified, and may not be possible under one user |
+
+For a person you do not trust with your files, use `add <name> --separate`. That is a different Linux account, which is the only thing here that holds against that person's own agents.
+
+## Level 1: what is built
+
+```bash
+paseo-users add jack --shared --workspace-root /srv/work/jack
+paseo-users workspace ann --root /srv/work/ann      # an existing person
+paseo-users workspace ann --clear
+```
+
+- Config field: `workspaceRoot` on a person. Same-user only: any other isolation is an error, never ignored.
+- The plan gets a `<name>.workspace-root` step (`install -d -m 0700`) before the unit, and the unit gets
+  `WorkingDirectory=<root>`. Other people's units are unchanged.
+- Refused (exit 2, config unchanged): a relative, non-normalized or unsafe path; your home or any parent of it; anything
+  inside a hidden directory of your home (`.ssh`, `.config`, ...); the default `~/.paseo`, `homeBase` or any `PASEO_HOME`;
+  the directory of `paseoBinary`; and any two people's folders that are equal or nested.
+- Verify steps: `test -d <root>`, plus a manual note that this is layout and not access control.
+- Revoke never deletes the folder. The revoke note names it.
+- The person's notice page says they have a folder of their own and that it is not a lock. It names no path.
+- A person with a folder cannot be moved to a separate install until you clear it (`migrate` requires the unix-account shape, which refuses `workspaceRoot`).
+
+**Not verified:** that Paseo uses the daemon's working directory for anything. I have not
+checked whether new projects or agents default to it, or even tested that systemd starts the daemon there. Until you check, tell each person to add projects from their folder.
+Paseo does not stop anyone adding another path (probe: `docs/01`, the file calls take any absolute `cwd`).
+
+## Level 2: plan (needs your approval)
+
+This is R4 in `05-core-extension-requirements.md`, on the `feat/users-admission` branch of your fork.
+
+1. For a scoped principal, `file_explorer`, `fs.*`, `file_download_token`, `project_icon`, `directory_suggestions`,
+   `project.add`, `project.create_directory` and `checkout_*` resolve `cwd` into a granted workspace
+   (`resolveKnownProjectRoot` already exists).
+2. A configurable allowed-roots list limits where a person may register projects. The planner would write each person's
+   `workspaceRoot` into that list, so level 1 becomes the source of the setting.
+3. Download tokens are bound to the principal that asked.
+4. Probes, on a disposable daemon only: an unregistered directory is refused for a scoped person; a path with `..` or a
+   symlink out of the root is refused; the owner is unchanged.
+
+It does not stop an agent that reads files with its own tools. It also needs developer sign-in, which core refuses today
+(`07-roadmap.md`). In the per-person-daemon mode there is one principal per daemon, so level 2 only matters for the
+single-daemon mode.
+
+## Level 3: sandbox, research first
+
+Only this stops an agent reading another person's folder under one Linux user. Two ideas, neither tried here:
+
+- **systemd unit directives** (`InaccessiblePaths=` the other people's folders, or `TemporaryFileSystem=`). Cheap and part
+  of the unit the planner already writes. Whether they work in a user manager depends on unprivileged user namespaces,
+  which some distributions restrict (`docs/11` already marks the existing hardening lines UNVERIFIED). **Reasoned, not
+  tested:** an agent can usually ask the user's systemd manager to start a process outside the restriction, so this may
+  not hold against a determined agent.
+- **A container or bubblewrap per agent**, with only that person's folder mounted. Stronger, but Paseo launches the provider
+  CLIs, and I have not found how to put them in a sandbox without a change in Paseo or each provider.
+
+Before building either, the question to answer is whether a sandboxed daemon can still reach the provider logins in your
+home, since sharing those is the point of same-user mode.
+
+## Decisions for you
+
+1. Is level 1 enough, because everyone is trusted with the files? Then you are done once you set folders.
+2. Do you approve level 2 (a core change on your fork)? Say so and I will do it on the branch, with probes.
+3. For anyone who must not read your files, use `--separate`.
