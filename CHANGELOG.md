@@ -4,6 +4,11 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer onc
 
 ## [Unreleased]
 
+### Added
+- `hostnames` per person (`add --hostnames`, `paseo-users hostnames <name> [--set|--clear]`, `docs/13-cli.md`): lists the public
+  hostnames a daemon is reached by through a proxy or tunnel, rendered into the unit as `PASEO_HOSTNAMES`. Without it Paseo
+  answers `{"error":"Invalid Host header"}` for any name that is not `localhost` or an IP address.
+
 ## [0.1.0] - 2026-11-27
 
 First release. Pre-release quality: **not secure multi-tenancy**. On stock Paseo the plugin enforces nothing and reports

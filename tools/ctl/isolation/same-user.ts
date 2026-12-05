@@ -78,6 +78,7 @@ export const sameUser: IsolationStrategy = {
             paseoBinary: ctx.paseoBinary,
             envFile: envFile(person, ctx),
             ...(ctx.webUi ? { webUi: true } : {}),
+            ...(person.hostnames.length > 0 ? { hostnames: person.hostnames } : {}),
             ...(ctx.environmentPath ? { environmentPath: ctx.environmentPath } : {}),
           }),
         },
