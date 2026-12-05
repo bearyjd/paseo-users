@@ -11,8 +11,8 @@ Only the latest release (0.2.x) is looked at. 0.2.0 is a pre-release that enforc
 
 ## Reporting a vulnerability
 
-Please report privately. GitHub private vulnerability reporting is **not enabled** on the repository yet, so contact the
-maintainer directly through the GitHub profile of the repository owner (`bearyjd`). Do not open public issues for
+Please report privately. If the repository's **Security** tab offers **Report a vulnerability**, use it. If it does not,
+contact the maintainer through the GitHub profile of the repository owner (`bearyjd`). Do not open public issues for
 exploitable findings, and do not put details in a public issue asking for a contact. Include affected version, a
 reproduction against a disposable instance with synthetic credentials, and impact. We aim to acknowledge within
 7 days.
