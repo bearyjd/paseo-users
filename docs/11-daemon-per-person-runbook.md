@@ -21,9 +21,12 @@ on. The rendered plan was applied by hand, step by step, after reading `apply.sh
 - The existing daemon kept running, unchanged.
 - Cost: about 1 GB resident while starting (peak 1.7 GB), then roughly 270 MB for the daemon process.
 
+A second run covered `unix-account` mode with separate installs and its revocation, with a throwaway account
+([12](12-separate-installs-plan.md) section 6).
+
 **Still not exercised:** agent turns for Codex and OpenCode (a `ready` status is not proof that logins work; only a
-turn is), the native mobile/desktop app with two host entries (only the browser web UI was tried), restart and boot persistence, `unix-account` mode,
-and revocation. Treat each as unverified until done. Apply by hand, one person at a time, and check each step.
+turn is), the native mobile/desktop app with two host entries (only the browser web UI was tried), restart and boot persistence, and revocation of
+a `same-user` person. Treat each as unverified until done. Apply by hand, one person at a time, and check each step.
 
 ## What this is
 
@@ -208,6 +211,13 @@ failure. Prefer the script: you can read it.
 - `unix-account`: stop and disable the unit, rotated password, `usermod -L`, `loginctl terminate-user`. The home
   directory is kept until you remove it.
 
+To delete a revoked `unix-account` person for good, note the user id first (`id -u <acct>`), then run:
+
+1. `sudo loginctl disable-linger <acct>` (`revoke` leaves linger on).
+2. `sudo userdel -r <acct>`.
+3. `sudo find /tmp /var/tmp /dev/shm -uid <old uid>`. In the one test run, two directories were left under `/tmp`. Delete
+   what you find: a later account can get the same user id.
+
 Revoking does not remove the person's host entry in their app; it stops answering. Nothing is deleted.
 
 ## Unverified
@@ -219,11 +229,16 @@ None of these have been exercised on a real host. Check each before relying on i
   work (token refresh, rate limits, session files). Per provider.
 - **API keys** (`unix-account`): which environment variables each provider reads, and that `.paseo-provider.env` is
   enough in place of a login.
-- **Systemd hardening in a user unit**: `NoNewPrivileges=yes` and `PrivateTmp=yes` taking effect (and not breaking
-  agents that use `/tmp`) under `systemd --user`. The daemon starts with them; that agents still work is untested. `ProtectHome` is deliberately not used.
-- **Linger**: `loginctl enable-linger` starting user managers at boot and keeping daemons alive after logout, and
-  `systemctl --machine=<acct>@.host --user ...` reaching another account's manager.
-- **Stopping a unit ends agent processes** the daemon started (control-group kill); `loginctl terminate-user` for accounts.
+- **Systemd hardening in a user unit**: do not count on `PrivateTmp=yes`. On one Ubuntu 26.04.1 host a running
+  `same-user` daemon whose unit sets it was in the same mount namespace as an ordinary shell
+  (`readlink /proc/<pid>/ns/mnt`), so it had no private `/tmp`. The cause was not investigated. Whether
+  `NoNewPrivileges=yes` takes effect, and whether agents that use `/tmp` work, is untested. `ProtectHome` is deliberately
+  not used.
+- **Linger**: `loginctl enable-linger` starting user managers at boot and keeping daemons alive after logout.
+  (`systemctl --machine=<acct>@.host --user` did reach another account's manager, [12](12-separate-installs-plan.md)
+  section 6.)
+- **Stopping a unit ends agent processes** the daemon started (control-group kill), and `loginctl terminate-user` ending
+  an agent that is working. In the test run no agent was working when the account was revoked.
 - The native app holding several host entries on different ports of one address.
 
 Verified by probes on disposable daemons (`PASEO_PROBE=1 npm run test:probes`, installed Paseo 0.17.4, temp homes, loopback):

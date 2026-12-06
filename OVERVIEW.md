@@ -26,7 +26,7 @@ With the command line tool you choose a mode for each person.
 | Past conversations saved by provider tools | Visible to each other | Private |
 | LLM logins | Yours, shared | Their own for each provider |
 | Setup | Mostly without root | Needs root, creates an account and installs software |
-| Tried on a real host | Limited | Treat as unverified |
+| Tried on a real host | Limited | Once, with a test account |
 
 ## What is protected and what is not
 
@@ -44,7 +44,7 @@ The account code is covered by unit tests. On an unpublished patched Paseo, admi
 
 Planned, with no dates:
 
-1. Check separate mode, moving a person from shared to separate, and removal on a real host.
+1. On a real host, check moving a person from shared to separate, and separate mode with a reboot and the other providers.
 2. Manage people from a screen in Paseo: first read-only status, then changes you confirm one at a time. Steps that need root stay in a terminal.
 3. One daemon with accounts: sign-in and account screens, then per-user limits on projects, sessions, terminals and files in Paseo itself. Developer accounts depend on this.
 4. Later: running each workspace in its own account or container, and single sign-on or passkeys.

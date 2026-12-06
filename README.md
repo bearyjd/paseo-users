@@ -58,7 +58,7 @@ You choose for each person.
 | Past conversations saved by provider tools | **Visible to each other** | Private |
 | LLM logins | Yours, shared | Their own for each provider |
 | Setup | Mostly without root | Root, a new account and its own installs |
-| Tried on a real host | Limited | Treat as unverified |
+| Tried on a real host | Limited | Once, with a test account |
 
 A daemon used roughly 270 MB once running, with a peak of 1.7 GB while starting (one measurement,
 [runbook](docs/11-daemon-per-person-runbook.md)).
@@ -73,8 +73,8 @@ Check that on your host before you rely on it.
 | --- | --- | --- | --- |
 | One person's password does not open another's daemon | Yes, until an agent reads the password file | Yes | [probe](probes/two-daemons.probe.ts), same-user daemons only |
 | Each daemon has its own project list | Yes | Yes | [probe](probes/two-daemons.probe.ts), same-user daemons only |
-| Files are protected from other people's agents | **No** | By Linux file permissions | By design. Unverified on a real host |
-| Provider history is private | **No** | Yes | Shared: [measured](docs/11-daemon-per-person-runbook.md). Separate: unverified |
+| Files are protected from other people's agents | **No** | By Linux file permissions | One [test run](docs/12-separate-installs-plan.md#6-verification): neither account could read the other's home |
+| Provider history is private | **No** | Yes | Shared: [measured](docs/11-daemon-per-person-runbook.md). Separate: follows from the file permissions; not tested on its own |
 
 - **Shared mode keeps people out of each other's way. It is not a lock.** An agent can read another daemon's password
   file, your keys, your provider logins and your own `~/.paseo`.
@@ -104,8 +104,8 @@ paseo-users render
 None of these commands changes your services or accounts. `render` writes the unit files, passwords and a review-only
 `apply.sh` for you to read. Use another `--listen` address if people connect from other devices.
 
-`apply` is the step that changes the host, and it needs two explicit flags. Treat `apply`, `migrate`, separate accounts
-and revocation as unverified. Read the [runbook](docs/11-daemon-per-person-runbook.md) and the
+`apply` is the step that changes the host, and it needs two explicit flags. `migrate` is unverified. Separate accounts and
+their revocation have had one test run. Read the [runbook](docs/11-daemon-per-person-runbook.md) and the
 [command reference](docs/13-cli.md) first.
 
 ## The plugin
@@ -151,7 +151,7 @@ Planned, in this order within each track. No dates.
 
 **Daemon per person (current priority)**
 
-1. Verify separate mode, `migrate` and `revoke` on a real host.
+1. Verify `migrate` on a real host, and separate mode with a reboot and the other providers.
 2. Manage people from a Paseo screen: read-only status first, then changes you confirm one at a time. Root steps stay in
    a terminal. See the [plan](docs/16-admin-ui-plan.md).
 

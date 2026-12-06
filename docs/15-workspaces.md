@@ -78,7 +78,7 @@ Only this stops an agent reading another person's folder under one Linux user. T
 
 - **systemd unit directives** (`InaccessiblePaths=` the other people's folders, or `TemporaryFileSystem=`). Cheap and part
   of the unit the planner already writes. Whether they work in a user manager depends on unprivileged user namespaces,
-  which some distributions restrict (`docs/11` already marks the existing hardening lines UNVERIFIED). **Reasoned, not
+  which some distributions restrict (on one host the existing `PrivateTmp=yes` line had no effect, `docs/11`). **Reasoned, not
   tested:** an agent can usually ask the user's systemd manager to start a process outside the restriction, so this may
   not hold against a determined agent.
 - **A container or bubblewrap per agent**, with only that person's folder mounted. Stronger, but Paseo launches the provider
