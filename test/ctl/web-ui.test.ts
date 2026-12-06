@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ConfigError, parseConfig } from "../../tools/ctl/config.js";
+import { ConfigError, parseConfig } from "../../server/people/config.js";
 import { planHost, type Plan } from "../../tools/ctl/plan.js";
 import { cfg } from "./helpers.js";
 

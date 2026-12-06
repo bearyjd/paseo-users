@@ -25,7 +25,7 @@ daemon's settings. [`probes/blockers.probe.ts`](probes/blockers.probe.ts) reprod
 | **One daemon per person** | The `paseo-users` command plans a daemon for each person | None | Usable. Limited real-host use |
 | **One daemon with accounts** | An identity kernel plus changes to Paseo core | Required, not published | Administrators only |
 
-The **plugin** itself only registers `users.status.get`, which reports `enforcement: "none"` and what is still missing.
+The **plugin** reports `enforcement: "none"` and what is still missing. It can also list people in the default CLI configuration.
 
 ## How it works
 
@@ -115,7 +115,7 @@ paseo plugin install git:bearyjd/paseo-users --ref v0.2.1
 ```
 
 It registers `users.status.get`, which reports the version, `enforcement: "none"` and the daemon capabilities that are
-still missing. Install it to review the design or follow the work. It does not add users to your daemon. Plugins are
+still missing. Open Settings → Plugins → Paseo Users to view configured names, modes and ports and refresh after CLI changes. Install it to review the design or follow the work. It does not add users to your daemon. Plugins are
 trusted, unsandboxed code. See [OVERVIEW.md](OVERVIEW.md).
 
 ## One daemon with accounts

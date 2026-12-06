@@ -1,8 +1,8 @@
 import { readdir } from "node:fs/promises";
 import { beforeAll, describe, expect, it } from "vitest";
 import { applyPlan } from "../../tools/ctl/apply.js";
-import { parseConfig, type ResolvedConfig } from "../../tools/ctl/config.js";
-import { createRegistry, type Step } from "../../tools/ctl/isolation/index.js";
+import { parseConfig, type ResolvedConfig } from "../../server/people/config.js";
+import { createRegistry, type Step } from "../../server/people/isolation/index.js";
 import { planHost, planMigrate, type Plan } from "../../tools/ctl/plan.js";
 import { renderPlan } from "../../tools/ctl/render.js";
 import { stepArgv } from "../../tools/ctl/shell.js";

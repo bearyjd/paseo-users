@@ -15,9 +15,10 @@ Also: `11` daemon-per-person runbook, `13` the `paseo-users` command, `14` relea
    daemon-mapping.ts     users permissions → Paseo daemon permissions; FAILS CLOSED
    context.ts            builds the Profiles context (UsersContextV1)
  server/status.ts        plugin status (always reports what core cannot yet enforce)
- index.server.ts         plugin entry: one read-only RPC. No account-mutating RPC until caller identity exists (R2)
+ index.server.ts         plugin entry: read-only status and People RPCs. No account-mutating RPC until caller identity exists (R2)
  paseo-plugin.json       plugin manifest
- client/                 (slice 3) mobile-first admin/account UI using @getpaseo/plugin/client/ui — not yet written
+ client/                 Read-only People settings screen using @getpaseo/plugin/client/ui
+ server/people/           Shared provisioning config, store, provider catalog and isolation strategies
  tools/ctl/               Provisioning planner for the daemon-per-person mode (plans and renders; never executes by default)
  probes/                 disposable-daemon verification (opt-in)
  test/                   unit tests

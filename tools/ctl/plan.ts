@@ -1,10 +1,10 @@
 import { posix } from "node:path";
-import { ConfigError, EXACT_VERSION, UNIX_NAME, revalidateResolved, type Person, type ResolvedConfig } from "./config.js";
-import { PROVIDER_IDS } from "./providers.js";
-import { sharedLayout } from "./isolation/same-user.js";
-import { accountLayout } from "./isolation/unix-account.js";
-import { defaultRegistry } from "./isolation/registry.js";
-import type { IsolationRegistry, Step } from "./isolation/index.js";
+import { ConfigError, EXACT_VERSION, UNIX_NAME, revalidateResolved, type Person, type ResolvedConfig } from "../../server/people/config.js";
+import { PROVIDER_IDS } from "../../server/people/providers.js";
+import { sharedLayout } from "../../server/people/isolation/same-user.js";
+import { accountLayout } from "../../server/people/isolation/unix-account.js";
+import { defaultRegistry } from "../../server/people/isolation/registry.js";
+import type { IsolationRegistry, Step } from "../../server/people/isolation/index.js";
 
 export interface PlanPerson {
   name: string;

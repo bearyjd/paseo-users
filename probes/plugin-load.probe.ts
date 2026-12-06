@@ -4,7 +4,7 @@ import { connect, startDisposableDaemon, type Harness } from "./daemon-harness.j
 
 /**
  * Installs THIS plugin into a disposable daemon and checks it loads under Paseo's real plugin
- * compiler and answers its one RPC. Opt in with PASEO_PROBE=1 (same safety rules as blockers.probe.ts).
+ * compiler, serves its RPCs and publishes its client bundle. Opt in with PASEO_PROBE=1 (same safety rules as blockers.probe.ts).
  */
 const enabled = process.env.PASEO_PROBE === "1";
 const cli = () =>
@@ -31,10 +31,40 @@ describe.skipIf(!enabled)("plugin loads in a real daemon", () => {
     operator.close();
   });
 
-  it("a non-operator session cannot call the plugin's RPC", async () => {
+  it("publishes the People settings client bundle", async () => {
+    const operator = await connect(harness, { password: harness.password, clientId: "people-catalog" });
+    try {
+      const response = await operator.request({ type: "plugin.catalog.get.request" });
+      expect(response).toMatchObject({
+        type: "plugin.catalog.get.response",
+        payload: { plugins: expect.arrayContaining([
+          expect.objectContaining({ id: "paseo-users", clientBundle: expect.stringContaining("addSettingsScreen") }),
+        ]) },
+      });
+    } finally {
+      operator.close();
+    }
+  });
+
+  it("reports an unconfigured People list in a fresh daemon", async () => {
+    const operator = await connect(harness, { password: harness.password, clientId: "people-operator" });
+    try {
+      const response = await operator.request({ type: "plugin.rpc.invoke.request", pluginId: "paseo-users", method: "users.people.list", input: {} });
+      expect(response).toMatchObject({
+        type: "plugin.rpc.invoke.response",
+        payload: { output: { state: "unconfigured" } },
+      });
+    } finally {
+      operator.close();
+    }
+  });
+
+  it("a non-operator session cannot call the plugin's RPCs", async () => {
     const dev = await connect(harness, { password: harness.password, clientId: "dev", sessionPermissions: ["workspace.read", "workspace.write"] });
-    const r = await dev.request({ type: "plugin.rpc.invoke.request", pluginId: "paseo-users", method: "users.status.get", input: {} });
-    expect(r).toMatchObject({ type: "rpc_error", payload: { code: "access_denied" } });
+    for (const method of ["users.status.get", "users.people.list"]) {
+      const r = await dev.request({ type: "plugin.rpc.invoke.request", pluginId: "paseo-users", method, input: {} });
+      expect(r).toMatchObject({ type: "rpc_error", payload: { code: "access_denied" } });
+    }
     dev.close();
   });
 

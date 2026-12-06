@@ -1,9 +1,12 @@
+import { homedir } from "node:os";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
+import { readPeopleSummary } from "./server/people/summary.js";
+import { peopleSummaryRpc } from "./shared/people.js";
 import { readStatus } from "./server/status.js";
 import { statusRpc } from "./shared/status.js";
 
 /**
- * Pre-release entry. It registers one read-only RPC and nothing that mutates accounts: plugin RPC
+ * Pre-release entry. The registered RPCs are read-only because plugin RPC
  * handlers receive no caller identity (PluginHandlerContext is `{ paseo }`), and any session
  * holding daemon.manage can invoke them, so an account-management RPC here would be an
  * operator-only door dressed up as an admin API. The identity kernel in server/kernel is wired in
@@ -11,5 +14,9 @@ import { statusRpc } from "./shared/status.js";
  */
 export default function contribute(server: PluginServerContext) {
   server.handle(statusRpc, () => readStatus());
+  server.handle(peopleSummaryRpc, () => readPeopleSummary({
+    home: process.env.HOME ?? homedir(),
+    xdgConfigHome: process.env.XDG_CONFIG_HOME,
+  }));
   return () => {};
 }

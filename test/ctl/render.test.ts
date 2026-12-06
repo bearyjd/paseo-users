@@ -1,7 +1,7 @@
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseConfig } from "../../tools/ctl/config.js";
+import { parseConfig } from "../../server/people/config.js";
 import { planHost, planRevoke } from "../../tools/ctl/plan.js";
 import { renderPlan } from "../../tools/ctl/render.js";
 import { cfg, tmp } from "./helpers.js";

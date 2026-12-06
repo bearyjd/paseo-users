@@ -2,8 +2,8 @@ import { chmod, lstat, mkdir, readFile, stat, symlink, writeFile } from "node:fs
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { applyPlan } from "../../tools/ctl/apply.js";
-import { ConfigError, parseConfig, type ResolvedConfig } from "../../tools/ctl/config.js";
-import type { Step } from "../../tools/ctl/isolation/index.js";
+import { ConfigError, parseConfig, type ResolvedConfig } from "../../server/people/config.js";
+import type { Step } from "../../server/people/isolation/index.js";
 import { planMigrate, type Plan } from "../../tools/ctl/plan.js";
 import { renderApplyScript, renderPlan } from "../../tools/ctl/render.js";
 import { stepArgv } from "../../tools/ctl/shell.js";

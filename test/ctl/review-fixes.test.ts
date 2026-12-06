@@ -2,11 +2,11 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { applyPlan, ApplyRefused } from "../../tools/ctl/apply.js";
-import { ConfigError, parseConfig } from "../../tools/ctl/config.js";
+import { ConfigError, parseConfig } from "../../server/people/config.js";
 import { personStepFilter, planForPerson, planHost, type Plan } from "../../tools/ctl/plan.js";
 import { renderPlan } from "../../tools/ctl/render.js";
 import { stepArgv } from "../../tools/ctl/shell.js";
-import type { Step } from "../../tools/ctl/isolation/index.js";
+import type { Step } from "../../server/people/isolation/index.js";
 import { FakeRunner, rawCfg, tmp } from "./helpers.js";
 
 /** Regression tests for the reviewed findings on separate installs. Synthetic values only; nothing runs on a host. */

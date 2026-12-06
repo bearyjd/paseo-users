@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const CTL = join(__dirname, "../../tools/ctl");
+const PEOPLE = join(__dirname, "../../server/people");
 
 async function sources(dir: string): Promise<string[]> {
   const out: string[] = [];
@@ -17,7 +18,7 @@ async function sources(dir: string): Promise<string[]> {
 describe("injection", () => {
   it("only the wiring file (bin.ts) reads process.env or the real home", async () => {
     const offenders: string[] = [];
-    for (const f of await sources(CTL)) {
+    for (const f of [...await sources(CTL), ...await sources(PEOPLE)]) {
       if (f.endsWith("/bin.ts")) continue;
       const text = await readFile(f, "utf8");
       if (/process\.env|homedir|process\.stdin/.test(text)) offenders.push(f);

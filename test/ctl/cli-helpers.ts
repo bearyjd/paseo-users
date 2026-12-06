@@ -2,7 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { CliIo, QueryRunner } from "../../tools/ctl/cli.js";
 import type { Detected } from "../../tools/ctl/detect.js";
-import type { HostEnv } from "../../tools/ctl/store.js";
+import type { HostEnv } from "../../server/people/store.js";
 import { FakeRunner, tmp } from "./helpers.js";
 
 export class FakeQuery implements QueryRunner {

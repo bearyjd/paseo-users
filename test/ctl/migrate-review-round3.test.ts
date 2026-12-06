@@ -1,7 +1,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ConfigError, parseConfig, type ResolvedConfig } from "../../tools/ctl/config.js";
+import { ConfigError, parseConfig, type ResolvedConfig } from "../../server/people/config.js";
 import { planMigrate, type Plan } from "../../tools/ctl/plan.js";
 import { stepArgv } from "../../tools/ctl/shell.js";
 import { sandbox, writeJson, type Sandbox } from "./cli-helpers.js";

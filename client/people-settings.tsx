@@ -1,0 +1,61 @@
+import { useEffect, useState } from "react";
+import { useRpc } from "@getpaseo/plugin/client";
+import { SettingsAction, SettingsCard, SettingsRow, SettingsSection } from "@getpaseo/plugin/client/ui";
+import { peopleSummaryRpc, type PeopleSummary } from "../shared/people.js";
+
+const modeLabels = {
+  shared: "Shared mode",
+  "unix-account": "Unix account",
+  separate: "Separate install",
+};
+
+type LoadState = PeopleSummary | { state: "loading" | "error" };
+
+export function PeopleSettings() {
+  const listPeople = useRpc(peopleSummaryRpc);
+  const [request, setRequest] = useState(0);
+  const [result, setResult] = useState<LoadState>({ state: "loading" });
+
+  useEffect(() => {
+    let active = true;
+    setResult({ state: "loading" });
+    void listPeople({}).then(
+      (summary) => { if (active) setResult(summary); },
+      () => { if (active) setResult({ state: "error" }); },
+    );
+    return () => { active = false; };
+  }, [listPeople, request]);
+
+  return (
+    <SettingsSection title="People" testID="paseo-users-people">
+      <SettingsCard>
+        {result.state === "loading" && <SettingsRow label="Loading people…" />}
+        {result.state === "error" && (
+          <SettingsRow label="Couldn’t load people" hint="Check your connection and daemon management permission, then refresh." />
+        )}
+        {result.state === "unconfigured" && (
+          <SettingsRow label="No people configured" hint="Run paseo-users init to create the default configuration, then add a person using the CLI." />
+        )}
+        {result.state === "unavailable" && (
+          <SettingsRow label="Configuration unavailable" hint="Check that the default paseo-users configuration is valid and readable by this daemon." />
+        )}
+        {result.state === "ready" && result.people.map((person) => (
+          <SettingsRow
+            key={person.name}
+            label={person.name}
+            hint={`${modeLabels[person.mode]} · Port ${person.port} · Service status unknown`}
+          />
+        ))}
+      </SettingsCard>
+      <SettingsCard>
+        <SettingsAction
+          label="CLI configuration"
+          hint="Refresh after making changes with paseo-users."
+          actionLabel="Refresh"
+          disabled={result.state === "loading"}
+          onPress={() => setRequest((previous) => previous + 1)}
+        />
+      </SettingsCard>
+    </SettingsSection>
+  );
+}

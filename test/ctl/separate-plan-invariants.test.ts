@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { parseConfig, type ResolvedConfig } from "../../tools/ctl/config.js";
-import type { Step } from "../../tools/ctl/isolation/index.js";
-import { unixAccount } from "../../tools/ctl/isolation/unix-account.js";
+import { parseConfig, type ResolvedConfig } from "../../server/people/config.js";
+import type { Step } from "../../server/people/isolation/index.js";
+import { unixAccount } from "../../server/people/isolation/unix-account.js";
 import { planForPerson, planHost, planRevoke, type Plan } from "../../tools/ctl/plan.js";
-import { getProvider } from "../../tools/ctl/providers.js";
+import { getProvider } from "../../server/people/providers.js";
 import { stepArgv } from "../../tools/ctl/shell.js";
 import { rawCfg } from "./helpers.js";
 

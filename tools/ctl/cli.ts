@@ -2,16 +2,16 @@ import { execFile, spawn } from "node:child_process";
 import { readFile, realpath, rm, stat } from "node:fs/promises";
 import { basename, dirname, join, relative, isAbsolute, resolve } from "node:path";
 import { applyPlan, ApplyRefused, type CommandRunner } from "./apply.js";
-import { ConfigError, parseConfig, PERSON_NAME, type RawConfig, type ResolvedConfig } from "./config.js";
+import { ConfigError, parseConfig, PERSON_NAME, type RawConfig, type ResolvedConfig } from "../../server/people/config.js";
 import type { Detected, Detector } from "./detect.js";
-import { sharedLayout } from "./isolation/same-user.js";
-import { accountLayout } from "./isolation/unix-account.js";
+import { sharedLayout } from "../../server/people/isolation/same-user.js";
+import { accountLayout } from "../../server/people/isolation/unix-account.js";
 import { writeNotices } from "./notice.js";
 import { passphraseProblem } from "./passphrase.js";
 import { personStepFilter, planForPerson, planHost, planMigrate, planRevoke, type Plan } from "./plan.js";
 import { renderPlan, type RenderOptions, type RenderResult } from "./render.js";
 import { secretSourceRel, shellQuote, stepArgv } from "./shell.js";
-import { defaultConfigPath, ensurePrivateDir, readRawConfig, stateDir, UsageError, writeRawConfig, type HostEnv } from "./store.js";
+import { defaultConfigPath, ensurePrivateDir, readRawConfig, stateDir, UsageError, writeRawConfig, type HostEnv } from "../../server/people/store.js";
 
 /** Read-only command runner that captures stdout. Used by `list` only. */
 export interface QueryRunner {

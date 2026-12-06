@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { parseConfig } from "../../tools/ctl/config.js";
+import { parseConfig } from "../../server/people/config.js";
 import { planHost, planRevoke, planForPerson, type Plan } from "../../tools/ctl/plan.js";
-import type { Step } from "../../tools/ctl/isolation/index.js";
-import { getProvider } from "../../tools/ctl/providers.js";
+import type { Step } from "../../server/people/isolation/index.js";
+import { getProvider } from "../../server/people/providers.js";
 import { stepArgv } from "../../tools/ctl/shell.js";
 import { rawCfg } from "./helpers.js";
 

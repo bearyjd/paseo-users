@@ -1,4 +1,4 @@
-Paseo Users is a pre-release project for people who want to share one machine running Paseo without sharing everything in it. Installing the plugin does not do that yet: it adds one status call and enforces nothing.
+Paseo Users is a pre-release project for people who want to share one machine running Paseo without sharing everything in it. The plugin reports status and lists the people configured through the command line tool. Enforcement is `none`.
 
 ## The problem
 
@@ -12,7 +12,7 @@ Paseo has one owner. Everyone who holds the daemon password is that owner, with 
 
 ## What the installed plugin does
 
-It registers one read-only call, `users.status.get`, which reports the plugin version, `enforcement: "none"` and the Paseo capabilities that are still missing. There is no screen, account, command or setting. Installing it does not build or run the command line tool.
+Its read-only calls report the plugin version and missing Paseo capabilities, and list people configured with the command line tool. Enforcement is `none`. Open People from Settings → Plugins → Paseo Users to view your default CLI configuration and refresh it after changes. Service status is shown as unknown. Installing it does not build or run the command line tool.
 
 ## Shared mode or separate mode
 
@@ -45,7 +45,7 @@ The account code is covered by unit tests. On an unpublished patched Paseo, admi
 Planned, with no dates:
 
 1. Check separate mode with a reboot and the other providers, and moving a person to separate mode with data that has been in use.
-2. Manage people from a screen in Paseo: first read-only status, then changes you confirm one at a time. Steps that need root stay in a terminal.
+2. Add verified service status to the People screen, then support changes you confirm one at a time. Steps that need root stay in a terminal.
 3. One daemon with accounts: sign-in and account screens, then per-user limits on projects, sessions, terminals and files in Paseo itself. Developer accounts depend on this.
 4. Later: running each workspace in its own account or container, and single sign-on or passkeys.
 
@@ -58,8 +58,8 @@ Planned, with no dates:
 
 ## Data and permissions
 
-- The installed plugin reads no files, writes no files, makes no network calls, and sends nothing to agents or providers.
-- Calling `users.status.get` needs the daemon's management permission.
+- The People call reads the default command line tool configuration and returns names, modes and configured ports. The plugin writes no files, makes no network calls and sends nothing to agents or providers.
+- Calling either plugin RPC needs the daemon's management permission.
 - Like every Paseo plugin, it runs as trusted code without a sandbox.
 - The command line tool's setup and planning commands do not change the host. `apply` and `migrate --apply` do, only with two explicit confirmation flags, and can create accounts and system services. For separate mode they download the Paseo CLI (at a version you choose) and provider CLIs (latest, not pinned) from npm.
 - The account code, if loaded into a patched Paseo, stores accounts and an audit log in the daemon's plugin data folder. Passwords are stored as scrypt hashes and session tokens as hashes.
