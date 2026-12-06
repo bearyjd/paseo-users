@@ -6,7 +6,9 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ### Changed
 - Docs: separate mode and its revocation were run once on a real host with a throwaway account (`docs/12` section 6).
-  `migrate` is still unverified. `PrivateTmp=yes` had no effect on one host (`docs/11`).
+  `PrivateTmp=yes` had no effect on one host (`docs/11`).
+- Docs: `migrate` was run once with a throwaway person (`docs/12` section 6). Projects under your home are out of reach
+  for them afterwards.
 
 ### Added
 - `workspaceRoot` for same-user people (`add --workspace-root`, `workspace <name> --root|--clear`, `docs/15-workspaces.md`):

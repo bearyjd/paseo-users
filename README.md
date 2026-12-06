@@ -58,7 +58,7 @@ You choose for each person.
 | Past conversations saved by provider tools | **Visible to each other** | Private |
 | LLM logins | Yours, shared | Their own for each provider |
 | Setup | Mostly without root | Root, a new account and its own installs |
-| Tried on a real host | Limited | Once, with a test account |
+| Tried on a real host | Limited | With test accounts only |
 
 A daemon used roughly 270 MB once running, with a peak of 1.7 GB while starting (one measurement,
 [runbook](docs/11-daemon-per-person-runbook.md)).
@@ -104,8 +104,8 @@ paseo-users render
 None of these commands changes your services or accounts. `render` writes the unit files, passwords and a review-only
 `apply.sh` for you to read. Use another `--listen` address if people connect from other devices.
 
-`apply` is the step that changes the host, and it needs two explicit flags. `migrate` is unverified. Separate accounts and
-their revocation have had one test run. Read the [runbook](docs/11-daemon-per-person-runbook.md) and the
+`apply` is the step that changes the host, and it needs two explicit flags. Separate accounts, `migrate` and
+revocation have only been run with test accounts. Moving someone can leave their projects out of reach. Read the [runbook](docs/11-daemon-per-person-runbook.md) and the
 [command reference](docs/13-cli.md) first.
 
 ## The plugin
@@ -151,7 +151,7 @@ Planned, in this order within each track. No dates.
 
 **Daemon per person (current priority)**
 
-1. Verify `migrate` on a real host, and separate mode with a reboot and the other providers.
+1. Warn about projects that `migrate` leaves out of reach, and check separate mode with a reboot and the other providers.
 2. Manage people from a Paseo screen: read-only status first, then changes you confirm one at a time. Root steps stay in
    a terminal. See the [plan](docs/16-admin-ui-plan.md).
 
