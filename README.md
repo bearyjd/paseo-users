@@ -111,7 +111,7 @@ revocation have only been run with test accounts. Moving someone can leave their
 ## The plugin
 
 ```bash
-paseo plugin install git:bearyjd/paseo-users --ref v0.2.1
+paseo plugin install git:bearyjd/paseo-users --ref v0.3.0
 ```
 
 It registers `users.status.get`, which reports the version, `enforcement: "none"` and the daemon capabilities that are
