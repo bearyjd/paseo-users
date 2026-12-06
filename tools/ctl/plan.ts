@@ -346,7 +346,8 @@ export function planMigrate(ctx: ResolvedConfig, name: string, registry: Isolati
     id: `${n}.migrate-note`,
     description:
       `MANUAL: ${n}'s provider logins start fresh in ${next.account}: log in again to each provider (see the ${n}.login-* steps). ` +
-      `Your own provider history and logins stay behind and are not copied. Delete ${old.envFile} when you are satisfied. UNVERIFIED on a real host.`,
+      `Your own provider history and logins stay behind and are not copied. When you are satisfied, delete ${old.envFile} (it still holds ` +
+      `the working password) and the old unit ${unitFile}, then run systemctl --user daemon-reload. UNVERIFIED on a real host.`,
     kind: "manual",
   };
 
@@ -370,7 +371,13 @@ export function planMigrate(ctx: ResolvedConfig, name: string, registry: Isolati
     people: [describe(person, ctx, registry)],
     steps: dedupe(steps),
     verify: dedupe(strategy.verify(person, others, ctx)).filter((s) => s.id.startsWith(`${n}.`)),
-    warnings: warningsFor([person], ctx),
+    // First, because it is about data that stops working. No path is named: warnings carry nothing of the old layout.
+    warnings: [
+      `${n}: saved projects and agents keep their folder paths. ${next.account} usually cannot read folders inside your home, ` +
+        `so agents there fail with "permission denied". Give ${next.account} its own copy somewhere it can read and add it as ` +
+        `a project; copying or moving a folder does not update the saved path`,
+      ...warningsFor([person], ctx),
+    ],
     rotate: [],
   };
 }

@@ -285,8 +285,8 @@ What ran and worked:
 What to fix or plan for before you move a real person:
 
 - **Projects under your home stop working.** Sending to the old agent failed with `EACCES: permission denied` on its
-  folder, before and after the login. Move or copy their projects somewhere their account can read first. The plan does
-  not warn about this. Whether a moved project and an old conversation can be resumed was not tested.
+  folder, before and after the login. Move or copy their projects somewhere their account can read first. The plan did not
+  warn about this then; `migrate` now lists it as its first warning (unit tests only). Whether a moved project and an old conversation can be resumed was not tested.
 - **Their provider history stays in your account.** Nothing is copied.
 - **The old unit and env file stay.** The env file still holds the working password. Delete both once you are satisfied.
 - **Pin the version your install runs, or newer.** The planner does not compare `paseoVersion` with the version that

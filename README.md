@@ -151,7 +151,7 @@ Planned, in this order within each track. No dates.
 
 **Daemon per person (current priority)**
 
-1. Warn about projects that `migrate` leaves out of reach, and check separate mode with a reboot and the other providers.
+1. Check separate mode with a reboot and the other providers, and `migrate` with data that has been in use.
 2. Manage people from a Paseo screen: read-only status first, then changes you confirm one at a time. Root steps stay in
    a terminal. See the [plan](docs/16-admin-ui-plan.md).
 

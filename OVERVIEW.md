@@ -44,7 +44,7 @@ The account code is covered by unit tests. On an unpublished patched Paseo, admi
 
 Planned, with no dates:
 
-1. Warn about projects that moving a person to separate mode leaves out of reach, and check separate mode with a reboot and the other providers.
+1. Check separate mode with a reboot and the other providers, and moving a person to separate mode with data that has been in use.
 2. Manage people from a screen in Paseo: first read-only status, then changes you confirm one at a time. Steps that need root stay in a terminal.
 3. One daemon with accounts: sign-in and account screens, then per-user limits on projects, sessions, terminals and files in Paseo itself. Developer accounts depend on this.
 4. Later: running each workspace in its own account or container, and single sign-on or passkeys.

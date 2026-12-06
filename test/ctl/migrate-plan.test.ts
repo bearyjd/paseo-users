@@ -493,6 +493,26 @@ describe("planMigrate: carrying the existing password across", () => {
   });
 });
 
+describe("planMigrate: folders the new account cannot reach", () => {
+  it("warns first that saved projects keep their paths and may fail with permission denied", () => {
+    const first = planMigrate(config(), "ann").warnings[0] ?? "";
+    expect(first).toMatch(/^ann: /);
+    expect(first).toMatch(/projects and agents keep their folder paths/);
+    expect(first).toMatch(/inside your home/);
+    expect(first).toMatch(/permission denied/);
+    expect(first).toMatch(/acct-ann/);
+    expect(first).toMatch(/does not update/);
+  });
+
+  it("says the old env file still holds the working password and names the old unit to delete", () => {
+    const ctx = config();
+    const text = find(planMigrate(ctx, "ann"), "ann.migrate-note").description;
+    expect(text).toContain(`${ctx.homeBase}/ann.env`);
+    expect(text).toMatch(/working password/);
+    expect(text).toContain(`${ctx.userHome}/.config/systemd/user/paseo-ann.service`);
+  });
+});
+
 describe("planMigrate: the manual note", () => {
   let plan: Plan;
   beforeAll(() => {

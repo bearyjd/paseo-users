@@ -11,6 +11,8 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
   for them afterwards.
 
 ### Added
+- `migrate` warns first that projects the new account cannot read stop working, and its closing note says the old env
+  file still holds the working password and names the old unit to delete.
 - `workspaceRoot` for same-user people (`add --workspace-root`, `workspace <name> --root|--clear`, `docs/15-workspaces.md`):
   a project folder of their own, created 0700 and used as the daemon's working directory. Layout only, not access control.
   Refuses overlapping or unsafe folders. Real-host behaviour is unverified; levels 2 and 3 are plans only.
