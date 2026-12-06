@@ -1,6 +1,6 @@
 {
   "name": "paseo-users",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "private": true,
   "description": "Multi-user authentication and access management for Paseo (identity + authorization kernel, Paseo plugin, core-extension requirements).",
   "license": "Apache-2.0",

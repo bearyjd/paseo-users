@@ -4,8 +4,13 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-06
+
+Pre-release. On stock Paseo the plugin reports `enforcement: "none"`.
+
 ### Added
-- Read-only People screen under Settings → Plugins → Paseo Users.
+- Read-only People screen under Settings → Plugins → Paseo Users. Refresh loads changes made with the CLI.
+  Service status is shown as unknown. The manifest includes a screenshot with sample accounts.
 - Read-only `users.people.list` RPC for the default CLI configuration. It reports configured names, modes and ports.
 
 ## [0.2.2] - 2026-12-06
