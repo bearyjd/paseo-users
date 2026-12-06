@@ -1,7 +1,7 @@
 # 12 — Plan: shared and separate installs, side by side
 
-Status: **built in the planner and the CLI; one real-host test run with a throwaway account** (section 6). `migrate` has
-never run on a real host. Implemented and covered by unit tests (fake runner,
+Status: **built in the planner and the CLI; two real-host test runs with throwaway accounts**, one new separate person and
+one `migrate` (section 6). No real person has been migrated. Implemented and covered by unit tests (fake runner,
 temp directories):
 
 - Config rules and the provider catalog: `tools/ctl/config.ts`, `tools/ctl/providers.ts`
@@ -15,7 +15,8 @@ temp directories):
   `migrate-cli.test.ts`, `migrate-review-fixes.test.ts`, `migrate-review-round2.test.ts`).
 
 **Still UNVERIFIED on a real host:** the `codex` and `opencode` installs and logins, that anything survives a reboot,
-adding the person's host in the app, every failure and attack case in 4a, and `migrate`. Section 6 says what did run.
+adding the person's host in the app, every failure and attack case in 4a and section 5, and migrating data that has been
+in real use. Section 6 says what did run.
 
 Goal: let each person be provisioned in one of two ways, from the same config and tool:
 
@@ -126,7 +127,7 @@ Checked items are done in code and unit tests. Section 6 says which parts have r
   operator credential path appears in a separate person's plan, acknowledgement refusal, and the migration plan (section 5).
 - [x] CLI: `add --separate`, mode in `list`, `plan.json` with `install` and `providers`, `migrate` ([13](13-cli.md)).
 - [x] A real-host run with a throwaway account (section 6).
-- [ ] A real-host run of `migrate`.
+- [x] A real-host run of `migrate` with a throwaway person (section 6).
 - [ ] Resume after a failed step (4a: apply is not resumable).
 - [ ] The plugin's account screen showing the person's mode (section 2, item 4).
 
@@ -177,7 +178,7 @@ file `<homeBase>/<name>.env`, unit `paseo-<name>.service`). It refuses (exit 2) 
    unprivileged and the privileged steps in separate invocations, in either order, and stops at the first failure. So the
    guard, not the order you run them in, is what keeps `mv` from running under a live daemon: a failed guard stops the root
    phase before the account, the move and the copy. That the daemon writes this file while it runs is seen in
-   `probes/daemon-harness.ts`; that it removes it on a clean stop is **UNVERIFIED**. A stale file after a crash blocks the
+   `probes/daemon-harness.ts`; that it removes it on a clean stop was seen once on a real host (section 6). A stale file after a crash blocks the
    migration until you have checked that no daemon runs and removed it (fail closed).
    Right after it come root preflight guards on the old layout, all before the account exists, so a bad source fails before
    the host changes (apply is not resumable): `<name>.guard-old-parents` (`find <every directory above the old home, not />
@@ -196,7 +197,8 @@ file `<homeBase>/<name>.env`, unit `paseo-<name>.service`). It refuses (exit 2) 
    is refused), `guard-old-account` (`test ! -e <account home>`: `useradd` would fail there after the old daemon is stopped;
    it does not check whether the user or group exists elsewhere), and
    `guard-old-hardlinks` (`find <old> ! -type d -links +1 -exec false {} +`: `chown` changes the inode, so a hard link to a
-   file outside the home would hand that file to the account). All UNVERIFIED on a real host. A race with a process that is
+   file outside the home would hand that file to the account). On a real host these guards have only passed (section 6);
+   none has been made to refuse. A race with a process that is
    still running is not closed; the stop and the pid guard are what keep the old daemon down. `planMigrate` also refuses
    (`ConfigError`), before any step exists, when the old PASEO_HOME or env file equals or contains `userHome`; when `homeBase`
    is `userHome` itself (the source would be an ordinary directory of your home); when `paseoBinary` or an `environmentPath`
@@ -208,7 +210,7 @@ file `<homeBase>/<name>.env`, unit `paseo-<name>.service`). It refuses (exit 2) 
    `apply.sh`, staged files and secret files instead of writing through a symbolic link, and refuses a `secrets/` that is a
    link. A runner that cannot start a command is reported as a failed step. A failure after the old unit was stopped but
    before the move names the unit and the enable command; the old-home guard failing says the opposite (the person is
-   probably already migrated, do not re-enable the old unit). All UNVERIFIED on a real host. There is no check that the source looks
+   probably already migrated, do not re-enable the old unit). These failure paths are UNVERIFIED on a real host. There is no check that the source looks
    like a PASEO_HOME (no marker file is known); the existing-directory and pid guards are what is checked.
 3. The slice 2 account and install steps, without a fresh `PASEO_HOME` (an `mv` into an existing directory would nest the
    old one) and without a rendered password.
@@ -235,7 +237,7 @@ steps after it. Fix the cause and run those steps by hand from `apply.sh`; runni
 2. A real run with a throwaway account, not a person's: done once, 2026-12-04 to 2026-12-06, on Ubuntu 26.04.1,
    provider `claude`, `@getpaseo/cli` 0.19.0 in the account, 0.19.1 as the operator's CLI. Root steps were run by hand
    with `sudo`.
-3. `migrate`: not done. Do it before you move a real person.
+3. `migrate`: done once with a throwaway person, 2026-12-06, same host (below). No real person has been moved.
 
 What ran and worked:
 
@@ -264,6 +266,36 @@ What to watch for:
 - `revoke --apply` renders and applies in one run, with another new password. Unlike `apply`, it does not require a plan
   you rendered first.
 - Generated plans still label these steps UNVERIFIED. The labels have not been changed.
+
+### The `migrate` run
+
+The person started as shared (`apply`, no `sudo` needed with linger already on), with one project inside the operator's
+home and one `claude` agent turn. Both installs were `@getpaseo/cli` 0.19.1.
+
+What ran and worked:
+
+- Your phase stopped and disabled the shared unit, and the daemon removed `paseo.pid`. Your phase was run a second time
+  before the root phase, without harm.
+- The root phase: every guard passed and every step succeeded.
+- The new daemon answered on the same port with the same password and server identity. The agent, its history, the
+  project and the workspace were listed.
+- After `claude auth login` as the account, a new agent in the account's own home replied.
+- `revoke --apply` and the teardown worked again.
+
+What to fix or plan for before you move a real person:
+
+- **Projects under your home stop working.** Sending to the old agent failed with `EACCES: permission denied` on its
+  folder, before and after the login. Move or copy their projects somewhere their account can read first. The plan does
+  not warn about this. Whether a moved project and an old conversation can be resumed was not tested.
+- **Their provider history stays in your account.** Nothing is copied.
+- **The old unit and env file stay.** The env file still holds the working password. Delete both once you are satisfied.
+- **Pin the version your install runs, or newer.** The planner does not compare `paseoVersion` with the version that
+  wrote the data. A downgrade was not tried.
+- **Run the root phase from a terminal that does not depend on a Paseo daemon.** In this run the daemon that hosted the
+  command was killed for lack of memory while the command waited for the password. Had that happened mid-way, `migrate`
+  could not have resumed.
+
+The test data was new and small. Worktrees under `PASEO_HOME`, schedules and long histories were not tested.
 
 ## 7. Open questions
 

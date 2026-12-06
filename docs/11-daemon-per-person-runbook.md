@@ -21,7 +21,7 @@ on. The rendered plan was applied by hand, step by step, after reading `apply.sh
 - The existing daemon kept running, unchanged.
 - Cost: about 1 GB resident while starting (peak 1.7 GB), then roughly 270 MB for the daemon process.
 
-A second run covered `unix-account` mode with separate installs and its revocation, with a throwaway account
+Later runs covered `unix-account` mode with separate installs, `migrate` and revocation, with throwaway accounts
 ([12](12-separate-installs-plan.md) section 6).
 
 **Still not exercised:** agent turns for Codex and OpenCode (a `ready` status is not proof that logins work; only a
@@ -215,7 +215,7 @@ To delete a revoked `unix-account` person for good, note the user id first (`id 
 
 1. `sudo loginctl disable-linger <acct>` (`revoke` leaves linger on).
 2. `sudo userdel -r <acct>`.
-3. `sudo find /tmp /var/tmp /dev/shm -uid <old uid>`. In the one test run, two directories were left under `/tmp`. Delete
+3. `sudo find /tmp /var/tmp /dev/shm -uid <old uid>`. In both test runs, two directories were left under `/tmp`. Delete
    what you find: a later account can get the same user id.
 
 Revoking does not remove the person's host entry in their app; it stops answering. Nothing is deleted.
