@@ -177,21 +177,22 @@ One host entry per daemon. In the app each person adds a host at `<listenAddress
 password. There is no shared login and no host chooser: two people on one phone have two host entries.
 Whether the app can add hosts at arbitrary ports on your network is unverified.
 
-## Review and apply a rendered plan by hand
+## Review and apply a rendered plan
 
 ```text
 rendered/
   plan.json        every step, no secrets
-  apply.sh         review-only script (mode 0644, not executable); exits unless PASEO_CTL_I_REVIEWED=1
+  apply.sh         review script; runs only the user phase after PASEO_CTL_I_REVIEWED=1
   files/           unit files, laid out as their absolute destination paths
   secrets/         0700: <name>.password, <name>.env (0600)
 ```
 
 1. Read `plan.json` warnings and `apply.sh` line by line. Every step is one `install`, `mkdir`, `systemctl`, `useradd`
    etc. with a comment saying what it is for.
-2. Run the unprivileged phase as yourself, never as root (root-owned files in your home would break the user unit):
-   `PASEO_CTL_I_REVIEWED=1 bash apply.sh user`
-3. If the plan has `unix-account` people, run the privileged phase: `sudo env PASEO_CTL_I_REVIEWED=1 bash apply.sh root`.
+2. Apply the reviewed plan as your normal user with the CLI. Pass `--yes` and
+   `--i-understand-this-changes-the-host` as described in the [CLI reference](13-cli.md).
+3. If the plan has `unix-account` people, run the same CLI apply as root for the privileged phase. Use explicit
+   configuration and output paths so both phases refer to the same reviewed files.
 4. For `same-user`, run once as root: `loginctl enable-linger "$(id -un)"` so daemons survive logout and start at boot.
    The tool lists it as a manual step and never runs it.
 5. Work through the verify steps in `plan.json` (`verify`): health URL per daemon, distinct homes and ports,
@@ -200,7 +201,7 @@ rendered/
 The CLI `apply` command does the same through a process runner. It refuses unless `--yes` and
 `--i-understand-this-changes-the-host` are both given, refuses if `plan.json` no longer matches the config, runs only
 the steps for your privilege (root runs only privileged steps; a normal user only the others), and stops at the first
-failure. Prefer the script: you can read it.
+failure. Use the script for review. The CLI takes a private copy of validated staged inputs before running commands.
 
 ## Revocation
 

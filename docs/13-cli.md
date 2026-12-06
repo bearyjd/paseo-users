@@ -160,3 +160,12 @@ logins, migrating data that has been in real use, `revoke` for a same-user perso
 `list` against a real user manager, `apply <name>` for a same-user person, passphrase characters in a real daemon,
 `npm link` on your shell. Covered by tests with
 fakes: parsing, validation, config and secret file modes, the plan filter, the steps handed to the runner, the refusals.
+
+### Staged files during apply
+
+Review `apply.sh`, then use the CLI to apply the plan. The CLI copies validated staged files for its current
+phase into a private temporary directory before it runs commands, and removes the snapshot when it finishes.
+A staged password file must be private, have one hard link, belong to the staging owner or applying user,
+and contain only the valid `PASEO_PASSWORD` entry. The generated script only runs the unprivileged phase and does not use this snapshot. Run privileged steps through the CLI.
+The snapshot protects the source files. Privileged destination paths and migration source paths have
+separate risks described in [the threat model](04-threat-model.md).

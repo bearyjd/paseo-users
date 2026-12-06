@@ -120,19 +120,19 @@ describe("migrate <name>: render and review, apply nothing", () => {
     expect(unit).not.toContain("/home/tester");
   });
 
-  it("apply.sh runs the guard first in the root phase, before the move", async () => {
+  it("apply.sh reviews the root guard before the move and only runs the user step", async () => {
     const s = await stored();
     await s.run(["migrate", "ann"]);
     const script = await readFile(join(s.stateRoot, "migrate-ann", "apply.sh"), "utf8");
     const lines = script.split("\n");
-    const rootLines = lines.map((l, i) => [l, i] as const).filter(([l]) => l.startsWith('if [ "$phase" = root ]'));
+    const rootLines = lines.map((l, i) => [l, i] as const).filter(([l]) => l.startsWith("# [root] "));
     expect(rootLines.length).toBeGreaterThan(3);
     const firstRoot = rootLines[0] as readonly [string, number];
     expect(lines[firstRoot[1] - 1]).toContain(`# ${GUARD}:`);
-    const mv = lines.findIndex((l) => l.startsWith("if [") && l.includes("mv") && l.includes(OLD_HOME));
+    const mv = lines.findIndex((l) => l.startsWith("# [root] ") && l.includes("mv") && l.includes(OLD_HOME));
     expect(mv).toBeGreaterThan(firstRoot[1]);
     // The stop is the one command of the user phase.
-    const userLines = lines.filter((l) => l.startsWith('if [ "$phase" = user ]'));
+    const userLines = lines.filter((l) => !l.startsWith("#") && l.includes("systemctl"));
     expect(userLines).toHaveLength(1);
     expect(userLines[0]).toContain("disable --now " + OLD_UNIT);
   });

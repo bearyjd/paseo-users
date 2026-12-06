@@ -1,4 +1,4 @@
-import { access, readFile, rm } from "node:fs/promises";
+import { access, chmod, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { applyPlan, ApplyRefused } from "../../tools/ctl/apply.js";
@@ -159,20 +159,53 @@ describe("a legacy unix-account neighbour puts no operator path into a separate 
 });
 
 describe("account commands do not inherit the operator's working directory", () => {
-  it("runs runuser steps from / and file installs from the output directory", async () => {
+  it("runs runuser steps from / and installs validated files from a private snapshot", async () => {
     const config = parseConfig(rawCfg({ paseoVersion: VERSION, people: [sepRaw("bob", "acct-bob")] }));
     const plan = planHost(config);
     const out = await tmp();
     await renderPlan(plan, out);
     const runner = new FakeRunner();
-    const r = await applyPlan(plan, out, runner, { isRoot: true });
+    const calls: { cwd: string; source: string; matches: boolean; privateDir: boolean }[] = [];
+    const r = await applyPlan(plan, out, {
+      async run(argv, { cwd }) {
+        const source = argv.find((arg) => arg.startsWith("files/") || arg.startsWith("secrets/"));
+        if (argv[0] === "install" && source) {
+          calls.push({
+            cwd,
+            source,
+            matches: (await readFile(join(cwd, source))).equals(await readFile(join(out, source))),
+            privateDir: ((await stat(cwd)).mode & 0o077) === 0,
+          });
+        }
+        return runner.run(argv, { cwd });
+      },
+    }, { isRoot: true });
     expect(r.ok).toBe(true);
-    const account = runner.calls.map((argv, i) => ({ argv, cwd: runner.cwds[i] })).filter((c) => c.argv[0] === "runuser");
-    expect(account.length).toBeGreaterThan(0);
-    for (const c of account) expect(c.cwd).toBe("/");
-    const installs = runner.calls.map((argv, i) => ({ argv, cwd: runner.cwds[i] })).filter((c) => c.argv[0] === "install" && c.argv.some((a) => a.startsWith("files/") || a.startsWith("secrets/")));
-    expect(installs.length).toBeGreaterThan(0);
-    for (const c of installs) expect(c.cwd).toBe(out);
+    const accountCwds = runner.cwds.filter((_, index) => runner.calls[index]?.[0] === "runuser");
+    expect(accountCwds.length).toBeGreaterThan(0);
+    expect(accountCwds.every((cwd) => cwd === "/")).toBe(true);
+    expect(calls.some((call) => call.source.startsWith("secrets/"))).toBe(true);
+    expect(calls.some((call) => call.source.startsWith("files/"))).toBe(true);
+    for (const call of calls) {
+      expect(call).toMatchObject({ matches: true, privateDir: true });
+      expect(call.cwd).not.toBe(out);
+      await expect(access(call.cwd)).rejects.toMatchObject({ code: "ENOENT" });
+    }
+  });
+
+  it.each(["extra entry", "public permissions"])("refuses a staged secret with %s before changing the host", async (problem) => {
+    const plan = planHost(parseConfig(rawCfg({ paseoVersion: VERSION, people: [sepRaw("bob", "acct-bob")] })));
+    const out = await tmp();
+    await renderPlan(plan, out);
+    const secret = join(out, "secrets", "bob.env");
+    if (problem === "extra entry") {
+      await writeFile(secret, `${await readFile(secret, "utf8")}UNEXPECTED_SETTING=value\n`);
+    } else {
+      await chmod(secret, 0o644);
+    }
+    const runner = new FakeRunner();
+    await expect(applyPlan(plan, out, runner, { isRoot: true })).rejects.toBeInstanceOf(ApplyRefused);
+    expect(runner.calls).toEqual([]);
   });
 });
 

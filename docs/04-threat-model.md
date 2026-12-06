@@ -53,6 +53,9 @@ need core work (`05`) and OS isolation (`03` §5). Until then the honest stateme
 | T18 | Relay/pairing links as credentials | n/a here. | A pairing link is the shared daemon password; in topology A it must stop granting owner (R1). |
 | T20 | **Account-owned path replaced by a symlink; root follows it** (unix-account; separate installs) | Separate installs, in code: the account creates its own directories (`runuser ... mkdir`), root writes the env file and unit **before** any account code (npm and its lifecycle scripts) runs, and a `test ! -L` guard step runs before those writes. Not closed: the guard cannot beat a race with a running account process, and root `install` is not symlink-safe. People without `install` keep root-created `install -d -o` directories, unmitigated. | On a hand-run re-apply the account may have replaced `.config`, `.config/systemd` or the unit directory since the first apply; the guards refuse that, but only at check time. Migration (`planMigrate`) also guards its root reads of the old layout: a `test ! -L` on the old PASEO_HOME and env file, and a hard-link check, before anything moves (`test/ctl/migrate-review-fixes.test.ts`; UNVERIFIED on a real host). Household-level trust only. Unit tests (`test/ctl/hardening.test.ts`) model the order with a fake runner; nothing is verified on a real host. |
 
+The CLI consumes a private snapshot of validated staged files (`tools/ctl/apply.ts`). The generated script lists privileged steps for review and runs only
+the user phase, which still reads the staging directory directly. Privileged destination paths and migration source paths remain outside the snapshot.
+
 ## Non-goals (stated so nobody assumes them)
 
 - Not a defence against a local root user or a compromised operator.
