@@ -4,8 +4,8 @@
 renders by default. Only `apply`, `revoke --apply` and `migrate --apply` change the host, and only with two explicit flags.
 
 Status: the code paths below are covered by unit tests (`test/ctl/`, fake runner, temp directories, injected
-environment). **Nothing here has been run against a real host.** Real-host behaviour is UNVERIFIED unless a line says
-otherwise.
+environment). On a real host, `render`, `apply <name>` and `revoke --apply` have run for one throwaway separate account
+([12](12-separate-installs-plan.md) section 6). Other real-host behaviour is UNVERIFIED unless a line says otherwise.
 
 ## Quick start
 
@@ -65,7 +65,7 @@ A value flag may be given once. A repeated flag (for example two `--providers`) 
 
 The older form still works exactly as before: `plan|render|revoke-plan|apply <config.json> ...` (the first argument is a
 file name; a person name never contains `.` or `/`, so the two cannot be confused). `render <config.json>` now also
-writes the notice pages. A separate person's page says: own computer account with a private home, own installs, own provider logins for the listed providers, own history. It makes no promise about the owner's files (that check is by hand, after setup; UNVERIFIED on a real host). It names no host, path, address, port, account or version.
+writes the notice pages. A separate person's page says: own computer account with a private home, own installs, own provider logins for the listed providers, own history. It makes no promise about the owner's files (that check is by hand, after setup; done once for a test account, [12](12-separate-installs-plan.md) section 6). It names no host, path, address, port, account or version.
 
 `apply <config.json>` applies the whole plan and takes no person name: a trailing name is refused (exit 2) instead of being ignored. To apply one person, use the stored config and `apply <name>`.
 
@@ -126,6 +126,9 @@ Verified: the allowlist rules, the `PASEO_HOSTNAMES` name and its comma-separate
 
 The passphrase sits in plaintext in a 0600 file, like generated passwords (see the runbook).
 
+To use the `paseo` CLI against a person's daemon, set `PASEO_PASSWORD` and pass `--host <address>:<port>` (seen with CLI
+0.19.1 and daemon 0.19.0). Do not put the password on the command line.
+
 ## Apply safety
 
 - `apply` and `revoke --apply` need `--yes` and `--i-understand-this-changes-the-host`, and run only through the process
@@ -148,6 +151,12 @@ The passphrase sits in plaintext in a 0600 file, like generated passwords (see t
 
 ## Unverified
 
-Everything on a real host, including all of `add --separate`, the separate-install `plan`/`apply` steps (`runuser`, the npm installs, the provider logins, `systemctl --machine`) and `migrate` ([12](12-separate-installs-plan.md)). Also: `init` detection against real units and `PATH`, `list` against a real user manager,
-`apply <name>` on a real machine, passphrase characters in a real daemon, `npm link` on your shell. Covered by tests with
+Run once on a real host, for a throwaway separate account with `claude` ([12](12-separate-installs-plan.md) section 6):
+`apply <name>` (`runuser`, the npm installs, `systemctl --machine`), the Claude login, one agent turn and
+`revoke --apply`.
+
+Not run on a real host: `add --separate` (that run used a hand-written config), the `codex` and `opencode` installs and
+logins, `migrate`, `revoke` for a same-user person, a reboot. Also unverified: `init` detection against real units and `PATH`,
+`list` against a real user manager, `apply <name>` for a same-user person, passphrase characters in a real daemon,
+`npm link` on your shell. Covered by tests with
 fakes: parsing, validation, config and secret file modes, the plan filter, the steps handed to the runner, the refusals.

@@ -1,6 +1,7 @@
 # 12 — Plan: shared and separate installs, side by side
 
-Status: **built in the planner and the CLI, nothing run on a real host.** Implemented and covered by unit tests (fake runner,
+Status: **built in the planner and the CLI; one real-host test run with a throwaway account** (section 6). `migrate` has
+never run on a real host. Implemented and covered by unit tests (fake runner,
 temp directories):
 
 - Config rules and the provider catalog: `tools/ctl/config.ts`, `tools/ctl/providers.ts`
@@ -13,17 +14,15 @@ temp directories):
 - Migration (section 5): `planMigrate` and `paseo-users migrate <name>` (`test/ctl/migrate-plan.test.ts`,
   `migrate-cli.test.ts`, `migrate-review-fixes.test.ts`, `migrate-review-round2.test.ts`).
 
-**UNVERIFIED on a real host** (nothing has been applied): that the `runuser ... env -i` step shape works, that
-`npm install --global --prefix` into the account home works, that the four npm packages install and run for a non-operator
-account, that each provider login flow works there, that `systemctl --machine=<acct>@.host --user` reaches the account's user
-manager, and that the migration moves a live person cleanly. Section 6 is the way to check them.
+**Still UNVERIFIED on a real host:** the `codex` and `opencode` installs and logins, that anything survives a reboot,
+adding the person's host in the app, every failure and attack case in 4a, and `migrate`. Section 6 says what did run.
 
 Goal: let each person be provisioned in one of two ways, from the same config and tool:
 
 | Mode | Linux user | Paseo + provider CLIs | LLM logins | Provider history | Isolation |
 | --- | --- | --- | --- | --- | --- |
 | **shared** (exists today, `same-user`) | the operator's | the operator's install | shared | **shared** (measured) | data only |
-| **separate** (planner built, unverified) | own account | **own install in that account's home** | own login per provider | separate | OS-enforced |
+| **separate** (planner built, one test run) | own account | **own install in that account's home** | own login per provider | separate | OS-enforced |
 
 Both stay available; you pick per person. Switching a person from shared to separate later is a supported migration (§5).
 
@@ -85,7 +84,8 @@ binaries in `<prefix>/bin`. Package names checked against the npm registry on 20
 | `opencode` | `opencode-ai` | `opencode` |
 
 Provider CLIs are installed unpinned (latest at install time); the planner warns about that. Whether these installs and the
-login flows work for a per-account prefix is **UNVERIFIED** on a host.
+login flows work for a per-account prefix is verified for `claude` only (section 6); `codex` and `opencode` are
+**UNVERIFIED** on a host.
 
 Plan steps for a separate person, in the order the planner emits them (`tools/ctl/isolation/unix-account.ts`). Every step is
 privileged: `apply` runs them as root, and account-level commands drop to the account with
@@ -112,7 +112,7 @@ processes. The account home is kept.
 
 ## 4. What changes in the tool
 
-All items are done in code and unit tests; none has run on a real host.
+Checked items are done in code and unit tests. Section 6 says which parts have run on a real host.
 
 - [x] `config.ts`: `install`, `providers`, `paseoVersion`, `acknowledge`; validation rules (section 3; the acknowledgement
   rule is in section 2).
@@ -125,13 +125,15 @@ All items are done in code and unit tests; none has run on a real host.
 - [x] Tests for every rule above, plus: a separate person's unit and `PATH` contain nothing under the operator's home, no
   operator credential path appears in a separate person's plan, acknowledgement refusal, and the migration plan (section 5).
 - [x] CLI: `add --separate`, mode in `list`, `plan.json` with `install` and `providers`, `migrate` ([13](13-cli.md)).
-- [ ] A real-host run (section 6).
+- [x] A real-host run with a throwaway account (section 6).
+- [ ] A real-host run of `migrate`.
 - [ ] Resume after a failed step (4a: apply is not resumable).
 - [ ] The plugin's account screen showing the person's mode (section 2, item 4).
 
-## 4a. Implemented behaviour and known limits (all UNVERIFIED on a real host)
+## 4a. Implemented behaviour and known limits
 
-Verified by unit tests only (`test/ctl/review-fixes.test.ts`, `test/ctl/separate-plan*.test.ts`); no command was run on a host.
+Verified by unit tests only (`test/ctl/review-fixes.test.ts`, `test/ctl/separate-plan*.test.ts`). The run in section 6 took the success path only; none of the failure or attack
+cases below has been tried on a real host.
 
 - Account-level commands run as `runuser -u <acct> -- env -i HOME=<acctHome> PATH=/usr/local/bin:/usr/bin:/bin <argv>`.
   `env -i` drops every other variable of the apply process (npm tokens, API keys, `NPM_CONFIG_*`, `NODE_OPTIONS`,
@@ -227,15 +229,41 @@ new account and the shared daemon is off: apply prints the failed step, that the
 steps after it. Fix the cause and run those steps by hand from `apply.sh`; running `migrate` again stops at
 `guard-old-home-dir`.
 
-## 6. How we would verify it
+## 6. Verification
 
 1. Unit tests for all of section 4: done (`npm test`).
-2. A disposable run that does not need root: render and review only (`paseo-users render`, then read `apply.sh`). Not
-   recorded as done.
-3. A real run on the target host, which needs you for the root steps. Create a test account first (not a person's),
-   install, start, log in to one provider, run one agent turn, confirm that account cannot read the operator's home and
-   the operator's provider history is not visible, then remove the test account. Only after that, migrate a real person.
-   Not done.
+2. A real run with a throwaway account, not a person's: done once, 2026-12-04 to 2026-12-06, on Ubuntu 26.04.1,
+   provider `claude`, `@getpaseo/cli` 0.19.0 in the account, 0.19.1 as the operator's CLI. Root steps were run by hand
+   with `sudo`.
+3. `migrate`: not done. Do it before you move a real person.
+
+What ran and worked:
+
+- `apply`: every step the planner emits for a separate person, including the `runuser ... env -i` steps, both npm
+  installs into the account home, `loginctl enable-linger`, and `daemon-reload` and `enable --now` through
+  `systemctl --machine=<acct>@.host --user`.
+- The daemon answered its health check, ran from the account's own install, and its installed unit was byte-identical to
+  the rendered one (`sudo diff`; `systemctl --machine ... cat` answers "Cannot remotely cat units").
+- The account's `paseo --version` ran (with `sudo -u`, not the plan's exact `runuser` check).
+- Files: `test ! -r` as the account on the operator's home (mode 0750 on that host) passed, and the operator without
+  `sudo` could not list the account home. The plan does not change the mode of your home: check yours.
+- Login: `sudo -iu <acct> env PATH=<account npm bin>:/usr/local/bin:/usr/bin:/bin claude auth login`. The plan's hint
+  (`claude`, then `/login`) was not tried.
+- One agent turn: `paseo run --host <address>:<port> --provider claude` with the daemon password in `PASEO_PASSWORD`.
+  Without the password the CLI was refused. A wrong password was not tried.
+- `revoke --apply`: all four steps succeeded. Afterwards nothing listened on the port and the account had no processes.
+  The account was already password-locked by `apply`.
+- Teardown by hand: `loginctl disable-linger`, then `userdel -r`. The operator's other daemons kept answering.
+
+What to watch for:
+
+- `revoke` leaves linger on. Turn it off yourself.
+- `userdel -r` left two directories under `/tmp` owned by the old user id. Look for them and delete them
+  ([11](11-daemon-per-person-runbook.md), Revocation).
+- `sudo ... revoke --apply` writes root-owned files into the revoke output directory.
+- `revoke --apply` renders and applies in one run, with another new password. Unlike `apply`, it does not require a plan
+  you rendered first.
+- Generated plans still label these steps UNVERIFIED. The labels have not been changed.
 
 ## 7. Open questions
 
