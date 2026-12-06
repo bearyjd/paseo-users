@@ -4,6 +4,10 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-06
+
+Pre-release. On stock Paseo the plugin reports status with `enforcement: "none"`.
+
 ### Changed
 - Docs: separate mode and its revocation were run once on a real host with a throwaway account (`docs/12` section 6).
   `PrivateTmp=yes` had no effect on one host (`docs/11`).
