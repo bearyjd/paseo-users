@@ -1,5 +1,8 @@
-import { access, readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { constants } from "node:fs";
+import { lstat, mkdir, mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve, sep } from "node:path";
+import { MAX_PASSPHRASE_LENGTH, passphraseProblem } from "./passphrase.js";
 import type { Plan } from "./plan.js";
 import { fileSourceRel, runsAsAccount, secretSourceRel, stepArgv } from "./shell.js";
 
@@ -33,9 +36,49 @@ export interface ApplyResult {
 
 export class ApplyRefused extends Error {}
 
+const MAX_SECRET_BYTES = MAX_PASSPHRASE_LENGTH + "PASEO_PASSWORD=\n".length;
+
+async function readStagedFile(path: string, limit: number, secretOwner?: number): Promise<Buffer> {
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const info = await file.stat();
+    if (!info.isFile() || info.size > limit) throw new ApplyRefused("invalid staged file");
+    if (secretOwner !== undefined &&
+        (info.nlink !== 1 || (info.mode & 0o077) !== 0 || (info.uid !== secretOwner && info.uid !== process.getuid?.()))) {
+      throw new ApplyRefused("staged secret must be private and owned by the staging directory owner or the current user");
+    }
+    const buffer = Buffer.alloc(limit + 1);
+    let size = 0;
+    while (size < buffer.length) {
+      const { bytesRead } = await file.read(buffer, size, buffer.length - size, size);
+      if (bytesRead === 0) break;
+      size += bytesRead;
+    }
+    if (size > limit) throw new ApplyRefused("invalid staged file");
+    return buffer.subarray(0, size);
+  } finally {
+    await file.close();
+  }
+}
+
+/** The acting user must control the snapshot path, even when TMPDIR came from the caller. */
+async function createSnapshotDirectory(): Promise<string> {
+  const parent = resolve(tmpdir());
+  const uid = process.getuid?.();
+  let current: string = sep;
+  for (const component of parent.split(sep).filter(Boolean)) {
+    current = join(current, component);
+    const info = await lstat(current);
+    if (!info.isDirectory() || (info.uid !== 0 && info.uid !== uid) ||
+        ((info.mode & 0o022) !== 0 && (info.mode & 0o1000) === 0)) {
+      throw new ApplyRefused("cannot create a private apply snapshot in this temporary directory");
+    }
+  }
+  return mkdtemp(join(parent, "paseo-users-apply-"));
+}
+
 /**
- * Executes the plan through an injected runner and stops at the first failure.
- * Refuses if the rendered output no longer matches the plan, so you never apply a stale review.
+ * Validate the reviewed plan and retain the exact staged bytes for this phase before executing any commands.
  */
 export async function applyPlan(plan: Plan, outDirInput: string, runner: CommandRunner, opts: ApplyOptions): Promise<ApplyResult> {
   const outDir = resolve(outDirInput);
@@ -45,54 +88,70 @@ export async function applyPlan(plan: Plan, outDirInput: string, runner: Command
     throw new ApplyRefused("the rendered plan.json does not match the config: render again and review it");
   }
 
-  // Staged files must be exactly what the reviewed plan says, or a unit edited after render would be installed as root.
-  // Checked for every selected file step before the first command runs, whichever phase runs it. Secret files hold no
-  // plan content (they are written from secrets/ at render), so only their existence is checked, here too: a staged
-  // secret that is gone must be found before the first command, not after an account was already created.
-  for (const step of plan.steps) {
-    if (opts.only && !opts.only(step.id)) continue;
+  const steps = plan.steps.filter((step) => !opts.only || opts.only(step.id));
+  const stageOwner = (await lstat(outDir)).uid;
+  const staged = new Map<string, Buffer>();
+  for (const step of steps) {
     if (step.kind !== "file" || !step.file) continue;
-    if (step.file.secretRef) {
-      const secret = secretSourceRel(step.file.secretRef);
-      await access(resolve(outDir, secret)).catch(() => {
-        throw new ApplyRefused(`${secret} is missing from ${outDir}: render again`);
-      });
-      continue;
+    const file = step.file;
+    const src = file.secretRef ? secretSourceRel(file.secretRef) : fileSourceRel(file.path);
+    const expected = file.content === undefined ? undefined : Buffer.from(file.content);
+    if (!file.secretRef && expected === undefined) throw new ApplyRefused("file step has no staged content");
+    const bytes = await readStagedFile(resolve(outDir, src), expected?.length ?? MAX_SECRET_BYTES,
+      file.secretRef ? stageOwner : undefined).catch(() => {
+      throw new ApplyRefused(`${src} is missing, unsafe, or no longer matches the plan: render again`);
+    });
+    if (file.secretRef) {
+      const value = /^PASEO_PASSWORD=([^\n]+)\n$/.exec(bytes.toString("latin1"))?.[1];
+      if (value === undefined || passphraseProblem(value, file.secretRef) !== undefined) {
+        throw new ApplyRefused(`${src} has an invalid staged password: render again`);
+      }
+    } else if (expected && !bytes.equals(expected)) {
+      throw new ApplyRefused(`${src} no longer matches the plan: render again and review it`);
     }
-    if (step.file.content === undefined) continue;
-    const src = fileSourceRel(step.file.path);
-    const staged = await readFile(resolve(outDir, src), "utf8").catch(() => undefined);
-    if (staged === undefined) throw new ApplyRefused(`${src} is missing from ${outDir}: render again`);
-    if (staged !== step.file.content) throw new ApplyRefused(`${src} no longer matches the plan: render again and review it`);
+    if ((step.privileged === true) === opts.isRoot) staged.set(src, bytes);
   }
 
+  const snapshot = staged.size ? await createSnapshotDirectory() : undefined;
+  try {
+    if (snapshot) {
+      for (const [src, bytes] of staged) {
+        const path = join(snapshot, src);
+        await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+        await writeFile(path, bytes, { flag: "wx", mode: 0o600 });
+      }
+    }
+    return await executeSteps(steps, runner, opts.isRoot, outDir, snapshot);
+  } finally {
+    if (snapshot) await rm(snapshot, { recursive: true, force: true });
+  }
+}
+
+async function executeSteps(
+  steps: Plan["steps"], runner: CommandRunner, isRoot: boolean, outDir: string, snapshot: string | undefined,
+): Promise<ApplyResult> {
   const result: ApplyResult = { ok: true, executed: [], skipped: [], commands: [] };
-  for (const step of plan.steps) {
-    if (opts.only && !opts.only(step.id)) continue;
+  for (const step of steps) {
     const argv = stepArgv(step);
     if (!argv) {
       result.skipped.push({ id: step.id, reason: "manual" });
       continue;
     }
     const privileged = step.privileged === true;
-    if (privileged !== opts.isRoot) {
+    if (privileged !== isRoot) {
       result.skipped.push({ id: step.id, reason: privileged ? "needs-root" : "must-not-run-as-root" });
       continue;
     }
-    if (step.kind === "file" && step.file) {
-      const src = step.file.secretRef ? secretSourceRel(step.file.secretRef) : fileSourceRel(step.file.path);
-      await access(resolve(outDir, src)).catch(() => {
-        throw new ApplyRefused(`${src} is missing from ${outDir}: render again`);
-      });
-    }
+    const cwd = step.kind === "file" ? snapshot : runsAsAccount(argv) ? "/" : outDir;
+    if (!cwd) throw new ApplyRefused("cannot install a file without a validated snapshot");
     result.commands.push(argv);
-    // Staged sources are relative to the output directory. A command that runs as an account must not start there: the
+    // File installs use the snapshot. Account commands must leave the operator's working directory: the
     // directory may sit under the operator's home, and env -i does not change the working directory.
     // A runner that cannot start the command rejects. That is a failed step like any other: it must be reported with its id
     // so the caller can say what was left half done, not escape as a bare process error.
     let code: number;
     try {
-      ({ code } = await runner.run(argv, { cwd: runsAsAccount(argv) ? "/" : outDir }));
+      ({ code } = await runner.run(argv, { cwd }));
     } catch (e) {
       result.ok = false;
       result.failed = { id: step.id, code: -1, error: e instanceof Error ? e.message : String(e) };

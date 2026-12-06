@@ -1,9 +1,10 @@
+import { spawnSync } from "node:child_process";
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "../../server/people/config.js";
 import { planHost, planRevoke } from "../../tools/ctl/plan.js";
-import { renderPlan } from "../../tools/ctl/render.js";
+import { renderApplyScript, renderPlan } from "../../tools/ctl/render.js";
 import { cfg, tmp } from "./helpers.js";
 
 const mode = async (p: string) => (await stat(p)).mode & 0o777;
@@ -81,16 +82,35 @@ describe("render", () => {
     expect(await readFile(join(out, "apply.sh"), "utf8")).not.toMatch(/PASEO_PASSWORD/);
   });
 
-  it("apply.sh requires review, uses no passwords on command lines and installs secrets from files", async () => {
+  it("apply.sh requires review and shows privileged installs as comments", async () => {
     const out = await tmp();
     await renderPlan(mixed(), out);
     const sh = await readFile(join(out, "apply.sh"), "utf8");
     expect(sh).toContain("PASEO_CTL_I_REVIEWED");
     expect(sh).toContain("install -m 0600 secrets/ann.env /home/tester/.paseo-people/ann.env");
-    expect(sh).toContain("install -m 0600 -o svc-cy -g svc-cy secrets/cy.env /home/svc-cy/.paseo-daemon.env");
+    expect(sh).toContain("# [root] install -m 0600 -o svc-cy -g svc-cy secrets/cy.env /home/svc-cy/.paseo-daemon.env");
     expect(sh).toContain("install -m 0644 files/home/tester/.config/systemd/user/paseo-ann.service");
     // exits before doing anything when not reviewed
     expect(sh.indexOf("PASEO_CTL_I_REVIEWED")).toBeLessThan(sh.indexOf("systemctl"));
+  });
+
+  it("refuses to run a generated privileged phase even with the review flag", () => {
+    const plan = mixed();
+    plan.steps = [{
+      id: "sample",
+      description: "Sample privileged operation",
+      kind: "command",
+      privileged: true,
+      command: ["printf", "sample-ran"],
+    }];
+    const result = spawnSync("bash", ["-s", "--", "root"], {
+      input: renderApplyScript(plan),
+      encoding: "utf8",
+      env: { PASEO_CTL_I_REVIEWED: "1" },
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("run the privileged phase with the paseo-users CLI");
+    expect(result.stdout).toBe("");
   });
 
   it("re-render is idempotent and keeps passwords; rotate changes only the requested one", async () => {

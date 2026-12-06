@@ -136,15 +136,15 @@ describe("a trailing name on the legacy apply form is refused, not ignored", () 
   });
 });
 
-describe("apply.sh runs account commands from /", () => {
+describe("apply.sh shows how privileged commands run", () => {
   const plan = () => planHost(parseConfig(rawCfg({ paseoVersion: VERSION, people: [sepRaw("bob", "acct-bob")] })));
 
-  it("every runuser line leaves the render directory, and staged copies still use it", () => {
+  it("documents the command working directories without running privileged steps", () => {
     const lines = renderApplyScript(plan()).split("\n");
-    const account = lines.filter((l) => !l.startsWith("#") && l.includes("runuser"));
+    const account = lines.filter((l) => l.startsWith("# [root] ") && l.includes("runuser"));
     expect(account.length).toBeGreaterThan(0);
     for (const l of account) expect(l, l).toMatch(/\(cd \/ && runuser /);
-    const staged = lines.filter((l) => !l.startsWith("#") && /\binstall -m\b/.test(l) && !l.includes("runuser"));
+    const staged = lines.filter((l) => l.startsWith("# [root] ") && /\binstall -m\b/.test(l) && !l.includes("runuser"));
     expect(staged.length).toBeGreaterThan(0);
     for (const l of staged) expect(l, l).not.toContain("cd /");
     expect(lines).toContain('cd "$(dirname "$0")"');

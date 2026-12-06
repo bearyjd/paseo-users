@@ -4,6 +4,10 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+### Security
+- The CLI installs validated staged files from a private snapshot and refuses unsafe staged password files. The generated review
+  script directs the privileged phase to the CLI.
+
 ## [0.3.0] - 2026-12-06
 
 Pre-release. On stock Paseo the plugin reports `enforcement: "none"`.

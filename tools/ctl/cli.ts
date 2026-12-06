@@ -78,7 +78,7 @@ Older form, still supported (a config file name contains "." or "/"):
   help, --help, --version     --config <file> works on every command.
 Exit codes: 0 ok, 1 runtime failure, 2 usage, validation or refusal.
 
-apply changes the host (files, systemd, accounts). Read <dir>/apply.sh first. Prefer running it by hand.
+apply changes the host (files, systemd, accounts). Read <dir>/apply.sh first, then use the CLI to apply validated files.
 `;
 
 export const spawnRunner: CommandRunner = {
