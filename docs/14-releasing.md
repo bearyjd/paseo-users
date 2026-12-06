@@ -1,12 +1,14 @@
 # 14 — Releasing and listing
 
-How to cut a release and list the plugin in the Paseo plugin registry. The registry steps and rules come from
-<https://paseo.sh/docs/plugins/publishing.md> and `REVIEW.md`, `README.md` and the submission form in
-<https://github.com/getpaseo/plugins>, read on 2026-12-04. The submission itself has not been run.
+How to cut a release and list the plugin in the Paseo plugin registry. The first submission was approved in
+[registry review #4591](https://github.com/getpaseo/plugins/pull/4591), and the
+[public listing](https://paseo.sh/plugins/bearyjd/users) pinned `v0.2.1` at publication.
+See the [publishing guide](https://paseo.sh/docs/plugins/publishing.md) and
+[registry review policy](https://github.com/getpaseo/plugins/blob/main/REVIEW.md) for the current process.
 
-## What 0.2.0 is
+## Pre-release status
 
-A pre-release. On stock Paseo the plugin enforces nothing and `users.status.get` reports `enforcement: "none"`. Do not
+On stock Paseo the plugin enforces nothing and `users.status.get` reports `enforcement: "none"`. Do not
 describe it as secure multi-tenancy. `OVERVIEW.md` says the same, and the registry shows that file to users.
 
 ## What the reviewer checks
@@ -38,7 +40,8 @@ describe it as secure multi-tenancy. `OVERVIEW.md` says the same, and the regist
    `npm install`, `npm i`; the validator rejects them), no em dashes, no marketing.
 3. `paseo-plugin.json` has a one-sentence `description`.
 4. Open <https://github.com/getpaseo/plugins/issues/new?template=submit-plugin.yml>. The form has two fields: **Source**
-   (`https://github.com/bearyjd/paseo-users`) and **Categories** (`Daemon management`). The issue title is the plugin name.
+   (`https://github.com/bearyjd/paseo-users` followed by `ref: vX.Y.Z` on a new line) and **Categories**
+   (`Daemon management`). Use `Paseo Users` as the issue title.
 5. Answer review comments. Git listings do not update by themselves: resubmit for a later version.
 
 `package.json` keeps `"private": true`. The Git route does not need it removed. Publishing to npm would also need
