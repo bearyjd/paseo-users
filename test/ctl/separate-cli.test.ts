@@ -1,10 +1,10 @@
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseConfig } from "../../tools/ctl/config.js";
+import { parseConfig } from "../../server/people/config.js";
 import { writeNotices } from "../../tools/ctl/notice.js";
 import { planHost, type Plan, type PlanPerson } from "../../tools/ctl/plan.js";
-import { getProvider } from "../../tools/ctl/providers.js";
+import { getProvider } from "../../server/people/providers.js";
 import { FakeQuery, sandbox, writeJson, type Sandbox } from "./cli-helpers.js";
 import { BASE, rawCfg } from "./helpers.js";
 

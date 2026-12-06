@@ -1,5 +1,5 @@
 import { delimiter, isAbsolute, join } from "node:path";
-import type { HostEnv } from "./store.js";
+import type { HostEnv } from "../../server/people/store.js";
 
 /** What `init` may fill in by itself. Every field is optional; a missing one is asked for, never guessed. */
 export interface Detected {

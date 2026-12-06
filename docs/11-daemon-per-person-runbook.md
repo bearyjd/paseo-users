@@ -46,7 +46,7 @@ Two isolation strategies, chosen per person (`isolation`, default `same-user`):
 | LLM logins | shared: provider CLIs use the same home as today (unverified per provider) | **not shared**: each account needs its own login or an API key |
 | Needs root | one manual step (linger) | every step |
 
-A strategy is a small module in `tools/ctl/isolation/` behind one interface. A future strategy (for example rootless
+A strategy is a small module in `server/people/isolation/` behind one interface. A future strategy (for example rootless
 Podman) is one new file plus one line in `registry.ts`. The planner does not change.
 
 ## Guarantees and non-guarantees

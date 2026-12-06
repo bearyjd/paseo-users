@@ -1,6 +1,7 @@
 {
   "id": "paseo-users",
   "name": "Paseo Users",
-  "description": "Groundwork for sharing one machine running Paseo between several people (pre-release: the plugin reports status and enforces nothing).",
+  "description": "View the people configured to share a Paseo host in a read-only settings screen with no access enforcement.",
+  "media": ["assets/people-settings.png"],
   "requirements": { "paseo": ">=0.17.4 <0.20.0" }
 }

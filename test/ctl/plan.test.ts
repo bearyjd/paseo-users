@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { parseConfig } from "../../tools/ctl/config.js";
-import { createRegistry, type IsolationStrategy } from "../../tools/ctl/isolation/index.js";
-import { defaultRegistry } from "../../tools/ctl/isolation/registry.js";
-import { sameUser } from "../../tools/ctl/isolation/same-user.js";
+import { parseConfig } from "../../server/people/config.js";
+import { createRegistry, type IsolationStrategy } from "../../server/people/isolation/index.js";
+import { defaultRegistry } from "../../server/people/isolation/registry.js";
+import { sameUser } from "../../server/people/isolation/same-user.js";
 import { planHost, planRevoke, type Plan } from "../../tools/ctl/plan.js";
 import { stepArgv } from "../../tools/ctl/shell.js";
 import { cfg } from "./helpers.js";

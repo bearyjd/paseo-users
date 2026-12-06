@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { applyPlan, ApplyRefused } from "../../tools/ctl/apply.js";
 import { main, type CliIo } from "../../tools/ctl/cli.js";
-import { parseConfig } from "../../tools/ctl/config.js";
+import { parseConfig } from "../../server/people/config.js";
 import { planHost } from "../../tools/ctl/plan.js";
 import { renderPlan } from "../../tools/ctl/render.js";
 import { cfg, FakeRunner, tmp } from "./helpers.js";

@@ -4,7 +4,7 @@ Status: **built in the planner and the CLI; two real-host test runs with throwaw
 one `migrate` (section 6). No real person has been migrated. Implemented and covered by unit tests (fake runner,
 temp directories):
 
-- Config rules and the provider catalog: `tools/ctl/config.ts`, `tools/ctl/providers.ts`
+- Config rules and the provider catalog: `server/people/config.ts`, `server/people/providers.ts`
   (`test/ctl/install-config.test.ts`, `test/ctl/providers.test.ts`).
 - The planner for a separate person (account, own npm prefix, installs, unit, manual logins, checks), the per-person plan
   filter and the hardening in 4a (`test/ctl/separate-plan.test.ts`, `separate-plan-invariants.test.ts`,
@@ -65,7 +65,7 @@ Opt-in per person. A unix-account person with no `install` field keeps today's b
       "port": 6768 } ] }
 ```
 
-Rules (`tools/ctl/config.ts`, all fail closed with a `ConfigError` that lists every problem):
+Rules (`server/people/config.ts`, all fail closed with a `ConfigError` that lists every problem):
 
 - `install: "separate"` needs `isolation: "unix-account"`; `install: "shared"` needs `same-user`.
 - A separate person needs `providers` (non-empty, no duplicates, each in the catalog) and the top-level `paseoVersion`
@@ -74,7 +74,7 @@ Rules (`tools/ctl/config.ts`, all fail closed with a `ConfigError` that lists ev
 - A separate account home may not equal, contain or sit inside `userHome`, `homeBase`, the host `paseoBinary` or an
   absolute `environmentPath` entry (see 4a).
 
-The catalog (`tools/ctl/providers.ts`) is npm-only: one npm prefix inside the account home, `<acctHome>/.local/npm`,
+The catalog (`server/people/providers.ts`) is npm-only: one npm prefix inside the account home, `<acctHome>/.local/npm`,
 binaries in `<prefix>/bin`. Package names checked against the npm registry on 2026-11-27:
 
 | Provider id | npm package | Binary |
@@ -88,7 +88,7 @@ Provider CLIs are installed unpinned (latest at install time); the planner warns
 login flows work for a per-account prefix is verified for `claude` only (section 6); `codex` and `opencode` are
 **UNVERIFIED** on a host.
 
-Plan steps for a separate person, in the order the planner emits them (`tools/ctl/isolation/unix-account.ts`). Every step is
+Plan steps for a separate person, in the order the planner emits them (`server/people/isolation/unix-account.ts`). Every step is
 privileged: `apply` runs them as root, and account-level commands drop to the account with
 `runuser -u <acct> -- env -i HOME=<acctHome> PATH=/usr/local/bin:/usr/bin:/bin <argv...>`. Commands are argv arrays, never a
 shell string.

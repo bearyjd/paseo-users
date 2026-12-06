@@ -2,7 +2,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CommandRunner } from "../../tools/ctl/apply.js";
-import type { RawConfig } from "../../tools/ctl/config.js";
+import type { RawConfig } from "../../server/people/config.js";
 
 /** Synthetic values only. Nothing here names a real person, host or path. */
 export const BASE = {

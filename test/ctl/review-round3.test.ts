@@ -1,7 +1,7 @@
 import { access, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ConfigError, parseConfig } from "../../tools/ctl/config.js";
+import { ConfigError, parseConfig } from "../../server/people/config.js";
 import { renderNotice } from "../../tools/ctl/notice.js";
 import { planHost } from "../../tools/ctl/plan.js";
 import { renderApplyScript } from "../../tools/ctl/render.js";

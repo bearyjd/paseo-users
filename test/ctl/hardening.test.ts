@@ -2,7 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { applyPlan, type CommandRunner } from "../../tools/ctl/apply.js";
-import { ConfigError, parseConfig } from "../../tools/ctl/config.js";
+import { ConfigError, parseConfig } from "../../server/people/config.js";
 import { personStepFilter, planForPerson, planHost, type Plan } from "../../tools/ctl/plan.js";
 import { renderPlan } from "../../tools/ctl/render.js";
 import { stepArgv } from "../../tools/ctl/shell.js";

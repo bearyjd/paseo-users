@@ -1,4 +1,4 @@
-import type { Step } from "./isolation/index.js";
+import type { Step } from "../../server/people/isolation/index.js";
 
 const SAFE = /^[A-Za-z0-9_/.:=@%+,-]+$/;
 

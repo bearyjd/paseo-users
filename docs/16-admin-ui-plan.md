@@ -1,8 +1,7 @@
 # 16 — Plan: operate people from the Paseo UI
 
-Status: **plan only**. The screen is not built; the State column says which command-line fixes are. It records what setting up a second person by hand showed the tool is
-missing, and how to move those steps into an admin screen. In the State column, evidence is a file or test path, or
-**unverified**. The incidents themselves come from one by-hand run and are not recorded elsewhere.
+The read-only People screen is built. Service checks and edits are planned. The State column links to evidence for
+command-line fixes. The setup incidents came from one manual run.
 
 ## 1. What doing it by hand showed
 
@@ -46,19 +45,19 @@ not looked into.
   may be returned. Never log a secret or put one in an error or plan. A change returns its
   plan and a hash first, and the call that carries it out must send that hash back, as `apply` refuses a stale render
   today (`docs/13`).
-- **One core, two front ends.** The planner now lives in `tools/ctl`, which the plugin compiler does not load. Move its
-  core (config, plan, render, apply, with an injected runner) to `server/people/`, using Node built-ins and `zod` only.
-  `tools/ctl` becomes a thin command-line front end and the plugin a second one. No behaviour change in that step. The
-  core was written for one command at a time: it needs a lock around config writes, and a runner that does not send
-  command output to the plugin log.
+- **Shared configuration.** The CLI uses `server/people/` for config validation, storage, the provider catalog and
+  isolation strategies. These modules use Node built-ins and `zod`. The planner, renderer and apply code live in
+  `tools/ctl`. Before both the CLI and plugin write config, they need the same lock. Any plugin process runner must
+  keep command output out of the plugin log.
 
 ## 3. Phases
 
-1. **Move the core** to `server/people/`. No UI. Existing tests pass; `ctl:build` and the injection test
-   (`test/ctl/injection.test.ts`), which cover `tools/ctl` only today, are widened to the new folder.
-2. **Read-only People screen.** Mode, port, running state, drift (`doctor`), warnings, the person's notice page. Adds
-   read RPCs only. Drift names what differs and never shows values, because drop-ins and environments can hold passwords
-   and API keys. For separate and unix-account people, state and drift show `unknown`: their files are in another
+1. **Share the configuration core.** The CLI loads and validates its config through `server/people/`. The build keeps
+   the existing CLI entry point, and `test/ctl/injection.test.ts` checks both source trees for ambient environment reads.
+2. **Read-only People screen.** The `users.people.list` RPC reads the default CLI configuration and reports
+   names, modes and ports. Open Settings → Plugins → Paseo Users to view the summary. Service status stays unknown
+   until it is measured. Drift checks, warnings and the person's notice page are planned. Drift checks should identify
+   differences without exposing values because drop-ins and environments can hold passwords and API keys. For separate and unix-account people, state and drift show `unknown`: their files are in another
    account. A "test the public URL" button is optional; it needs a configured URL (the config holds hostnames only),
    sends no credential and makes an outbound request.
 3. **Operator-level changes for shared people**, each showing what it will do and asking you to confirm: add a shared
@@ -71,9 +70,8 @@ not looked into.
    installs on the host before you run it: anything running as your user can edit them, and the screen is not a review. A root helper that runs a
    pre-rendered, hash-checked plan is a possible later step, with its own threat model. Not planned now.
 
-Shipping this changes what the listed plugin does. `OVERVIEW.md`, the manifest description and `docs/14` say it only
-reports status, has no screen and touches no files. Update them before releasing, expect the registry to review the file
-and subprocess code, and make the plugin refuse to act on a host without systemd.
+Update `OVERVIEW.md`, the manifest description and `docs/14` when you ship the screen or add subprocess calls.
+Expect the registry to review file access and subprocess code. Service management requires systemd.
 
 ## 4. Things to decide
 
@@ -89,6 +87,7 @@ and subprocess code, and make the plugin refuse to act on a host without systemd
 
 ## 5. Not verified
 
-- That a plugin screen can call these RPCs from the app on a phone and a desktop.
+- Native mobile rendering. The packaged Paseo 0.19.1 web app loaded and refreshed the People list with sample
+  configuration at desktop and phone widths. `probes/plugin-load.probe.ts` checks the client bundle and read RPC.
 - That the daemon user can restart another person's shared service from plugin code.
 - Everything in `docs/13` marked unverified for separate accounts.

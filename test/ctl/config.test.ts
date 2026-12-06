@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ConfigError, parseConfig } from "../../tools/ctl/config.js";
-import { createRegistry } from "../../tools/ctl/isolation/index.js";
+import { ConfigError, parseConfig } from "../../server/people/config.js";
+import { createRegistry } from "../../server/people/isolation/index.js";
 import { cfg, rawCfg } from "./helpers.js";
 
 const fails = (raw: unknown, re: RegExp) => {

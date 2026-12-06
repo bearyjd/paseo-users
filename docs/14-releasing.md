@@ -17,7 +17,7 @@ describe it as secure multi-tenancy. `OVERVIEW.md` says the same, and the regist
 - The security review covers the whole source, including `tools/ctl`: subprocesses, file writes and software downloads.
   The overview has to explain downloads, and they need explicit user confirmation (`apply` needs two flags).
 - No lockfile concern: the plugin has no `dependencies` and no manifest `build`. Paseo provides `zod`.
-- No screenshots: the plugin has no visual interface.
+- The People screen needs a current English screenshot with sample accounts for its registry listing.
 - No written rule rejects a plugin that enforces nothing. The stated expectation is approval for "useful, legitimate
   plugins", so a reviewer may still question it.
 

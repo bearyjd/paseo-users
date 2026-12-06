@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ConfigError, parseConfig } from "../../tools/ctl/config.js";
+import { ConfigError, parseConfig } from "../../server/people/config.js";
 import { cfg, rawCfg } from "./helpers.js";
 
 /** Every issue of the ConfigError, or throws if parseConfig accepted the config. */
@@ -74,7 +74,7 @@ describe("separate install: accepted", () => {
   });
 
   it("accepts exactly the providers in the catalog (config and catalog cannot drift)", async () => {
-    const { PROVIDER_IDS: catalog } = await import("../../tools/ctl/providers.js");
+    const { PROVIDER_IDS: catalog } = await import("../../server/people/providers.js");
     expect([...catalog]).toEqual([...PROVIDER_IDS]);
     for (const id of catalog) expect(parseConfig(withSep({ providers: [id] })).people[0]?.providers).toEqual([id]);
   });

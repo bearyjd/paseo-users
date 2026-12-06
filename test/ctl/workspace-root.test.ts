@@ -1,6 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
-import { ConfigError, parseConfig } from "../../tools/ctl/config.js";
+import { ConfigError, parseConfig } from "../../server/people/config.js";
 import { renderNotice } from "../../tools/ctl/notice.js";
 import { planHost, planRevoke } from "../../tools/ctl/plan.js";
 import { sandbox } from "./cli-helpers.js";

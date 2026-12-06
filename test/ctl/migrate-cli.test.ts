@@ -1,8 +1,8 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseConfig } from "../../tools/ctl/config.js";
-import type { Step } from "../../tools/ctl/isolation/index.js";
+import { parseConfig } from "../../server/people/config.js";
+import type { Step } from "../../server/people/isolation/index.js";
 import { planMigrate, type Plan } from "../../tools/ctl/plan.js";
 import { stepArgv } from "../../tools/ctl/shell.js";
 import { sandbox, writeJson, type Sandbox } from "./cli-helpers.js";

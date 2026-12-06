@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PROVIDER_IDS, PROVIDERS, getProvider } from "../../tools/ctl/providers.js";
+import { PROVIDER_IDS, PROVIDERS, getProvider } from "../../server/people/providers.js";
 
 // The npm package names were checked against the registry on 2026-11-27. Whether installing and logging in
 // with them works on a real host is UNVERIFIED.

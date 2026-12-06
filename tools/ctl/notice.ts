@@ -1,7 +1,7 @@
 import { chmod, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Plan, PlanPerson } from "./plan.js";
-import { getProvider } from "./providers.js";
+import { getProvider } from "../../server/people/providers.js";
 
 /**
  * A short plain-language page to hand to one person. It holds only their name and, for a separate install, the ids of
