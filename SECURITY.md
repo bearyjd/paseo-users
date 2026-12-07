@@ -7,7 +7,8 @@ Do not rely on it to separate mutually untrusting users.
 
 ## Supported versions
 
-Only the latest release (0.2.x) is looked at. 0.2.0 is a pre-release that enforces nothing on stock Paseo.
+Security reports are reviewed for the [latest pre-release](https://github.com/bearyjd/paseo-users/releases).
+v0.3.0 provides a read-only People screen and reports `enforcement: "none"` on stock Paseo.
 
 ## Reporting a vulnerability
 
@@ -19,8 +20,10 @@ reproduction against a disposable instance with synthetic credentials, and impac
 
 ## Scope
 
-In scope: the kernel (`server/kernel`), shared contracts, plugin entry, store format and migrations.
-Out of scope: Paseo core (report upstream at getpaseo/paseo), malicious plugins (operator trust), local root.
+In scope are the plugin and People configuration reader, the CLI and its provisioning and migration flows,
+the experimental admission provider, the identity kernel, shared contracts, and stored data. Report Paseo core
+issues to [getpaseo/paseo](https://github.com/getpaseo/paseo). Local root and trusted plugin code are outside
+the project’s isolation boundary.
 
 ## Rules for contributors and test authors
 

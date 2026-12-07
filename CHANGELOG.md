@@ -5,9 +5,11 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 ## [Unreleased]
 
 ### Fixed
-- The experimental identity kernel rechecks credentials at login commit and revokes sessions atomically with account changes.
-  Account deletion also notifies live-session subscribers.
-- The experimental provider limits temporary-password sessions to password setup and sign-out, and validates mutation payloads.
+- The experimental identity kernel rechecks credentials at login commit. Password changes, resets, role changes,
+  disabling and deleting an account revoke its sessions in the same transaction. Account deletion also notifies
+  live-session subscribers.
+- The experimental provider validates account mutation payloads and limits temporary-password sessions to password
+  setup and sign-out. Completing setup revokes all setup sessions and requires a fresh sign-in.
 
 ### Security
 - The experimental kernel caps the file audit log at 4 MiB, keeping the newest entries when it compacts.
@@ -18,7 +20,8 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
   `password --apply` operation installs only the password file without restarting the daemon.
 - Account creation refuses homes that already exist or sit below an untrusted directory chain.
 - Migration validates the existing private password file and installs it under the target account without rendering it.
-- Migration copies PASEO_HOME between account UIDs and retains the stopped source for operator verification.
+- Migration streams `PASEO_HOME` under the source and destination account UIDs. It retains the stopped source for
+  verification and removes an incomplete destination copy when transfer fails.
 
 ## [0.3.0] - 2026-12-06
 
@@ -27,7 +30,13 @@ Pre-release. On stock Paseo the plugin reports `enforcement: "none"`.
 ### Added
 - Read-only People screen under Settings → Plugins → Paseo Users. Refresh loads changes made with the CLI.
   Service status is shown as unknown. The manifest includes a screenshot with sample accounts.
-- Read-only `users.people.list` RPC for the default CLI configuration. It reports configured names, modes and ports.
+- Read-only `users.people.list` RPC for daemon managers. It validates the default CLI configuration and reports
+  configured names, modes and ports. Missing or unreadable configuration gets a separate status.
+
+### Changed
+- The CLI and People screen share configuration validation and storage path logic under `server/people/`.
+  The `paseo-users` build keeps the same executable path.
+- The plugin package includes the client entry, People screen and listing screenshot.
 
 ## [0.2.2] - 2026-12-06
 
@@ -38,6 +47,7 @@ Pre-release. On stock Paseo the plugin reports status with `enforcement: "none"`
   `PrivateTmp=yes` had no effect on one host (`docs/11`).
 - Docs: `migrate` was run once with a throwaway person (`docs/12` section 6). Projects under your home are out of reach
   for them afterwards.
+- Added the People read/write design and the workspace isolation roadmap to the documentation.
 
 ### Added
 - `migrate` warns first that projects the new account cannot read stop working, and its closing note says the old env
@@ -61,7 +71,11 @@ Wording only; the plugin behaves as in 0.2.0 and enforces nothing on stock Paseo
 Still a pre-release: on stock Paseo the plugin enforces nothing.
 
 ### Added
-- Separate installs (`add --separate`, `migrate`, mode in `list`; `docs/12`, `docs/13`); supersedes the `--separate` refusal in 0.1.0. Unverified on a real host.
+- Separate installs (`add --separate`, mode in `list`; `docs/12`, `docs/13`). A separate person gets their own Linux
+  account, npm prefix, version-pinned Paseo, selected providers, systemd service and a notice for manual provider login.
+- `migrate` renders a shared-to-separate migration and applies a reviewed plan in user and root phases when explicitly
+  confirmed. It preserves the person's port and daemon password. Migration and separate apply were unverified on a
+  real host at this release.
 - `hostnames` per person (`add --hostnames`, `paseo-users hostnames <name> [--set|--clear]`, `docs/13-cli.md`): lists the public
   hostnames a daemon is reached by through a proxy or tunnel, rendered into the unit as `PASEO_HOSTNAMES`. Without it Paseo
   answers `{"error":"Invalid Host header"}` for any name that is not `localhost` or an IP address.
@@ -71,6 +85,10 @@ Still a pre-release: on stock Paseo the plugin enforces nothing.
   Plugin load and the stock-daemon blocker probes were run on 0.17.4, 0.18.2 and 0.19.1.
 - `@getpaseo/plugin` development dependency pinned to 0.19.1.
 - `OVERVIEW.md` rewritten: what the installed plugin does, what the command line tool can change, and data access.
+
+### Fixed
+- Separate-account operations run with a scrubbed environment. The planner rejects overlapping account paths, and
+  the CLI refuses modified staged units and stale migration plans before applying them.
 
 ## [0.1.0] - 2026-11-27
 
@@ -89,7 +107,7 @@ core code has been changed in this repository. See `docs/07-roadmap.md` and `doc
 - Repository set up for pull requests: PR and issue templates, CODEOWNERS, a Renovate config, CI hardened (pinned action
   SHAs, concurrency, timeouts, provider and planner builds), CodeQL and dependency review workflows.
 - `tools/ctl`: provisioning planner for the daemon-per-person mode with pluggable isolation strategies
-  (`same-user`, `unix-account`). Plans and renders only; `apply` needs two explicit flags and uses an injected runner.
+  (`same-user`, `unix-account`). The planner previews and renders changes. `apply` needs two explicit flags and uses an injected runner.
   Runbook `docs/11-daemon-per-person-runbook.md`. 64 tests.
 - Probe: two same-user daemons keep separate registries and passwords and can share a directory.
 - Daemon-facing admission provider (`server/admission.ts`): per-login-session principals, provider-hosted
@@ -104,3 +122,10 @@ core code has been changed in this repository. See `docs/07-roadmap.md` and `doc
 - Fail-closed daemon-permission mapping and Profiles integration contract v1.
 - Plugin entry with a read-only `users.status.get` RPC reporting `enforcement: "none"`.
 - Disposable-daemon probes confirming upstream blockers and plugin load.
+
+[Unreleased]: https://github.com/bearyjd/paseo-users/compare/v0.3.0...main
+[0.3.0]: https://github.com/bearyjd/paseo-users/compare/v0.2.2...v0.3.0
+[0.2.2]: https://github.com/bearyjd/paseo-users/compare/v0.2.1...v0.2.2
+[0.2.1]: https://github.com/bearyjd/paseo-users/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/bearyjd/paseo-users/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/bearyjd/paseo-users/releases/tag/v0.1.0

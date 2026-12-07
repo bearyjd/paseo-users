@@ -2,7 +2,10 @@
 
 How to cut a release and list the plugin in the Paseo plugin registry. The first submission was approved in
 [registry review #4591](https://github.com/getpaseo/plugins/pull/4591), and the
-[public listing](https://paseo.sh/plugins/bearyjd/users) pinned `v0.2.1` at publication.
+[public listing](https://paseo.sh/plugins/bearyjd/users) first published `v0.2.1`. It now pins
+[`v0.3.0`](https://github.com/getpaseo/plugins/blob/main/plugins/bearyjd/users.json), including the read-only
+People screen and its sample screenshot. [Registry review #4696](https://github.com/getpaseo/plugins/pull/4696)
+merged on 2026-12-06 with a Linux platform-testing note.
 See the [publishing guide](https://paseo.sh/docs/plugins/publishing.md) and
 [registry review policy](https://github.com/getpaseo/plugins/blob/main/REVIEW.md) for the current process.
 
@@ -23,15 +26,20 @@ describe it as secure multi-tenancy. `OVERVIEW.md` says the same, and the regist
 
 ## Cut a release
 
-1. Move `[Unreleased]` entries in `CHANGELOG.md` under a dated `## [x.y.z]` heading.
+1. Compare the release candidate with the previous tag. Move the entries for changes included in the
+   candidate from `[Unreleased]` in `CHANGELOG.md` under a dated `## [x.y.z]` heading. Keep pending PRs and
+   roadmap items out of released sections.
 2. Set the version in **both** `package.json` and `PLUGIN_VERSION` in `server/status.ts`. They are not linked.
 3. Update `requirements.paseo` in `paseo-plugin.json` if the supported Paseo range changed. A new Paseo minor is
    excluded by the upper bound until you probe it and raise the bound.
-4. `npm run check` and `PASEO_PROBE=1 npm run test:probes`, then `npm pack --dry-run --ignore-scripts` and confirm `OVERVIEW.md` and `paseo-plugin.json` are in it.
+4. Run `npm run check` and the disposable-daemon verification in [the test plan](10-testing-and-acceptance.md).
+   Run `npm pack --dry-run --ignore-scripts` and confirm the package includes `OVERVIEW.md`, `paseo-plugin.json`
+   and every screenshot named in the manifest.
 5. Merge to `main` through a pull request.
 6. Tag the merge commit on `main`: `git tag -a vX.Y.Z -m "paseo-users X.Y.Z"` then `git push origin vX.Y.Z`.
    Tag after the merge. A tag on a branch commit can point at a commit a squash merge removes.
-7. Create a GitHub release from the tag with the changelog section as the notes, including the pre-release warning.
+7. Create a GitHub release from the tag. Use the complete changelog section as the release notes, including
+   the pre-release warning.
 
 ## List in the registry
 

@@ -1,6 +1,6 @@
 # 16 — Plan: operate people from the Paseo UI
 
-The read-only People screen is built. Service checks and edits are planned. The State column links to evidence for
+The read-only People screen shipped in v0.3.0. Service checks and configuration edits are planned. The State column links to evidence for
 command-line fixes. The setup incidents came from one manual run.
 
 ## 1. What doing it by hand showed
@@ -10,9 +10,9 @@ Each row is a step that had to be done outside the tool, or that failed, while s
 | # | What happened | Fix | State |
 | --- | --- | --- | --- |
 | 1 | The daemon answered `{"error":"Invalid Host header"}` for the proxy's domain name. Paseo allows only `localhost`, `*.localhost` and IP addresses by default; more names come from `PASEO_HOSTNAMES`. | per-person `hostnames`, `paseo-users hostnames` | `docs/13`, `test/ctl/hostnames.test.ts`. Not run through a real proxy: **unverified** |
-| 2 | `apply` reinstalled a unit but the running daemon kept the old environment, because the plan ends with `enable --now`. | print the restart as a separate step; the UI makes it its own confirmation | printed by `hostnames`, `workspace` and `password`; not yet by `apply` |
+| 2 | `apply` reinstalled a unit but the running daemon kept the old environment, because the plan ends with `enable --now`. | print the restart as a separate step; the UI makes it its own confirmation | The CLI prints a separate restart for `hostnames`, `workspace` and `password`. |
 | 3 | A config written before the shared-history acknowledgement rule failed `parseConfig` with a long message. It was fixed by editing the JSON by hand. | an upgrade path that names the fix and records it only after you accept it | **not built** |
-| 4 | Changing a passphrase was five commands (write, back up, install, restart, check) with no built-in rollback. | one operation: write, back up, install, restart on request, roll back on request | **not built** |
+| 4 | Changing a passphrase was five commands (write, back up, install, restart, check) with no built-in rollback. | one operation: write, back up, install, restart on request, roll back on request | `password --apply` installs the staged password only. A separate restart loads it. Automatic backup and rollback are planned. |
 | 5 | The person's config and render directory sat outside the default store, so every command needed `--config` and `--out`. | `init --from` into the default store, and move the whole old render directory, `secrets/` included | **not built**. `init --from` copies the config only (`docs/13`). Without the old render directory, the next `render` generates a new password (`tools/ctl/render.ts`) that `apply` would install |
 | 6 | The live unit had a drop-in the config knew nothing about. Nothing could say so. | read-only `doctor`: compare rendered files with the live unit, drop-ins and environment | **not built** |
 | 7 | The check "send the proxy's `Host` header, expect 200" was improvised. | a built-in "test the public URL" check | **not built** |
@@ -35,55 +35,48 @@ not looked into.
   RPC as callable by all of them.
 - **A confirmation in the screen is not a control.** It guards against your own mistakes. A program can call the RPC
   directly and skip it.
-- **This conflicts with a current rule.** `docs/ARCHITECTURE.md` and `index.server.ts` say there is no account-mutating
-  RPC until the daemon tells the plugin who is calling (core R2). R2 alone does not stop an agent running as your user.
-  Phase 3 either waits until an RPC can tell you apart from your agents, or is an explicit
-  exception that you approve first. An exception updates both places, `docs/03` and `docs/04`, and adds a threat for a
-  prompt-injected agent calling these RPCs.
+- **Write authorization.** Enable a write only when the backend can authenticate the operator and distinguish
+  that caller from agents running as the daemon user. Core R2 provides caller context. The operator identity
+  boundary also needs to hold against same-UID agents.
 - **Rules for every RPC.** Only narrow typed inputs, never a raw config, path or binary. Never return the contents of live
   host files, live environment values or anything from `secrets/`; the rendered plan and notice page hold no secrets and
-  may be returned. Never log a secret or put one in an error or plan. A change returns its
-  plan and a hash first, and the call that carries it out must send that hash back, as `apply` refuses a stale render
-  today (`docs/13`).
+  may be returned. Never log a secret or put one in an error or plan. The backend returns a preview bound to the current configuration revision. On confirmation it acquires the same
+  cross-process lock as the CLI, re-reads the configuration and rejects stale previews before writing.
 - **Shared configuration.** The CLI uses `server/people/` for config validation, storage, the provider catalog and
   isolation strategies. These modules use Node built-ins and `zod`. The planner, renderer and apply code live in
-  `tools/ctl`. Before both the CLI and plugin write config, they need the same lock. Any plugin process runner must
+  `tools/ctl`. The cross-process lock and revision-bound previews are planned. Any plugin process runner must
   keep command output out of the plugin log.
 
 ## 3. Phases
 
-1. **Share the configuration core.** The CLI loads and validates its config through `server/people/`. The build keeps
+1. **Shipped: share the configuration core.** The CLI loads and validates its config through `server/people/`. The build keeps
    the existing CLI entry point, and `test/ctl/injection.test.ts` checks both source trees for ambient environment reads.
-2. **Read-only People screen.** The `users.people.list` RPC reads the default CLI configuration and reports
+2. **Shipped: read-only People screen.** The `users.people.list` RPC reads the default CLI configuration and reports
    names, modes and ports. Open Settings → Plugins → Paseo Users to view the summary. Service status stays unknown
    until it is measured. Drift checks, warnings and the person's notice page are planned. Drift checks should identify
    differences without exposing values because drop-ins and environments can hold passwords and API keys. For separate and unix-account people, state and drift show `unknown`: their files are in another
    account. A "test the public URL" button is optional; it needs a configured URL (the config holds hostnames only),
    sends no credential and makes an outbound request.
-3. **Operator-level changes for shared people**, each showing what it will do and asking you to confirm: add a shared
+3. **Planned: operator-level changes for shared people**, each showing what it will do and asking you to confirm: add a shared
    person, hostnames, set or rotate a passphrase with backup and rollback. Depends on the decision in section 2. A restart
    is always its own confirmation, never a side effect of another. The plugin never runs privileged steps, and refuses to
    change anything if its process is root. Unless you asked to change a password, it stops when the staged one differs from the installed one. Project folders
    (`docs/15`) stay on the command line, because RPCs take no paths.
 4. **Root steps stay outside the UI.** `useradd`, `linger`, installs into another account, `migrate`, and applying changes
-   to a separate or unix-account person need root. The screen shows the exact command with a copy button. Read `apply.sh` and the files it
-   installs on the host before you run it: anything running as your user can edit them, and the screen is not a review. A root helper that runs a
-   pre-rendered, hash-checked plan is a possible later step, with its own threat model. Not planned now.
+   to a separate or unix-account person need root. The screen shows the exact command with a copy button. Review the staged files and `apply.sh` in the terminal. Run privileged steps through the CLI, which validates
+   the staged files and installs account-owned files under the account UID.
 
 Update `OVERVIEW.md`, the manifest description and `docs/14` when you ship the screen or add subprocess calls.
 Expect the registry to review file access and subprocess code. Service management requires systemd.
 
 ## 4. Things to decide
 
-- **Changes without caller identity.** Wait for core R2, or approve phase 3 as an exception (section 2)?
 - **Passphrase in the UI.** Typing one, or showing a generated one, sends it between the app and your daemon, encrypted
   only if that connection is. It still lands in a plaintext `0600` file. A third option sends nothing: the screen
   generates it and you read it from the file on the host. Any rollback backup is `0600` and deleted once the change is
   confirmed.
 - **Restart from the UI.** A shared person's service is in your user manager, so you can restart it from a shell. Whether
   plugin code can is **unverified**. If it can, allow it behind a confirmation, or keep it a copied command?
-- **Order.** Phase 2 (read-only) first, or the cheap command-line fixes (rows 2 to 6) first so the screen has something
-  to call?
 
 ## 5. Not verified
 

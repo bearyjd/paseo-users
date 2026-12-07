@@ -22,6 +22,8 @@ Status: ✔ implemented and passing · ◐ kernel-level only (daemon enforcement
 | --- | --- | --- |
 | Authentication success and failure | ✔ | `test/auth.test.ts` |
 | Password storage | ✔ | `test/password.test.ts`, `auth.test.ts` (no plaintext/hash leakage) |
+| Password workload limits and overload response | ✔ | `test/password.test.ts`, `test/admission.test.ts` |
+| Temporary-password restrictions and setup session revocation | ✔ | `test/admission.test.ts`. Current flow unverified in a live daemon and the app. |
 | Session expiration and revocation | ✔ | `auth.test.ts` (idle, absolute, logout, admin revoke, password change) |
 | Disabled accounts | ✔ | `auth.test.ts` (equal error, sessions killed, no resurrection) |
 | Role enforcement | ✔ | `authz.test.ts` (all admin ops denied to developer) |
@@ -33,10 +35,11 @@ Status: ✔ implemented and passing · ◐ kernel-level only (daemon enforcement
 | Unauthorized terminal and file access | ✘ | probe shows arbitrary-`cwd` file listing; needs R4 |
 | Unauthorized profile and sandbox selection | ✔ (decision) | `context-and-mapping.test.ts` |
 | Credential disclosure | ✔ | `authz.test.ts` (store + audit scanned for secrets) |
+| Audit retention and compaction recovery | ✔ | `test/store.test.ts` (legacy logs, concurrent writes in one process, retry after a failed compaction) |
 | Plugin management restrictions | ✔ today / ◐ | probe: non-`daemon.manage` sessions denied `plugin.*`; mapping never grants it to developers |
-| Single-user compatibility | ◐ | `probes/plugin-load.probe.ts`: installed in a disposable daemon, the plugin loads under Paseo's real compiler, registers one read-only RPC, no mutating RPC, reports `enforcement:"none"`. Admission/permissions are untouched because no core change exists. Not yet tested: a long-running daemon with real agents and the app UI |
+| Single-user compatibility | ◐ | `probes/plugin-load.probe.ts` covers the stock plugin bundle, read-only RPCs and `enforcement: "none"`. The packaged 0.19.1 web app loaded and refreshed People settings at desktop and phone widths. Native app rendering and long-running use with real agents remain unverified. |
 | Migration and rollback | ✔ | `test/store.test.ts` (backup, restore bytes, failing step, invalid shape, newer-version refusal) |
-| Integration tests on an isolated instance | ◐ | probes only; full acceptance after slice 2 |
+| Integration tests on an isolated instance | ◐ | Disposable daemon and container checks. Full shared-daemon acceptance needs resource scoping and execution isolation. |
 
 ## Acceptance criteria for "secure multi-user" (must all hold before the claim is made)
 
@@ -66,6 +69,5 @@ Until 1, 2, 4, 5 and the corresponding disposable-instance tests pass, documenta
   the existing core branch, which was not rebased.
 - Real-world scrypt latency on the target host's CPU (N=2^17 measured ~230 ms on the development machine).
 - Whether plugin processes can read `users.json` by design on the target host (they can; same uid) — covered by T9, not tested.
-- Relay, Hub and connected-host admission paths beyond reading source.
 - The mobile app's connect flow (needed for R1's sign-in step); not inspected.
 - Windows/macOS file-mode semantics (the store sets POSIX modes only).
