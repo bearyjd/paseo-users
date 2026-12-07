@@ -12,8 +12,7 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
   setup and sign-out. Completing setup revokes all setup sessions and requires a fresh sign-in.
 
 ### Security
-- The experimental kernel allows two active and sixteen queued password jobs per hasher by default. Its admission
-  provider returns `503 auth_busy` at capacity without counting overload as a failed login.
+- The experimental kernel bounds active and queued password hashing work. Its admission provider returns `503 auth_busy` when the queue is full.
 - The CLI installs validated staged files from a private snapshot and refuses unsafe staged password files. The generated review
   script directs the privileged phase to the CLI.
 - The CLI writes account-owned staged units and password files as the destination user. The reviewed
