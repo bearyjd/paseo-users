@@ -32,6 +32,16 @@ describe("session revocation events", () => {
     expect(events.every((e) => e.userId === aliceId)).toBe(true);
   });
 
+  it("notifies live sessions when their account is deleted", async () => {
+    const { kernel, admin, alice, aliceId } = await makeHousehold();
+    const events: Revoked[] = [];
+    kernel.onSessionsRevoked((revoked) => events.push(...revoked));
+
+    await kernel.deleteUser(admin, aliceId);
+
+    expect(events).toEqual([{ userId: aliceId, sessionId: alice.loginSessionId }]);
+  });
+
   it("a listener that throws cannot block revocation, and unsubscribing stops delivery", async () => {
     const { kernel, admin, alice, aliceId } = await makeHousehold();
     kernel.onSessionsRevoked(() => {

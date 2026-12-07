@@ -4,6 +4,10 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+### Fixed
+- The experimental identity kernel rechecks credentials at login commit and revokes sessions atomically with account changes.
+  Account deletion also notifies live-session subscribers.
+
 ### Security
 - The CLI installs validated staged files from a private snapshot and refuses unsafe staged password files. The generated review
   script directs the privileged phase to the CLI.

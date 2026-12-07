@@ -229,43 +229,53 @@ export class UsersKernel {
     const hashToCheck = user?.passwordHash ?? (await this.getDummyHash());
     const passwordOk = await this.hasher.verify(input.password, hashToCheck);
 
-    if (!user || !passwordOk || user.status !== "active" || !user.passwordHash) {
+    const recordFailure = async (cause: string): Promise<void> => {
       this.accountThrottle.recordFailure(accountKey);
       this.addressThrottle.recordFailure(addressKey);
       await this.audit.record("auth.login.failure", {
         targetId: user?.id ?? null,
-        detail: { address, cause: !user ? "unknown_user" : user.status !== "active" ? "disabled" : "bad_password" },
+        detail: { address, cause },
       });
+    };
+
+    if (!user || !passwordOk || user.status !== "active" || !user.passwordHash) {
+      await recordFailure(!user ? "unknown_user" : user.status !== "active" ? "disabled" : "bad_password");
+      return { ok: false, reason: "invalid_credentials" };
+    }
+
+    const token = generateToken("session");
+    const rehash = this.hasher.needsRehash(user.passwordHash) ? await this.hasher.hash(input.password) : null;
+    const result = await this.store.transact((draft) => {
+      const target = draft.users.find((candidate) => candidate.id === user.id);
+      if (!target || target.status !== "active" || target.passwordHash !== user.passwordHash) return null;
+
+      const now = this.clock.now();
+      const session: LoginSession = {
+        id: generateId(),
+        userId: target.id,
+        tokenHash: hashToken(token),
+        deviceId: input.deviceId ?? null,
+        deviceLabel: input.deviceLabel ?? null,
+        createdAt: now.toISOString(),
+        lastSeenAt: now.toISOString(),
+        idleExpiresAt: addMs(now, this.config.idleTimeoutMs).toISOString(),
+        absoluteExpiresAt: addMs(now, this.config.absoluteTimeoutMs).toISOString(),
+        revokedAt: null,
+        revokedReason: null,
+        remoteAddress: input.remoteAddress ?? null,
+      };
+      draft.sessions.push(session);
+      if (rehash) target.passwordHash = rehash;
+      return { sessionId: session.id, userId: target.id, mustChangePassword: target.mustChangePassword };
+    });
+    if (!result) {
+      await recordFailure("account_changed");
       return { ok: false, reason: "invalid_credentials" };
     }
 
     this.accountThrottle.recordSuccess(accountKey);
-    const token = generateToken("session");
-    const now = this.clock.now();
-    const session: LoginSession = {
-      id: generateId(),
-      userId: user.id,
-      tokenHash: hashToken(token),
-      deviceId: input.deviceId ?? null,
-      deviceLabel: input.deviceLabel ?? null,
-      createdAt: now.toISOString(),
-      lastSeenAt: now.toISOString(),
-      idleExpiresAt: addMs(now, this.config.idleTimeoutMs).toISOString(),
-      absoluteExpiresAt: addMs(now, this.config.absoluteTimeoutMs).toISOString(),
-      revokedAt: null,
-      revokedReason: null,
-      remoteAddress: input.remoteAddress ?? null,
-    };
-    const rehash = this.hasher.needsRehash(user.passwordHash) ? await this.hasher.hash(input.password) : null;
-    await this.store.transact((draft) => {
-      draft.sessions.push(session);
-      if (rehash) {
-        const target = draft.users.find((u) => u.id === user.id);
-        if (target) target.passwordHash = rehash;
-      }
-    });
-    await this.audit.record("auth.login.success", { actorId: user.id, detail: { sessionId: session.id, address } });
-    return { ok: true, token, sessionId: session.id, userId: user.id, mustChangePassword: user.mustChangePassword };
+    await this.audit.record("auth.login.success", { actorId: result.userId, detail: { sessionId: result.sessionId, address } });
+    return { ok: true, token, ...result };
   }
 
   /** Resolves a bearer token to a principal, or null. Never throws for bad input. */
@@ -340,15 +350,21 @@ export class UsersKernel {
     }
     assertPasswordAcceptable(next, { username: user.username });
     const hash = await this.hasher.hash(next);
-    await this.store.transact((draft) => {
+    const revoked = await this.store.transact((draft) => {
       const target = draft.users.find((u) => u.id === user.id);
-      if (!target) return;
+      const currentSession = draft.sessions.find((session) => session.id === actor.loginSessionId && session.userId === actor.userId);
+      const now = this.clock.now();
+      if (!target || target.status !== "active" || target.passwordHash !== user.passwordHash ||
+          !currentSession || currentSession.revokedAt || now >= new Date(currentSession.idleExpiresAt) ||
+          now >= new Date(currentSession.absoluteExpiresAt)) {
+        throw new ForbiddenError("credentials or session changed");
+      }
       target.passwordHash = hash;
       target.mustChangePassword = false;
-      target.passwordChangedAt = this.clock.now().toISOString();
+      target.passwordChangedAt = now.toISOString();
+      return this.markSessionsRevoked(draft, (s) => s.userId === user.id && s.id !== actor.loginSessionId, "password_changed");
     });
-    // A changed password ends every other login, which is what a person expects after a suspected leak.
-    await this.revokeSessions((s) => s.userId === user.id && s.id !== actor.loginSessionId, "password_changed", user.id);
+    await this.reportRevocations(revoked, "password_changed", user.id);
     await this.audit.record("auth.password.changed", { actorId: user.id, targetId: user.id });
   }
 
@@ -458,16 +474,13 @@ export class UsersKernel {
 
   /** Redeems a `reset` token: sets a new password and ends every existing login for the account. */
   async redeemPasswordReset(token: string, newPassword: string): Promise<void> {
-    const now = this.clock.now();
-    let username = "";
-    const pending = (await this.store.read()).invitations.find((i) => i.tokenHash === hashToken(token));
-    if (pending?.targetUserId) {
-      username = (await this.store.read()).users.find((u) => u.id === pending.targetUserId)?.username ?? "";
-    }
+    const snapshot = await this.store.read();
+    const pending = this.usableInvitation(snapshot, token, "reset", this.clock.now());
+    const username = snapshot.users.find((user) => user.id === pending.targetUserId)?.username ?? "";
     assertPasswordAcceptable(newPassword, { username });
     const passwordHash = await this.hasher.hash(newPassword);
-    let userId = "";
-    await this.store.transact((data) => {
+    const { userId, revoked } = await this.store.transact((data) => {
+      const now = this.clock.now();
       const inv = this.usableInvitation(data, token, "reset", now);
       const user = data.users.find((u) => u.id === inv.targetUserId);
       if (!user) throw new NotFoundError("user");
@@ -476,9 +489,9 @@ export class UsersKernel {
       user.passwordChangedAt = now.toISOString();
       inv.usedAt = now.toISOString();
       inv.usedBy = user.id;
-      userId = user.id;
+      return { userId: user.id, revoked: this.markSessionsRevoked(data, (session) => session.userId === user.id, "password_reset") };
     });
-    await this.revokeSessions((s) => s.userId === userId, "password_reset", userId);
+    await this.reportRevocations(revoked, "password_reset", userId);
     await this.audit.record("auth.password.reset_used", { actorId: userId, targetId: userId });
   }
 
@@ -518,7 +531,7 @@ export class UsersKernel {
   }
 
   async setUserRoles(actor: Principal, userId: string, roleIds: string[]): Promise<void> {
-    await this.store.transact((data) => {
+    const revoked = await this.store.transact((data) => {
       const verdict = authorizeRoleAssignment(data, actor, userId, roleIds);
       if (!verdict.allow) throw new ForbiddenError(verdict.reason);
       const user = data.users.find((u) => u.id === userId);
@@ -526,34 +539,36 @@ export class UsersKernel {
       this.assertCanAdminister(data, actor, user);
       user.roleIds = [...roleIds];
       this.assertAdministratorRemains(data);
+      return this.markSessionsRevoked(data, (s) => s.userId === userId, "roles_changed");
     });
-    // Permissions are resolved per request from the user's roles, but sessions of a demoted user are dropped as defense in depth.
-    await this.revokeSessions((s) => s.userId === userId, "roles_changed", actor.userId);
+    await this.reportRevocations(revoked, "roles_changed", actor.userId);
     await this.audit.record("user.roles.changed", { actorId: actor.userId, targetId: userId, detail: { roles: roleIds.join(",") } });
   }
 
   async setUserStatus(actor: Principal, userId: string, status: "active" | "disabled"): Promise<void> {
     this.require(actor, "users.manage");
     if (userId === actor.userId && status === "disabled") throw new ForbiddenError("cannot disable yourself");
-    await this.store.transact((data) => {
+    const revoked = await this.store.transact((data) => {
       const user = data.users.find((u) => u.id === userId);
       if (!user) throw new NotFoundError("user");
       this.assertCanAdminister(data, actor, user);
       user.status = status;
       user.disabledAt = status === "disabled" ? this.clock.now().toISOString() : null;
       this.assertAdministratorRemains(data);
+      return status === "disabled" ? this.markSessionsRevoked(data, (s) => s.userId === userId, "user_disabled") : [];
     });
-    if (status === "disabled") await this.revokeSessions((s) => s.userId === userId, "user_disabled", actor.userId);
+    await this.reportRevocations(revoked, "user_disabled", actor.userId);
     await this.audit.record(status === "disabled" ? "user.disabled" : "user.enabled", { actorId: actor.userId, targetId: userId });
   }
 
   async deleteUser(actor: Principal, userId: string): Promise<void> {
     this.require(actor, "users.manage");
     if (userId === actor.userId) throw new ForbiddenError("cannot delete yourself");
-    await this.store.transact((data) => {
+    const revoked = await this.store.transact((data) => {
       const user = data.users.find((u) => u.id === userId);
       if (!user) throw new NotFoundError("user");
       this.assertCanAdminister(data, actor, user);
+      const sessions = this.markSessionsRevoked(data, (s) => s.userId === userId, "user_deleted");
       data.users = data.users.filter((u) => u.id !== userId);
       data.sessions = data.sessions.filter((s) => s.userId !== userId);
       data.allowances = data.allowances.filter((a) => a.userId !== userId);
@@ -565,7 +580,9 @@ export class UsersKernel {
         if (project.ownerId === userId) project.ownerId = null;
       }
       this.assertAdministratorRemains(data);
+      return sessions;
     });
+    await this.reportRevocations(revoked, "user_deleted", actor.userId);
     await this.audit.record("user.deleted", { actorId: actor.userId, targetId: userId });
   }
 
@@ -798,24 +815,31 @@ export class UsersKernel {
     }
   }
 
-  private async revokeSessions(match: (s: LoginSession) => boolean, reason: string, actorId: string): Promise<number> {
+  private markSessionsRevoked(data: StoreData, match: (session: LoginSession) => boolean, reason: string): RevokedSession[] {
     const now = this.clock.now().toISOString();
     const revoked: RevokedSession[] = [];
-    await this.store.transact((data) => {
-      for (const session of data.sessions) {
-        if (!session.revokedAt && match(session)) {
-          session.revokedAt = now;
-          session.revokedReason = reason;
-          revoked.push({ userId: session.userId, sessionId: session.id });
-        }
+    for (const session of data.sessions) {
+      if (!session.revokedAt && match(session)) {
+        session.revokedAt = now;
+        session.revokedReason = reason;
+        revoked.push({ userId: session.userId, sessionId: session.id });
       }
-    });
-    // Notify before auditing: closing live connections is the time-critical part.
+    }
+    return revoked;
+  }
+
+  private async reportRevocations(revoked: RevokedSession[], reason: string, actorId: string): Promise<void> {
+    // Clear cached touches and notify live connections before awaiting audit writes.
+    for (const { sessionId } of revoked) this.lastTouch.delete(sessionId);
     this.notifyRevoked(revoked);
     for (const { sessionId } of revoked) {
-      this.lastTouch.delete(sessionId);
       await this.audit.record("auth.session.revoked", { actorId, targetId: sessionId, detail: { reason } });
     }
+  }
+
+  private async revokeSessions(match: (s: LoginSession) => boolean, reason: string, actorId: string): Promise<number> {
+    const revoked = await this.store.transact((data) => this.markSessionsRevoked(data, match, reason));
+    await this.reportRevocations(revoked, reason, actorId);
     return revoked.length;
   }
 }
