@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   PasswordPolicyError,
+  PasswordWorkBusyError,
   assertPasswordAcceptable,
   createPasswordHasher,
   DEFAULT_SCRYPT_PARAMS,
@@ -50,6 +51,28 @@ describe("password storage", () => {
     const hasher = createPasswordHasher();
     const encoded = await hasher.hash("production cost check phrase");
     expect(await hasher.verify("production cost check phrase", encoded)).toBe(true);
+  });
+
+  it("shares bounded capacity between hashing and verification and frees it after work completes", async () => {
+    const password = "password workload test phrase";
+    const hasher = createPasswordHasher({ params: { ln: 10, r: 8, p: 1 }, maxConcurrent: 1, maxQueued: 1 });
+    const encoded = await hasher.hash(password);
+
+    const active = hasher.verify(password, encoded);
+    const waiting = hasher.hash(password);
+    await expect(hasher.verify(password, encoded)).rejects.toBeInstanceOf(PasswordWorkBusyError);
+
+    expect(await active).toBe(true);
+    expect(await hasher.verify(password, await waiting)).toBe(true);
+  });
+
+  it("rejects invalid work limits and supports disabling the queue", async () => {
+    expect(() => createPasswordHasher({ maxConcurrent: 0 })).toThrow(RangeError);
+    expect(() => createPasswordHasher({ maxQueued: Infinity })).toThrow(RangeError);
+    const hasher = createPasswordHasher({ params: { ln: 10, r: 8, p: 1 }, maxConcurrent: 1, maxQueued: 0 });
+    const active = hasher.hash("password workload test phrase");
+    await expect(hasher.hash("password workload test phrase")).rejects.toBeInstanceOf(PasswordWorkBusyError);
+    await active;
   });
 
   it("enforces length and rejects trivial or username-containing passwords", () => {

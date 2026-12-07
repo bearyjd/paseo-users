@@ -32,8 +32,9 @@ Six layers, kept separate so that no layer's compromise silently becomes another
 
 - **Local accounts**: lower-case unique username, display name, role ids, status (`active|disabled`).
 - **Passwords**: scrypt (RFC 7914) from `node:crypto`, N=2^17 r=8 p=1, per-hash 128-bit salt, PHC-style
-  self-describing string, `needsRehash` for parameter upgrades, bounded concurrency (a login flood cannot
-  exhaust memory). Length policy 12–256, no composition rules, rejects trivial values and the username. Argon2id
+  self-describing string, and `needsRehash` for parameter upgrades. Each hasher defaults to two active scrypt
+  jobs and sixteen waiting jobs. The experimental HTTP adapter returns `503` with `auth_busy` when the queue
+  is full. Length policy 12–256, no composition rules, rejects trivial values and the username. Argon2id
   is preferred by OWASP but is not in Node 22's `node:crypto`; the `$scrypt$` prefix leaves room to add
   `$argon2id$` and rehash on login. Chosen over `bcryptjs` (already in Paseo) to avoid the 72-byte limit and a
   dependency.

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { RoleSchema } from "../shared/permissions.js";
 import type { UsersKernel } from "./kernel/kernel.js";
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError } from "./kernel/kernel.js";
-import { PasswordPolicyError } from "./kernel/password.js";
+import { PasswordPolicyError, PasswordWorkBusyError } from "./kernel/password.js";
 import type { Principal } from "./kernel/authz.js";
 import { daemonPermissionsFor, type CoreEnforcement } from "./kernel/daemon-mapping.js";
 
@@ -183,5 +183,6 @@ function errorResponse(error: unknown): { status: number; body: unknown } {
   if (error instanceof InvalidInputError) return { status: 400, body: { error: "invalid_input" } };
   if (error instanceof ConflictError) return { status: 409, body: { error: "conflict" } };
   if (error instanceof PasswordPolicyError) return { status: 400, body: { error: "password_policy", message: error.message } };
+  if (error instanceof PasswordWorkBusyError) return { status: 503, body: { error: "auth_busy" } };
   return { status: 500, body: { error: "internal_error" } };
 }

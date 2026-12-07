@@ -752,7 +752,11 @@ export class UsersKernel {
   // ----------------------------------------------------------------- internals
 
   private async getDummyHash(): Promise<string> {
-    return (this.dummyHash ??= this.hasher.hash("paseo-users-dummy-password"));
+    return (this.dummyHash ??= this.hasher.hash("paseo-users-dummy-password").catch((error: unknown) => {
+      // A transient hashing failure must allow the next request to try again.
+      this.dummyHash = null;
+      throw error;
+    }));
   }
 
   private assertUsername(username: string): void {
