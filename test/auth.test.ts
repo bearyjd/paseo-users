@@ -63,6 +63,40 @@ describe("authentication", () => {
     for (const r of results) expect(r).toEqual({ ok: false, reason: "invalid_credentials" });
   });
 
+  it("keeps a completed password reset authoritative while login rehashing is in progress", async () => {
+    const base = cheapHasher();
+    let holdRehash = false;
+    let markStarted!: () => void;
+    let resumeRehash!: () => void;
+    const started = new Promise<void>((resolve) => { markStarted = resolve; });
+    const resume = new Promise<void>((resolve) => { resumeRehash = resolve; });
+    const { kernel, admin, aliceId } = await makeHousehold({}, {
+      ...base,
+      needsRehash: () => holdRehash,
+      async hash(password) {
+        if (holdRehash && password === PW.dev) {
+          markStarted();
+          await resume;
+        }
+        return base.hash(password);
+      },
+    });
+
+    const reset = await kernel.createPasswordReset(admin, aliceId);
+    const replacement = "a new synthetic test passphrase";
+    holdRehash = true;
+    const pending = kernel.login({ username: "alice", password: PW.dev });
+    try {
+      await started;
+      await kernel.redeemPasswordReset(reset.token, replacement);
+    } finally {
+      resumeRehash();
+    }
+    expect(await pending).toEqual({ ok: false, reason: "invalid_credentials" });
+    expect(await kernel.listLoginSessions(admin, aliceId)).toEqual([]);
+    expect((await kernel.login({ username: "alice", password: replacement })).ok).toBe(true);
+  });
+
   it("rejects malformed, forged and unknown tokens", async () => {
     const { kernel } = await makeHousehold();
     for (const t of ["", "pus_", "pus_" + "A".repeat(43), "Bearer x", "pui_" + "A".repeat(43)]) {
