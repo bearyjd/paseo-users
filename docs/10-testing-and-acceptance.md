@@ -35,6 +35,7 @@ Status: ✔ implemented and passing · ◐ kernel-level only (daemon enforcement
 | Unauthorized terminal and file access | ✘ | probe shows arbitrary-`cwd` file listing; needs R4 |
 | Unauthorized profile and sandbox selection | ✔ (decision) | `context-and-mapping.test.ts` |
 | Credential disclosure | ✔ | `authz.test.ts` (store + audit scanned for secrets) |
+| Audit retention and compaction recovery | ✔ | `test/store.test.ts` (legacy logs, concurrent writes in one process, retry after a failed compaction) |
 | Plugin management restrictions | ✔ today / ◐ | probe: non-`daemon.manage` sessions denied `plugin.*`; mapping never grants it to developers |
 | Single-user compatibility | ◐ | `probes/plugin-load.probe.ts` covers the stock plugin bundle, read-only RPCs and `enforcement: "none"`. The packaged 0.19.1 web app loaded and refreshed People settings at desktop and phone widths. Native app rendering and long-running use with real agents remain unverified. |
 | Migration and rollback | ✔ | `test/store.test.ts` (backup, restore bytes, failing step, invalid shape, newer-version refusal) |

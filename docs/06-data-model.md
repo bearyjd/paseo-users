@@ -6,7 +6,7 @@ file-based JSON, Zod-validated on load, atomic writes. Default location (when wi
 
 ```text
 users.json        one document, schemaVersion 1   (see below)
-audit.jsonl       append-only security log
+audit.jsonl       security log with size-based retention
 bootstrap-token   exists only before first-run; deleted on success
 users.json.vN.bak written before each migration; used for rollback
 ```

@@ -12,6 +12,7 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
   setup and sign-out. Completing setup revokes all setup sessions and requires a fresh sign-in.
 
 ### Security
+- The experimental kernel caps the file audit log at 4 MiB, keeping the newest entries when it compacts.
 - The experimental kernel bounds active and queued password hashing work. Its admission provider returns `503 auth_busy` when the queue is full.
 - The CLI installs validated staged files from a private snapshot and refuses unsafe staged password files. The generated review
   script directs the privileged phase to the CLI.

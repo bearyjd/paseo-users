@@ -1,4 +1,4 @@
-import { chmod, copyFile, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdir, mkdtemp, readFile, rmdir, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -7,6 +7,59 @@ import { migrateRaw } from "../server/kernel/migrations.js";
 import { FakeClock, PW, cheapHasher } from "./helpers.js";
 
 const tmp = () => mkdtemp(join(tmpdir(), "pu-store-"));
+
+describe("file-backed audit retention", () => {
+  it("reads the newest valid entries from an oversized legacy log and compacts it on the next write", async () => {
+    const path = join(await tmp(), "audit.jsonl");
+    const clock = new FakeClock();
+    const maxBytes = 800;
+    const records = Array.from({ length: 20 }, (_, i) => JSON.stringify({
+      at: clock.now().toISOString(), type: "auth.logout", actorId: null, targetId: String(i), detail: {},
+    }));
+    await writeFile(path, `${records.join("\n")}\n{invalid json\n`);
+    const log = createFileAuditLog(path, clock, { maxBytes });
+
+    expect((await log.list({ limit: 3 })).map((event) => event.targetId)).toEqual(["19", "18", "17"]);
+    await log.record("user.created", { targetId: "latest" });
+
+    const reopened = createFileAuditLog(path, clock, { maxBytes });
+    expect((await reopened.list({ limit: 3 })).map((event) => event.targetId)).toEqual(["latest", "19", "18"]);
+    expect((await reopened.list({ type: "user.created" })).map((event) => event.targetId)).toEqual(["latest"]);
+    const info = await stat(path);
+    expect(info.size).toBeLessThanOrEqual(maxBytes);
+    expect(info.mode & 0o777).toBe(0o600);
+  });
+
+  it("retains the most recent writes in order when log instances write concurrently", async () => {
+    const path = join(await tmp(), "audit.jsonl");
+    const clock = new FakeClock();
+    const maxBytes = 800;
+    const logs = [createFileAuditLog(path, clock, { maxBytes }), createFileAuditLog(path, clock, { maxBytes })];
+    await Promise.all(Array.from({ length: 40 }, (_, i) => logs[i % 2]!.record("auth.logout", { targetId: String(i) })));
+
+    const retained = (await logs[0]!.list()).map((event) => event.targetId);
+    expect(retained.length).toBeGreaterThan(1);
+    expect(retained).toEqual(Array.from({ length: retained.length }, (_, i) => String(39 - i)));
+    expect((await stat(path)).size).toBeLessThanOrEqual(maxBytes);
+  });
+
+  it("keeps the original log after a failed compaction and lets the next writer retry", async () => {
+    const path = join(await tmp(), "audit.jsonl");
+    const staging = `${path}.compact.tmp`;
+    const log = createFileAuditLog(path, new FakeClock(), { maxBytes: 256 });
+    await log.record("auth.logout", { targetId: "first" });
+    const previous = await readFile(path);
+    await mkdir(staging);
+
+    const fields = { targetId: "second", detail: { reason: "é".repeat(50) } };
+    await expect(log.record("auth.logout", fields)).rejects.toThrow();
+    expect(await readFile(path)).toEqual(previous);
+    await rmdir(staging);
+    await log.record("auth.logout", fields);
+    expect((await log.list())[0]).toMatchObject(fields);
+    expect((await stat(path)).size).toBeLessThanOrEqual(256);
+  });
+});
 
 describe("file-backed store", () => {
   it("creates files private to the owner and persists across reopen", async () => {
