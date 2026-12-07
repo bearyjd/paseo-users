@@ -59,7 +59,9 @@ Plan and render (the stored config is used; pass --config <file> to use another)
   plan [<name>] [--json]
   render [--out <dir>] [--rotate <name>|all]       default dir: $XDG_STATE_HOME/paseo-users/render
   revoke-plan <name> [--out <dir>] [--json]
-  password <name> [--stdin] [--out <dir>]          rotate (random) or set (one line on stdin) a password in the rendered files
+  password <name> [--stdin] [--out <dir>]          stage a new daemon password
+  password <name> --apply --yes --i-understand-this-changes-the-host [--out <dir>]
+       install only the reviewed password file, without restarting the daemon
   revoke <name> [--out <dir>] [--apply --yes --i-understand-this-changes-the-host]
   migrate <name> [--out <dir>] [--apply --yes --i-understand-this-changes-the-host]
        move a person from the shared install to their own account (config: isolation unix-account, install separate,
@@ -81,14 +83,30 @@ Exit codes: 0 ok, 1 runtime failure, 2 usage, validation or refusal.
 apply changes the host (files, systemd, accounts). Read <dir>/apply.sh first, then use the CLI to apply validated files.
 `;
 
+const ACCOUNT_COMMAND_PATH = "/usr/sbin:/usr/bin:/sbin:/bin";
+
 export const spawnRunner: CommandRunner = {
-  run: (argv, { cwd }) =>
+  accountUid: (name) => new Promise((resolve, reject) => {
+    execFile("id", ["-u", "--", name], { env: { PATH: ACCOUNT_COMMAND_PATH }, timeout: 5000 }, (error, stdout) => {
+      if (error) reject(new Error("could not resolve the target account UID"));
+      else resolve(/^\d+$/.test(stdout.trim()) ? Number(stdout.trim()) : Number.NaN);
+    });
+  }),
+  run: (argv, { cwd, input }) =>
     new Promise((resolve, reject) => {
       const [cmd, ...args] = argv;
       if (!cmd) return reject(new Error("empty command"));
-      const child = spawn(cmd, args, { cwd, stdio: "inherit", shell: false });
+      const child = spawn(cmd, args, {
+        cwd, stdio: input === undefined ? "inherit" : ["pipe", "ignore", "inherit"], shell: false,
+        ...(cmd === "runuser" ? { env: { PATH: ACCOUNT_COMMAND_PATH } } : {}),
+      });
       child.on("error", reject);
-      child.on("close", (code) => resolve({ code: code ?? 1 }));
+      let inputError = false;
+      child.on("close", (code) => resolve({ code: inputError ? 1 : code ?? 1 }));
+      if (input !== undefined && child.stdin) {
+        child.stdin.on("error", () => { inputError = true; });
+        child.stdin.end(input);
+      }
     }),
 };
 
@@ -331,6 +349,10 @@ function failureState(plan: Plan, out: string, failedId: string | undefined, exe
   const stopArgv = stopStep ? stepArgv(stopStep) : undefined;
   const restore = stopArgv?.includes("disable") ? stopArgv.map((a) => (a === "disable" ? "enable" : a)) : undefined;
   if (failed) lines.push(`Failed step: ${failed.description}\n`);
+  if (failed?.kind === "file" && only && plan.steps.filter((step) => only(step.id)).length === 1) {
+    lines.push("Fix the cause and run the file-only apply again. The CLI did not restart the daemon.\n");
+    return lines.join("");
+  }
   const moved = executed.find((id) => id.endsWith(".move-paseo-home"));
   if (moved) {
     lines.push(
@@ -993,12 +1015,30 @@ async function cmdMigrate(args: string[], io: CliIo): Promise<number> {
 }
 
 async function cmdPassword(args: string[], io: CliIo): Promise<number> {
-  const p = parseFlags(args, ["--out", "--config"], ["--stdin"]);
+  const p = parseFlags(args, ["--out", "--config"], ["--stdin", "--apply", ...APPLY_FLAGS]);
   if (p.positional.length > 1) throw new UsageError("usage: password <name> [--stdin]  (the passphrase is read from stdin, never from the command line)");
+  const wantApply = p.bools.has("--apply");
+  if (wantApply && (!hasApplyFlags(p) || p.bools.has("--stdin"))) {
+    throw new UsageError("stage and review the password first, then use --apply with both confirmation flags and without --stdin");
+  }
   const config = await loadStored(storeFor(io, p));
   const name = requirePerson(config, p.positional[0]);
   const plan = planHost(config);
-  const out = await outDirFor(io, p, "render");
+  const out = wantApply
+    ? p.value("--out") ?? join(stateDir(io.env ?? {}), "render")
+    : await outDirFor(io, p, "render");
+  const secretStepId = `${name}.secret-env`;
+  const secretStep = plan.steps.find((step) => step.id === secretStepId);
+  if (!secretStep) throw new UsageError("no password file is configured for this person");
+  const isRoot = (io.isRoot ?? (() => process.getuid?.() === 0))();
+  if (wantApply) {
+    if ((secretStep.privileged === true) !== isRoot) {
+      throw new UsageError(secretStep.privileged ? "the account password install needs root" : "run the password install as your normal user");
+    }
+    const result = await runApply(plan, out, io, (id) => id === secretStepId);
+    if (result === 0) io.stdout("Password installed. Restart the daemon separately to load it.\n");
+    return result;
+  }
   let opts: RenderOptions;
   if (p.bools.has("--stdin")) {
     const line = await (io.readLine ?? (async () => undefined))();
@@ -1012,19 +1052,14 @@ async function cmdPassword(args: string[], io: CliIo): Promise<number> {
   }
   const r = await renderHost(plan, out, opts);
   const person = plan.people.find((x) => x.name === name);
-  const step = plan.steps.find((s) => s.id === `${name}.secret-env`);
-  const argv = step ? stepArgv(step) : undefined;
   io.stdout(`${p.bools.has("--stdin") ? "Set the chosen passphrase" : "Generated a new random password"} for ${name} in ${r.outDir}/secrets/ (the host was NOT changed; the passphrase is not shown).\n`);
   io.stdout("The running daemon keeps the old password until you do these two steps:\n");
-  if (argv) {
-    io.stdout(`  1. ${step?.privileged ? "as root" : "as your normal user"}: cd ${shellQuote(r.outDir)} && ${argv.map(shellQuote).join(" ")}\n`);
-    // Only a same-user person's steps can be run again. A unix-account plan starts with useradd, which stops once the
-    // account exists, so a full apply would fail there before reaching this step.
-    io.stdout(
-      person?.isolation === "same-user"
-        ? `     (or: paseo-users apply ${name} --yes --i-understand-this-changes-the-host, which also re-runs ${name}'s other steps)\n`
-        : `     (do not re-run apply for ${name}: it stops at the account creation, which cannot be repeated)\n`,
-    );
+  const configFile = storeFor(io, p).file;
+  const applyArgs = ["paseo-users", "password", name, "--apply", "--yes", "--i-understand-this-changes-the-host",
+    "--config", configFile, "--out", r.outDir].map(shellQuote).join(" ");
+  io.stdout(`  1. ${secretStep.privileged ? "as root" : "as your normal user"}: ${applyArgs}\n`);
+  if (person?.isolation === "same-user") {
+    io.stdout(`     (or: paseo-users apply ${name} --yes --i-understand-this-changes-the-host, which also re-runs ${name}'s other steps)\n`);
   }
   io.stdout(
     person?.isolation === "same-user"

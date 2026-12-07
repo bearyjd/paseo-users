@@ -144,7 +144,7 @@ describe("apply.sh shows how privileged commands run", () => {
     const account = lines.filter((l) => l.startsWith("# [root] ") && l.includes("runuser"));
     expect(account.length).toBeGreaterThan(0);
     for (const l of account) expect(l, l).toMatch(/\(cd \/ && runuser /);
-    const staged = lines.filter((l) => l.startsWith("# [root] ") && /\binstall -m\b/.test(l) && !l.includes("runuser"));
+    const staged = lines.filter((l) => l.startsWith("# CLI stages validated "));
     expect(staged.length).toBeGreaterThan(0);
     for (const l of staged) expect(l, l).not.toContain("cd /");
     expect(lines).toContain('cd "$(dirname "$0")"');
@@ -195,7 +195,7 @@ describe("password does not suggest a re-apply that stops at useradd", () => {
     const bob = await s.run(["password", "bob"]);
     expect(bob.code).toBe(0);
     expect(bob.out).not.toContain("paseo-users apply");
-    expect(bob.out).toContain("install -m");
+    expect(bob.out).toContain("paseo-users password bob --apply");
     const cy = await s.run(["password", "cy"]);
     expect(cy.out).toContain("paseo-users apply cy");
   });

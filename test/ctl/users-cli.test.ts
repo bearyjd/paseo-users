@@ -473,6 +473,17 @@ describe("revoke", () => {
 describe("password", () => {
   const CHOSEN = "correct horse battery staple";
 
+  it("applies a reviewed password alone without restarting or creating an account", async () => {
+    const s = await ready();
+    expect((await s.run(["password", "ann"])).code).toBe(0);
+    expect((await s.run(["password", "ann", "--apply"])).code).toBe(2);
+    expect((await s.run(["password", "ann", "--apply", "--stdin", ...YES])).code).toBe(2);
+    expect(s.runner.calls).toEqual([]);
+    const result = await s.run(["password", "ann", "--apply", ...YES]);
+    expect(result.code).toBe(0);
+    expect(s.runner.calls).toEqual([["install", "-m", "0600", "secrets/ann.env", "/home/tester/.paseo-people/ann.env"]]);
+  });
+
   it("rotates to a new random password and prints the manual steps, not the password", async () => {
     const s = await ready();
     await s.run(["render"]);
@@ -486,7 +497,7 @@ describe("password", () => {
     expect(await readFile(join(s.stateRoot, "render", "secrets/bob.password"), "utf8")).toBe(bobBefore);
     expect(await mode(file)).toBe(0o600);
     expect(r.out).toContain("systemctl --user restart paseo-ann.service");
-    expect(r.out).toContain("install -m 0600 secrets/ann.env /home/tester/.paseo-people/ann.env");
+    expect(r.out).toContain("paseo-users password ann --apply");
     expect(r.out).toContain("paseo-users apply ann --yes --i-understand-this-changes-the-host");
     expect(r.out + r.err).not.toContain(after.trim());
     expect(s.runner.calls).toEqual([]);

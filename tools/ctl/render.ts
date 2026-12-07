@@ -3,7 +3,7 @@ import { chmod, lstat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/p
 import { dirname, resolve, sep } from "node:path";
 import { passphraseProblem } from "./passphrase.js";
 import type { Plan } from "./plan.js";
-import { runsAsAccount, secretSourceRel, shellQuote, stepArgv } from "./shell.js";
+import { fileSourceRel, runsAsAccount, secretSourceRel, shellQuote, stepArgv } from "./shell.js";
 
 export interface RenderOptions {
   /** Person names whose password is regenerated, or "all". Plan.rotate is always honoured too. */
@@ -75,7 +75,10 @@ export function renderApplyScript(plan: Plan): string {
     // A command that runs as another account leaves the render directory (which may be under the operator's home) in a
     // subshell, like the CLI runner does. Staged `install` sources stay relative to the render directory.
     const command = argv.map(shellQuote).join(" ");
+    const file = s.kind === "file" ? s.file : undefined;
+    const source = file?.owner ? (file.secretRef ? secretSourceRel(file.secretRef) : fileSourceRel(file.path)) : undefined;
     const invocation = runsAsAccount(argv) ? `(cd / && ${command})` : command;
+    if (source) lines.push(`# CLI stages validated ${oneLine(source)} inside the target directory before this rename.`);
     lines.push(s.privileged ? `# [root] ${oneLine(invocation)}` : invocation, "");
   }
   lines.push("# Checks to run by hand afterwards (not run by this script):");

@@ -120,9 +120,10 @@ Verified: the allowlist rules, the `PASEO_HOSTNAMES` name and its comma-separate
   At least 12 characters, not the person's name, printable ASCII without leading or trailing space and without
   `" ' \ $ %` (these are special in systemd environment files). It is never taken from arguments or the environment and
   is never printed. Later `render` runs keep it. Whether the daemon accepts every allowed character is UNVERIFIED.
-- Both only rewrite files in the render directory. The daemon keeps the old password until you install the
-  `secrets/<name>.env` file and restart it; the command prints those exact steps. For a same-user person it also offers
-  `apply <name>`; for a unix-account person it does not, because a second `apply` stops at `useradd`.
+- Both only rewrite files in the render directory. Review the plan, then run the printed `password <name> --apply`
+  command with both confirmation flags. It installs just the staged password file. Run it as the operator for shared
+  mode or as root for a Unix account. The CLI drops privileges before installing an account-owned password file.
+  Restart the daemon separately to load the new password.
 
 The passphrase sits in plaintext in a 0600 file, like generated passwords (see the runbook).
 
@@ -163,8 +164,9 @@ fakes: parsing, validation, config and secret file modes, the plan filter, the s
 
 ### Staged files during apply
 
-Review `apply.sh`, then use the CLI to apply the plan. The CLI copies validated staged files for its current
-phase into a private temporary directory before it runs commands, and removes the snapshot when it finishes.
+Review `apply.sh`, then use the CLI to apply the plan. The CLI validates all selected staged files before it runs commands. For a normal-user file install,
+it uses a private snapshot. For an account-owned file, it passes the validated bytes on stdin to a process under that
+account, creates a private temporary file in the destination directory, and renames it into place.
 A staged password file must be private, have one hard link, belong to the staging owner or applying user,
 and contain only the valid `PASEO_PASSWORD` entry. The generated script only runs the unprivileged phase and does not use this snapshot. Run privileged steps through the CLI.
 The snapshot protects the source files. Privileged destination paths and migration source paths have

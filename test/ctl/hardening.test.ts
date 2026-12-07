@@ -46,8 +46,7 @@ describe("root never writes through paths the account controls", () => {
     expect(firstNpm).toBeGreaterThan(0);
     const lateRootInstall = runner.calls.slice(firstNpm).filter(isRootInstall);
     expect(lateRootInstall).toEqual([]);
-    // and the root file writes did happen, before the installer
-    const files = runner.calls.slice(0, firstNpm).filter(isRootInstall).map((a) => a.at(-1));
+    const files = runner.calls.slice(0, firstNpm).filter((argv) => argv[0] === "runuser" && argv.includes("mv")).map((argv) => argv.at(-1));
     expect(files).toEqual(expect.arrayContaining([`${ACCT_HOME}/.paseo-daemon.env`, `${ACCT_HOME}/.config/systemd/user/paseo-ann.service`]));
   });
 
@@ -57,6 +56,7 @@ describe("root never writes through paths the account controls", () => {
     let swapped = false;
     const reached: string[][] = [];
     const runner: CommandRunner = {
+      accountUid: async () => 1001,
       async run(argv) {
         if (isNpm(argv)) swapped = true; // the installer replaces .config/systemd/user with a symlink
         else if (swapped && isRootInstall(argv) && underAcct(argv.at(-1) ?? "")) reached.push(argv);
@@ -91,12 +91,15 @@ describe("root never writes through paths the account controls", () => {
     expect(runner.calls.some(isNpm)).toBe(false);
   });
 
-  it("the account home itself is still created by root, and a legacy unix-account person is unchanged", () => {
+  it("only the account home itself is created by root in both layouts", () => {
     expect(steps.find((s) => s.id === "ann.account-home")?.dir).toEqual({ path: ACCT_HOME, mode: "0700", owner: "acct-ann" });
     const legacy = planHost(parseConfig(rawCfg({ people: [{ name: "cy", isolation: "unix-account", unixAccount: "svc-cy" }] })));
-    expect(legacy.steps.filter((s) => s.kind === "dir").map((s) => s.id)).toEqual([
-      "cy.account-home", "cy.paseo-home", "cy.config-dir", "cy.systemd-dir", "cy.unit-dir",
-    ]);
+    expect(legacy.steps.filter((s) => s.kind === "dir").map((s) => s.id)).toEqual(["cy.account-home"]);
+    for (const id of ["paseo-home", "config-dir", "systemd-dir", "unit-dir"]) {
+      const command = legacy.steps.find((s) => s.id === `cy.${id}`)?.command;
+      expect(command?.slice(0, 3)).toEqual(["runuser", "-u", "svc-cy"]);
+      expect(command).toContain("mkdir");
+    }
   });
 });
 

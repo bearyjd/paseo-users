@@ -1,4 +1,4 @@
-import { access, chmod, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { access, chmod, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { applyPlan, ApplyRefused } from "../../tools/ctl/apply.js";
@@ -159,23 +159,25 @@ describe("a legacy unix-account neighbour puts no operator path into a separate 
 });
 
 describe("account commands do not inherit the operator's working directory", () => {
-  it("runs runuser steps from / and installs validated files from a private snapshot", async () => {
+  it("sends validated bytes through stdin and runs account commands from /", async () => {
     const config = parseConfig(rawCfg({ paseoVersion: VERSION, people: [sepRaw("bob", "acct-bob")] }));
     const plan = planHost(config);
     const out = await tmp();
     await renderPlan(plan, out);
     const runner = new FakeRunner();
-    const calls: { cwd: string; source: string; matches: boolean; privateDir: boolean }[] = [];
+    const expected = await Promise.all([
+      readFile(join(out, "secrets/bob.env")),
+      readFile(join(out, "files/home/acct-bob/.config/systemd/user/paseo-bob.service")),
+    ]);
+    const checks: boolean[] = [];
     const r = await applyPlan(plan, out, {
-      async run(argv, { cwd }) {
-        const source = argv.find((arg) => arg.startsWith("files/") || arg.startsWith("secrets/"));
-        if (argv[0] === "install" && source) {
-          calls.push({
-            cwd,
-            source,
-            matches: (await readFile(join(cwd, source))).equals(await readFile(join(out, source))),
-            privateDir: ((await stat(cwd)).mode & 0o077) === 0,
-          });
+      accountUid: async () => 1234,
+      async run(argv, { cwd, input }) {
+        if (input) {
+          expect(argv.slice(0, 3)).toEqual(["runuser", "-u", "acct-bob"]);
+          expect(argv).toContain("dd");
+          expect(cwd).toBe("/");
+          checks.push(input.equals(expected[checks.length]!));
         }
         return runner.run(argv, { cwd });
       },
@@ -184,13 +186,33 @@ describe("account commands do not inherit the operator's working directory", () 
     const accountCwds = runner.cwds.filter((_, index) => runner.calls[index]?.[0] === "runuser");
     expect(accountCwds.length).toBeGreaterThan(0);
     expect(accountCwds.every((cwd) => cwd === "/")).toBe(true);
-    expect(calls.some((call) => call.source.startsWith("secrets/"))).toBe(true);
-    expect(calls.some((call) => call.source.startsWith("files/"))).toBe(true);
-    for (const call of calls) {
-      expect(call).toMatchObject({ matches: true, privateDir: true });
-      expect(call.cwd).not.toBe(out);
-      await expect(access(call.cwd)).rejects.toMatchObject({ code: "ENOENT" });
-    }
+    expect(checks).toEqual([true, true]);
+    expect(runner.calls.filter((argv) => argv[0] === "install").map((argv) => argv.at(-1))).toEqual(["/home/acct-bob"]);
+  });
+
+  it("refuses to install an account-owned password file for a UID-zero account", async () => {
+    const plan = planHost(parseConfig(rawCfg({ paseoVersion: VERSION, people: [sepRaw("bob", "acct-bob")] })));
+    const out = await tmp();
+    await renderPlan(plan, out);
+    const runner = new FakeRunner();
+    const result = await applyPlan(plan, out, {
+      accountUid: async () => 0,
+      run: runner.run.bind(runner),
+    }, { isRoot: true, only: (id) => id === "bob.secret-env" });
+    expect(result.ok).toBe(false);
+    expect(result.failed?.error).toContain("non-root account");
+    expect(runner.calls).toEqual([]);
+  });
+
+  it("cleans up an account temporary file after a failed copy without replacing the destination", async () => {
+    const plan = planHost(parseConfig(rawCfg({ paseoVersion: VERSION, people: [sepRaw("bob", "acct-bob")] })));
+    const out = await tmp();
+    await renderPlan(plan, out);
+    const runner = new FakeRunner((argv) => argv.includes("dd"));
+    const result = await applyPlan(plan, out, runner, { isRoot: true, only: (id) => id === "bob.secret-env" });
+    expect(result.ok).toBe(false);
+    expect(result.failed?.id).toBe("bob.secret-env");
+    expect(runner.calls.map((argv) => argv[8])).toEqual(["install", "dd", "rm"]);
   });
 
   it.each(["extra entry", "public permissions"])("refuses a staged secret with %s before changing the host", async (problem) => {

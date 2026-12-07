@@ -18,6 +18,8 @@ export interface Step {
     /** Octal string, e.g. "0600". */
     mode: string;
     owner?: string;
+    /** Home for an account-owned install. The CLI passes staged bytes on stdin after dropping privileges. */
+    ownerHome?: string;
     /** Rendered content. Never a secret. */
     content?: string;
     /** Name of a person whose secret env file this step installs. The content is produced by render, not by the plan. */

@@ -100,13 +100,13 @@ export const unixAccount: IsolationStrategy = {
         kind: "dir",
         dir: { path: accountHome(person, ctx), mode: "0700", owner: a },
       }),
-      ...(isSeparate(person) ? accountDirSteps(person, ctx, root) : legacyDirSteps(person, ctx, root)),
+      ...accountDirSteps(person, ctx, root),
       ...(isSeparate(person) ? guardSteps(person, ctx, root) : []),
       root({
         id: `${n}.secret-env`,
         description: `Install ${n}'s daemon password as an EnvironmentFile (0600, owned by ${a}, plaintext at rest)`,
         kind: "file",
-        file: { path: envFile(person, ctx), mode: "0600", owner: a, secretRef: n },
+        file: { path: envFile(person, ctx), mode: "0600", owner: a, ownerHome: accountHome(person, ctx), secretRef: n },
       }),
       root({
         id: `${n}.unit`,
@@ -116,6 +116,7 @@ export const unixAccount: IsolationStrategy = {
           path: unitPath(person, ctx),
           mode: "0644",
           owner: a,
+          ownerHome: accountHome(person, ctx),
           content: renderUnit({
             name: n,
             paseoHome: home(person, ctx),
@@ -130,8 +131,7 @@ export const unixAccount: IsolationStrategy = {
           }),
         },
       }),
-      // Account code (the npm installs and their lifecycle scripts) runs only after every root write into the account
-      // home, so no root `install` can follow a path that code has had the chance to replace.
+      // The account installs its configuration before npm and its lifecycle scripts run.
       ...(isSeparate(person) ? installSteps(person, ctx, root) : []),
       root({
         id: `${n}.linger`,
@@ -182,7 +182,7 @@ export const unixAccount: IsolationStrategy = {
         id: `${n}.secret-env`,
         description: `Install a ROTATED password for ${n} (0600, owned by ${a})`,
         kind: "file",
-        file: { path: envFile(person, ctx), mode: "0600", owner: a, secretRef: n },
+        file: { path: envFile(person, ctx), mode: "0600", owner: a, ownerHome: accountHome(person, ctx), secretRef: n },
         privileged: true,
       },
       {
@@ -279,20 +279,6 @@ export const unixAccount: IsolationStrategy = {
 
 type RootStep = (s: Omit<Step, "privileged">) => Step;
 
-/** Account directories for a person without a separate install. Unchanged from before: root creates them. */
-function legacyDirSteps(person: Person, ctx: ResolvedConfig, root: RootStep): Step[] {
-  const n = person.name;
-  const a = acct(person);
-  const dir = (id: string, description: string, path: string) =>
-    root({ id: `${n}.${id}`, description, kind: "dir", dir: { path, mode: "0700", owner: a } });
-  return [
-    dir("paseo-home", `PASEO_HOME for ${n} (0700, owned by ${a})`, home(person, ctx)),
-    dir("config-dir", `${a}'s .config (0700, owned by ${a})`, join(accountHome(person, ctx), ".config")),
-    dir("systemd-dir", `${a}'s .config/systemd (0700, owned by ${a})`, join(accountHome(person, ctx), ".config", "systemd")),
-    dir("unit-dir", `${a}'s systemd user unit directory (0700, owned by ${a})`, unitDir(person, ctx)),
-  ];
-}
-
 /**
  * Create a directory as the account, never as root. Root's `install -d -o` follows a symlink in any parent component
  * and chowns the target, so inside a home the account controls only the account may create directories.
@@ -306,7 +292,7 @@ const accountDir = (person: Person, ctx: ResolvedConfig, root: RootStep, id: str
     command: asAccount(person, ctx, "mkdir", "-p", "-m", "0700", path),
   });
 
-/** Account directories for a separate install, created as the account. The account home itself stays a root step. */
+/** Directories inside the home, created as the account. The account home itself stays a root step. */
 function accountDirSteps(person: Person, ctx: ResolvedConfig, root: RootStep): Step[] {
   const a = acct(person);
   const h = accountHome(person, ctx);
@@ -319,12 +305,8 @@ function accountDirSteps(person: Person, ctx: ResolvedConfig, root: RootStep): S
 }
 
 /**
- * Checks that run just before root writes the env file and the unit into the account home: every path root's `install`
- * would resolve through must not be a symlink. Account code cannot have replaced one on a first apply, because the
- * installs run after these writes. If the steps are run again by hand (the CLI's `apply` cannot: it stops at the non-idempotent
- * useradd) the account may have, so these refuse it. A check cannot
- * close a race with a running account process: root's `install` is still not symlink-safe (household-level trust,
- * docs/04-threat-model.md T20). UNVERIFIED on a real host.
+ * Detect unexpected symlinks in an existing layout before installing files. These checks help detect
+ * drift. Account-owned installs run without privilege regardless of the result.
  */
 function guardSteps(person: Person, ctx: ResolvedConfig, root: RootStep): Step[] {
   const n = person.name;
@@ -339,7 +321,7 @@ function guardSteps(person: Person, ctx: ResolvedConfig, root: RootStep): Step[]
   return paths.map(([id, path]) =>
     root({
       id: `${n}.guard-${id}`,
-      description: `Refuse to continue if ${path} is a symbolic link (root writes below it next)`,
+      description: `Refuse to continue if ${path} is a symbolic link (the account writes here next)`,
       kind: "command",
       command: asAccount(person, ctx, "test", "!", "-L", path),
     }),
