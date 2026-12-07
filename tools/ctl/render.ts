@@ -71,6 +71,12 @@ export function renderApplyScript(plan: Plan): string {
       lines.push("# [root] The CLI streams data from the operator to a private directory owned by the target account.", "");
       continue;
     }
+    if (s.providerPackage) {
+      const { tarball, integrity } = s.providerPackage;
+      lines.push(`# [root] The CLI downloads and verifies this tarball as the target account before npm installs it.`,
+        `#   ${oneLine(tarball)}  ${oneLine(integrity)}`, "");
+      continue;
+    }
     if (s.createsAccountHome) {
       lines.push(`# CLI checks that the account home is absent under root-owned, non-writable parent directories.`);
     }

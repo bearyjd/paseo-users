@@ -92,7 +92,7 @@ function warningsFor(people: Person[], ctx: ResolvedConfig): string[] {
   if (separate.length > 0) {
     const names = separate.map((p) => p.name).join(", ");
     w.push(
-      `provider CLI versions for separate installs (${names}) are pinned in this plan; npm resolves their dependencies at install time`,
+      `provider CLI versions for separate installs (${names}) are pinned in this plan with SHA-512 digests; npm resolves their dependencies at install time`,
     );
     w.push(
       `each separate person (${names}) needs their own logins: log in to every listed provider by hand as that account; ` +

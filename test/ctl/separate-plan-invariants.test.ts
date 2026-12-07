@@ -150,7 +150,7 @@ describe("separate install: warnings", () => {
 
   it("notes that npm still resolves provider dependencies, naming each separate person", () => {
     const w = warnings([sep(), bob(), legacy()]).find((x) => x.includes("npm resolves their dependencies"));
-    expect(w).toMatch(/pinned in this plan/);
+    expect(w).toMatch(/pinned in this plan with SHA-512 digests/);
     expect(w).toContain("ann");
     expect(w).toContain("bob");
     expect(w).not.toContain("cy");
@@ -238,7 +238,8 @@ describe("separate install: account-level commands", () => {
   // Commands the plan runs as root or as the invoking user, not as the account.
   const ROOT_ONLY = new Set(["useradd", "passwd", "loginctl", "systemctl", "usermod", "install", "curl", "sudo"]);
   const accountLevel = (plan: Plan, name: string) =>
-    [...plan.steps, ...plan.verify].filter((s) => s.id.startsWith(`${name}.`) && s.kind === "command" && !ROOT_ONLY.has(s.command?.[0] ?? ""));
+    [...plan.steps, ...plan.verify].filter((s) => s.id.startsWith(`${name}.`) &&
+      ((s.kind === "command" && !ROOT_ONLY.has(s.command?.[0] ?? "")) || s.kind === "provider-package"));
 
   it("every account-level command starts with runuser -u <acct> -- env HOME=<acctHome> PATH=<system>", () => {
     for (const [name, acct] of [["ann", "acct-ann"], ["bob", "acct-bob"]] as const) {
@@ -249,7 +250,7 @@ describe("separate install: account-level commands", () => {
       for (const s of found) {
         // "<name>.<other>.verify-unreadable" runs as the other account: it proves that account cannot read this one's home
         const other = /^\w+\.(\w+)\.verify-unreadable$/.exec(s.id)?.[1];
-        expect(startsWith(s.command, asAcct(other ? `acct-${other}` : acct)), s.id).toBe(true);
+        expect(startsWith(stepArgv(s), asAcct(other ? `acct-${other}` : acct)), s.id).toBe(true);
         expect(s.privileged, s.id).toBe(true);
       }
     }
@@ -274,9 +275,10 @@ describe("separate install: account-level commands", () => {
 
   it("runs the account's npm with a fixed PATH, never the operator's environment", () => {
     for (const s of plan.steps.filter((x) => x.id.includes(".install-"))) {
-      expect(s.command?.[5], s.id).toBe("-i");
-      expect(s.command?.[6], s.id).toBe(`HOME=${accountHome(s.id.startsWith("ann.") ? "acct-ann" : "acct-bob")}`);
-      expect(s.command?.[7], s.id).toBe(`PATH=${SYSTEM_PATH}`);
+      const argv = stepArgv(s);
+      expect(argv?.[5], s.id).toBe("-i");
+      expect(argv?.[6], s.id).toBe(`HOME=${accountHome(s.id.startsWith("ann.") ? "acct-ann" : "acct-bob")}`);
+      expect(argv?.[7], s.id).toBe(`PATH=${SYSTEM_PATH}`);
     }
   });
 

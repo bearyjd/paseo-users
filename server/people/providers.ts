@@ -12,6 +12,9 @@ export interface Provider {
   npmPackage: string;
   /** Exact npm version used for new plans and migrations. */
   version: string;
+  /** Public registry tarball and independently recorded npm SHA-512 integrity. */
+  tarball: string;
+  integrity: string;
   /** Binary name in `<prefix>/bin`. */
   bin: string;
   /** What the person runs themselves, in a shell as their account. The plan never logs in for them. */
@@ -19,9 +22,24 @@ export interface Provider {
 }
 
 export const PROVIDERS: readonly Provider[] = [
-  { id: "claude", npmPackage: "@anthropic-ai/claude-code", version: "2.1.332", bin: "claude", loginHint: "run `claude`, then `/login`" },
-  { id: "codex", npmPackage: "@openai/codex", version: "0.174.0", bin: "codex", loginHint: "run `codex login`" },
-  { id: "opencode", npmPackage: "opencode-ai", version: "1.19.6", bin: "opencode", loginHint: "run `opencode auth login`" },
+  {
+    id: "claude", npmPackage: "@anthropic-ai/claude-code", version: "2.1.332",
+    tarball: "https://registry.npmjs.org/@anthropic-ai/claude-code/-/claude-code-2.1.332.tgz",
+    integrity: "sha512-tvSh6bLvEbd97APD31AnojOrRC3AmcRj5R8sF8QIQitu3x2ucOb1kKmTkGDw41kjva+CGJfpkt+wYouk6yv56Q==",
+    bin: "claude", loginHint: "run `claude`, then `/login`",
+  },
+  {
+    id: "codex", npmPackage: "@openai/codex", version: "0.174.0",
+    tarball: "https://registry.npmjs.org/@openai/codex/-/codex-0.174.0.tgz",
+    integrity: "sha512-lPOTUPn9688OtXstkfYbllzTrvOjdQQO5n6Z9k6+H6R4G8Yn6ZIJULBlDoDCEmZkQkRhJB0eohT2i7PjjYjxTQ==",
+    bin: "codex", loginHint: "run `codex login`",
+  },
+  {
+    id: "opencode", npmPackage: "opencode-ai", version: "1.19.6",
+    tarball: "https://registry.npmjs.org/opencode-ai/-/opencode-ai-1.19.6.tgz",
+    integrity: "sha512-x0yTvlq3Cyhp3z1IhsNlktLa9M/FSbpMWiDlcGljKMTlBKdHM/um/03JedJa71N2yNlHkOvOPI0H4tbyXuuGwA==",
+    bin: "opencode", loginHint: "run `opencode auth login`",
+  },
 ];
 
 export const PROVIDER_IDS: readonly string[] = PROVIDERS.map((p) => p.id);

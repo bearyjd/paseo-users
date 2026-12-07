@@ -73,16 +73,18 @@ describe("separate install plan: install steps", () => {
   });
 
   it("installs only the selected catalog versions in the written order", () => {
-    const claude = getProvider("claude");
-    const codex = getProvider("codex");
-    expect(argvOf("ann.install-claude")).toEqual([
-      ...AS_ACCT,
-      "npm", "install", "--global", "--prefix", "/home/acct-ann/.local/npm", `${claude.npmPackage}@${claude.version}`,
-    ]);
-    expect(argvOf("ann.install-codex")).toEqual([
-      ...AS_ACCT,
-      "npm", "install", "--global", "--prefix", "/home/acct-ann/.local/npm", `${codex.npmPackage}@${codex.version}`,
-    ]);
+    for (const id of ["claude", "codex"]) {
+      const provider = getProvider(id);
+      const step = plan.steps.find((s) => s.id === `ann.install-${id}`);
+      expect(step).toMatchObject({ kind: "provider-package", privileged: true, providerPackage: {
+        spec: `${provider.npmPackage}@${provider.version}`, tarball: provider.tarball, integrity: provider.integrity,
+      } });
+      const argv = argvOf(`ann.install-${id}`) ?? [];
+      expect(argv.slice(0, AS_ACCT.length + 2)).toEqual([...AS_ACCT, "node", "--input-type=module"]);
+      expect(argv.slice(-4)).toEqual([
+        `${provider.npmPackage}@${provider.version}`, provider.tarball, provider.integrity, "/home/acct-ann/.local/npm",
+      ]);
+    }
     expect(plan.steps.some((s) => s.id === "ann.install-opencode")).toBe(false);
     expect(idx(plan, "ann.install-claude")).toBeLessThan(idx(plan, "ann.install-codex"));
   });
@@ -99,7 +101,6 @@ describe("separate install plan: install steps", () => {
   it("makes every install step privileged (root runs runuser) and never shells out", () => {
     for (const id of ["ann.install-paseo", "ann.install-claude", "ann.install-codex"]) {
       const s = plan.steps.find((x) => x.id === id);
-      expect(s?.kind).toBe("command");
       expect(s?.privileged).toBe(true);
     }
     for (const s of plan.steps) {
