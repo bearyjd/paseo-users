@@ -11,6 +11,7 @@ export interface Principal {
   roleIds: readonly string[];
   permissions: ReadonlySet<UsersPermission>;
   loginSessionId: string;
+  mustChangePassword: boolean;
 }
 
 export type Decision = { allow: true; adminOverride?: boolean } | { allow: false; reason: string };

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { RoleSchema } from "../shared/permissions.js";
 import type { UsersKernel } from "./kernel/kernel.js";
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError } from "./kernel/kernel.js";
 import { PasswordPolicyError } from "./kernel/password.js";
@@ -31,11 +32,25 @@ export interface DaemonAdmissionProvider {
   subscribe(listener: (event: DaemonAdmissionEvent) => void): () => void;
 }
 
-const LoginBody = z.object({
-  username: z.string().min(1).max(64),
-  password: z.string().min(1).max(512),
+const Identifier = z.string().min(1).max(64);
+const Password = z.string().min(1).max(512);
+const LoginBody = z.strictObject({
+  username: Identifier,
+  password: Password,
   deviceId: z.string().max(128).optional(),
   deviceLabel: z.string().max(128).optional(),
+});
+
+const LogoutBody = z.strictObject({});
+const ChangePasswordBody = z.strictObject({ currentPassword: Password, newPassword: Password });
+const SessionTargetBody = z.strictObject({ sessionId: Identifier });
+const UserTargetBody = z.strictObject({ userId: Identifier });
+const UserStatusBody = UserTargetBody.extend({ status: z.enum(["active", "disabled"]) });
+const CreateUserBody = z.strictObject({
+  username: Identifier,
+  roleIds: z.array(RoleSchema.shape.id).min(1),
+  initialPassword: Password,
+  displayName: Identifier.optional(),
 });
 
 /**
@@ -54,7 +69,7 @@ export function createKernelAdmissionProvider(kernel: UsersKernel, enforcement: 
 
   async function authenticate(token: string): Promise<DaemonAdmission | null> {
     const principal = await kernel.authenticate(token);
-    if (!principal) return null;
+    if (!principal || principal.mustChangePassword) return null;
     const grant = daemonPermissionsFor(principal.permissions, enforcement);
     // Fail closed: a user the daemon cannot safely scope is not admitted at all.
     if (!grant.ok) return null;
@@ -85,7 +100,7 @@ export function createKernelAdmissionProvider(kernel: UsersKernel, enforcement: 
       if (principal) await kernel.logout(principal);
       return reply(403, { error: "daemon_access_unavailable", blockedBy: grant && !grant.ok ? grant.blockedBy : [] });
     }
-    return reply(200, { token: result.token, userId: result.userId, mustChangePassword: result.mustChangePassword });
+    return reply(200, { token: result.token, userId: result.userId, mustChangePassword: principal.mustChangePassword });
   }
 
   async function caller(request: DaemonHttpRequest): Promise<Principal | null> {
@@ -100,34 +115,43 @@ export function createKernelAdmissionProvider(kernel: UsersKernel, enforcement: 
     if (key === "POST /login") return login(request.body, request.remoteAddress);
     const principal = await caller(request);
     if (!principal) return reply(401, { error: "unauthenticated" });
-    const body = (request.body ?? {}) as Record<string, unknown>;
+    if (principal.mustChangePassword && key !== "POST /password/change" && key !== "POST /logout") {
+      return reply(403, { error: "password_change_required" });
+    }
     switch (key) {
       case "GET /me":
         return reply(200, { userId: principal.userId, username: principal.username, roleIds: principal.roleIds });
       case "POST /logout":
+        LogoutBody.parse(request.body ?? {});
         await kernel.logout(principal);
         return reply(200);
+      case "POST /password/change": {
+        const { currentPassword, newPassword } = ChangePasswordBody.parse(request.body);
+        await kernel.changePassword(principal, currentPassword, newPassword);
+        return reply(200, { ok: true, signInAgain: principal.mustChangePassword });
+      }
       case "GET /sessions": {
         const sessions = await kernel.listLoginSessions(principal, principal.userId);
         return reply(200, sessions.map((s) => ({ id: s.id, deviceLabel: s.deviceLabel, createdAt: s.createdAt, lastSeenAt: s.lastSeenAt, current: s.id === principal.loginSessionId })));
       }
-      case "POST /sessions/revoke":
-        await kernel.revokeLoginSession(principal, str(body.sessionId));
+      case "POST /sessions/revoke": {
+        const { sessionId } = SessionTargetBody.parse(request.body);
+        await kernel.revokeLoginSession(principal, sessionId);
         return reply(200);
+      }
       case "POST /users": {
-        const created = await kernel.createUser(principal, {
-          username: str(body.username),
-          roleIds: strs(body.roleIds),
-          initialPassword: str(body.initialPassword),
-          ...(typeof body.displayName === "string" ? { displayName: body.displayName } : {}),
-        });
+        const created = await kernel.createUser(principal, CreateUserBody.parse(request.body));
         return reply(201, created);
       }
-      case "POST /users/status":
-        await kernel.setUserStatus(principal, str(body.userId), body.status === "disabled" ? "disabled" : "active");
+      case "POST /users/status": {
+        const { userId, status } = UserStatusBody.parse(request.body);
+        await kernel.setUserStatus(principal, userId, status);
         return reply(200);
-      case "POST /users/revoke-sessions":
-        return reply(200, { revoked: await kernel.revokeAllLoginSessions(principal, str(body.userId)) });
+      }
+      case "POST /users/revoke-sessions": {
+        const { userId } = UserTargetBody.parse(request.body);
+        return reply(200, { revoked: await kernel.revokeAllLoginSessions(principal, userId) });
+      }
       default:
         return reply(404, { error: "not_found" });
     }
@@ -151,11 +175,9 @@ export function createKernelAdmissionProvider(kernel: UsersKernel, enforcement: 
   };
 }
 
-const str = (value: unknown): string => (typeof value === "string" ? value : "");
-const strs = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);
-
 /** Maps kernel errors to HTTP without leaking internals; anything unexpected becomes a bare 500. */
 function errorResponse(error: unknown): { status: number; body: unknown } {
+  if (error instanceof z.ZodError) return { status: 400, body: { error: "invalid_request" } };
   if (error instanceof ForbiddenError) return { status: 403, body: { error: "forbidden" } };
   if (error instanceof NotFoundError) return { status: 404, body: { error: "not_found" } };
   if (error instanceof InvalidInputError) return { status: 400, body: { error: "invalid_input" } };

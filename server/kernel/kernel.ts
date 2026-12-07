@@ -11,7 +11,7 @@ import {
   type StoreData,
   type User,
 } from "../../shared/model.js";
-import { assertPasswordAcceptable, type PasswordHasher } from "./password.js";
+import { assertPasswordAcceptable, PasswordPolicyError, type PasswordHasher } from "./password.js";
 import type { AuditLog } from "./audit.js";
 import {
   authorizeAgentSession,
@@ -309,6 +309,7 @@ export class UsersKernel {
       roleIds: [...user.roleIds],
       permissions: permissionsForRoles(data, user.roleIds),
       loginSessionId: session.id,
+      mustChangePassword: user.mustChangePassword,
     };
   }
 
@@ -349,6 +350,9 @@ export class UsersKernel {
       throw new ForbiddenError("current password incorrect");
     }
     assertPasswordAcceptable(next, { username: user.username });
+    if (user.mustChangePassword && next.normalize("NFKC") === current.normalize("NFKC")) {
+      throw new PasswordPolicyError("Choose a different password to complete setup");
+    }
     const hash = await this.hasher.hash(next);
     const revoked = await this.store.transact((draft) => {
       const target = draft.users.find((u) => u.id === user.id);
@@ -359,10 +363,11 @@ export class UsersKernel {
           now >= new Date(currentSession.absoluteExpiresAt)) {
         throw new ForbiddenError("credentials or session changed");
       }
+      const setup = target.mustChangePassword;
       target.passwordHash = hash;
       target.mustChangePassword = false;
       target.passwordChangedAt = now.toISOString();
-      return this.markSessionsRevoked(draft, (s) => s.userId === user.id && s.id !== actor.loginSessionId, "password_changed");
+      return this.markSessionsRevoked(draft, (s) => s.userId === user.id && (setup || s.id !== actor.loginSessionId), "password_changed");
     });
     await this.reportRevocations(revoked, "password_changed", user.id);
     await this.audit.record("auth.password.changed", { actorId: user.id, targetId: user.id });
