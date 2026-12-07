@@ -1,11 +1,11 @@
 import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createKernelAdmissionProvider, principalIdFor, type DaemonAdmissionEvent } from "../server/admission.js";
 import { initializeInstance, openKernel } from "../server/init.js";
-import { NO_CORE_ENFORCEMENT, PASEO_DAEMON_PERMISSIONS, type CoreEnforcement } from "../server/kernel/index.js";
-import { PW, makeHousehold } from "./helpers.js";
+import { NO_CORE_ENFORCEMENT, PASEO_DAEMON_PERMISSIONS, PasswordWorkBusyError, type CoreEnforcement } from "../server/kernel/index.js";
+import { PW, cheapHasher, makeHousehold } from "./helpers.js";
 
 const ADMISSION_ONLY: CoreEnforcement = { ...NO_CORE_ENFORCEMENT, principalAdmission: true, pluginCallerIdentity: true };
 const FULL: CoreEnforcement = { principalAdmission: true, resourceScopedGrants: true, redactedDaemonRead: true, pluginCallerIdentity: true };
@@ -78,6 +78,27 @@ describe("kernel-backed admission provider", () => {
     let last = 0;
     for (let i = 0; i < 9; i++) last = (await post(provider, "/login", { username: "bob", password: `wrong password ${i}` }, undefined, `10.1.0.${i}`)).status;
     expect(last).toBe(429);
+  });
+
+  it("returns 503 during password work overload and accepts login after recovery", async () => {
+    const hasher = cheapHasher();
+    const { kernel, store, audit } = await makeHousehold({}, hasher);
+    const provider = createKernelAdmissionProvider(kernel, FULL);
+    const verify = vi.spyOn(hasher, "verify").mockRejectedValue(new PasswordWorkBusyError());
+    const hash = vi.spyOn(hasher, "hash").mockRejectedValueOnce(new PasswordWorkBusyError());
+    const sessions = (await store.read()).sessions;
+    const auditEntries = await audit.list();
+    const busy = { status: 503, body: { error: "auth_busy" } };
+
+    expect(await post(provider, "/login", { username: "alice", password: PW.dev })).toEqual(busy);
+    expect(await post(provider, "/login", { username: "unknown", password: PW.dev })).toEqual(busy);
+    expect((await store.read()).sessions).toEqual(sessions);
+    expect(await audit.list()).toEqual(auditEntries);
+
+    hash.mockRestore();
+    verify.mockRestore();
+    expect((await post(provider, "/login", { username: "unknown", password: PW.dev })).status).toBe(401);
+    expect((await post(provider, "/login", { username: "alice", password: PW.dev })).status).toBe(200);
   });
 
   it("emits a revoke event for exactly the revoked login session, and for every session when a user is disabled", async () => {

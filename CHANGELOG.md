@@ -10,6 +10,7 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 - The experimental provider limits temporary-password sessions to password setup and sign-out, and validates mutation payloads.
 
 ### Security
+- The experimental kernel bounds active and queued password hashing work. Its admission provider returns `503 auth_busy` when the queue is full.
 - The CLI installs validated staged files from a private snapshot and refuses unsafe staged password files. The generated review
   script directs the privileged phase to the CLI.
 - The CLI writes account-owned staged units and password files as the destination user. The reviewed

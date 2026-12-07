@@ -29,6 +29,13 @@ export class PasswordPolicyError extends Error {
   }
 }
 
+export class PasswordWorkBusyError extends Error {
+  constructor() {
+    super("Password work queue is full");
+    this.name = "PasswordWorkBusyError";
+  }
+}
+
 /** NIST SP 800-63B style: length over composition rules. Unicode is allowed. */
 export function assertPasswordAcceptable(password: string, context: { username?: string } = {}): void {
   if (password.length < PASSWORD_MIN_LENGTH) {
@@ -62,19 +69,25 @@ function scryptAsync(password: string, salt: Buffer, params: ScryptParams): Prom
   });
 }
 
-/** Bounds concurrent scrypt work so a login flood cannot exhaust memory (each hash is ~128 MiB at N=2^17). */
+/** Bounds active scrypt jobs and the callers waiting to start one. */
 class Semaphore {
   private active = 0;
   private readonly waiters: Array<() => void> = [];
-  constructor(private readonly limit: number) {}
+  constructor(private readonly limit: number, private readonly queueLimit: number) {}
   async run<T>(task: () => Promise<T>): Promise<T> {
-    if (this.active >= this.limit) await new Promise<void>((resolve) => this.waiters.push(resolve));
-    this.active++;
+    if (this.active < this.limit) {
+      this.active++;
+    } else {
+      if (this.waiters.length >= this.queueLimit) throw new PasswordWorkBusyError();
+      await new Promise<void>((resolve) => this.waiters.push(resolve));
+    }
     try {
       return await task();
     } finally {
-      this.active--;
-      this.waiters.shift()?.();
+      // Hand the slot directly to the next caller so new arrivals cannot take it.
+      const next = this.waiters.shift();
+      if (next) next();
+      else this.active--;
     }
   }
 }
@@ -86,10 +99,18 @@ export interface PasswordHasher {
 }
 
 export function createPasswordHasher(
-  options: { params?: ScryptParams; maxConcurrent?: number } = {},
+  options: { params?: ScryptParams; maxConcurrent?: number; maxQueued?: number } = {},
 ): PasswordHasher {
   const params = options.params ?? DEFAULT_SCRYPT_PARAMS;
-  const gate = new Semaphore(options.maxConcurrent ?? 2);
+  const maxConcurrent = options.maxConcurrent ?? 2;
+  const maxQueued = options.maxQueued ?? 16;
+  if (!Number.isSafeInteger(maxConcurrent) || maxConcurrent < 1) {
+    throw new RangeError("maxConcurrent must be a positive safe integer");
+  }
+  if (!Number.isSafeInteger(maxQueued) || maxQueued < 0) {
+    throw new RangeError("maxQueued must be a non-negative safe integer");
+  }
+  const gate = new Semaphore(maxConcurrent, maxQueued);
   return {
     async hash(password) {
       const salt = randomBytes(SALT_BYTES);
