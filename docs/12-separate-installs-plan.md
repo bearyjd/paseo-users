@@ -93,7 +93,9 @@ privileged: `apply` runs them as root, and account-level commands drop to the ac
 `runuser -u <acct> -- env -i HOME=<acctHome> PATH=/usr/local/bin:/usr/bin:/bin <argv...>`. Commands are argv arrays, never a
 shell string.
 
-1. `useradd`, `lock-password`, `account-home` (root creates the account and its 0700 home).
+1. The CLI verifies that the account home is absent beneath existing root-owned directories without symlinks or group or
+   other write access. `useradd` creates the account and home, `lock-password` locks login, and `account-home` sets
+   mode 0700 as the account.
 2. `paseo-home`, `config-dir`, `systemd-dir`, `unit-dir`: created by the account with `mkdir -p -m 0700`, not by root.
 3. `guard-*`: `test ! -L` on paths in the target account layout.
 4. `secret-env` (0600) and `unit`: the CLI sends validated bytes to the account for installation before npm runs.
@@ -153,14 +155,15 @@ cases below has been tried on a real host.
   account name and `unixAccountHomeBase` that are new. These checks apply to separate people only; a unix-account person with no
   `install` field is not checked (it keeps today's behaviour). `.` and `..` segments in `environmentPath` are refused only while
   a person is separate, so the overlap check cannot be dodged.
-- **Not resumable.** `apply` stops at the first failing step and has no per-step resume. The first step, `useradd`, fails once
-  the account exists, so after a failed install step (registry timeout, EACCES) a second `apply <name>` stops at `useradd`.
+- **Not resumable.** `apply` stops at the first failure and has no per-step resume. A second `apply <name>` refuses an
+  existing home during preflight or an existing account during `useradd`.
   Run the remaining steps by hand from `apply.sh` (or remove the half-made account and start again). This is true for every
   unix-account person, not only separate installs. A resume option is not built.
 - **Account-owned paths.** Both Unix-account modes create subdirectories as the account. The CLI installs staged
   environment and unit files under the same UID, using stdin and a temporary file in the destination directory.
   Separate installs still check for symlinks to detect an unexpected layout. The account home itself is still created
-  as root under `unixAccountHomeBase`, which must be root-controlled. Migration still uses privileged commands to
+  by `useradd` under an existing, verified root-controlled `unixAccountHomeBase`. The account sets its home mode.
+  A disposable Debian container verified creation, ownership, mode 0700, and refusal of unsafe parent directories. Migration still uses privileged commands to
   move the old data and transfer the existing password file. See [the threat model](04-threat-model.md).
 
 ## 5. Migration: moving a person from shared to separate

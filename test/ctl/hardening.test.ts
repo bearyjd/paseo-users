@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { applyPlan, type CommandRunner } from "../../tools/ctl/apply.js";
+import { applyPlan, ApplyRefused, type CommandRunner } from "../../tools/ctl/apply.js";
 import { ConfigError, parseConfig } from "../../server/people/config.js";
 import { personStepFilter, planForPerson, planHost, type Plan } from "../../tools/ctl/plan.js";
 import { renderPlan } from "../../tools/ctl/render.js";
@@ -56,6 +56,7 @@ describe("root never writes through paths the account controls", () => {
     let swapped = false;
     const reached: string[][] = [];
     const runner: CommandRunner = {
+      checkAccountHome: async () => {},
       accountUid: async () => 1001,
       async run(argv) {
         if (isNpm(argv)) swapped = true; // the installer replaces .config/systemd/user with a symlink
@@ -85,21 +86,38 @@ describe("root never writes through paths the account controls", () => {
     const runner = new FakeRunner((argv) => argv.at(-2) === "-L" && argv.at(-1) === `${ACCT_HOME}/.config/systemd/user`);
     const r = await applyPlan(plan, out, runner, { isRoot: true, only: personStepFilter(plan, "ann") });
     expect(r.ok).toBe(false);
-    // the account home itself (a child of a root-owned directory) is the only path root creates before the guards
     const written = runner.calls.filter(isRootInstall).map((a) => a.at(-1) ?? "");
-    expect(written.filter((p) => underAcct(p) && p !== ACCT_HOME)).toEqual([]);
+    expect(written.filter(underAcct)).toEqual([]);
     expect(runner.calls.some(isNpm)).toBe(false);
   });
 
   it("only the account home itself is created by root in both layouts", () => {
-    expect(steps.find((s) => s.id === "ann.account-home")?.dir).toEqual({ path: ACCT_HOME, mode: "0700", owner: "acct-ann" });
+    expect(steps.find((s) => s.id === "ann.useradd")?.createsAccountHome).toBe(ACCT_HOME);
+    expect(steps.find((s) => s.id === "ann.account-home")?.command?.slice(-4)).toEqual(["chmod", "0700", "--", ACCT_HOME]);
     const legacy = planHost(parseConfig(rawCfg({ people: [{ name: "cy", isolation: "unix-account", unixAccount: "svc-cy" }] })));
-    expect(legacy.steps.filter((s) => s.kind === "dir").map((s) => s.id)).toEqual(["cy.account-home"]);
+    expect(legacy.steps.find((s) => s.id === "cy.useradd")?.createsAccountHome).toBe("/home/svc-cy");
+    expect(legacy.steps.filter((s) => s.kind === "dir")).toEqual([]);
     for (const id of ["paseo-home", "config-dir", "systemd-dir", "unit-dir"]) {
       const command = legacy.steps.find((s) => s.id === `cy.${id}`)?.command;
       expect(command?.slice(0, 3)).toEqual(["runuser", "-u", "svc-cy"]);
       expect(command).toContain("mkdir");
     }
+  });
+
+  it("refuses a failed account-home preflight before executing any host step", async () => {
+    const out = await tmp();
+    await renderPlan(plan, out);
+    const runner = new FakeRunner();
+    const checkAccountHome = async (path: string) => {
+      expect(path).toBe(ACCT_HOME);
+      throw new ApplyRefused("account home preflight refused");
+    };
+    await expect(applyPlan(plan, out, {
+      checkAccountHome,
+      accountUid: runner.accountUid.bind(runner),
+      run: runner.run.bind(runner),
+    }, { isRoot: true })).rejects.toThrow("account home preflight refused");
+    expect(runner.calls).toEqual([]);
   });
 });
 

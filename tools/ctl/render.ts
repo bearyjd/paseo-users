@@ -67,6 +67,9 @@ export function renderApplyScript(plan: Plan): string {
   ];
   for (const s of plan.steps) {
     lines.push(`# ${oneLine(s.id)}: ${oneLine(s.description)}`);
+    if (s.createsAccountHome) {
+      lines.push(`# CLI checks that the account home is absent under root-owned, non-writable parent directories.`);
+    }
     const argv = stepArgv(s);
     if (!argv) {
       lines.push(`# (manual, not run by this script)`, "");

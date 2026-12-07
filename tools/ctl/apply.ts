@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, mkdir, mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { MAX_PASSPHRASE_LENGTH, passphraseProblem } from "./passphrase.js";
 import type { Plan } from "./plan.js";
 import { accountFileArgv, fileSourceRel, runsAsAccount, secretSourceRel, stepArgv } from "./shell.js";
@@ -12,6 +12,7 @@ export interface CommandRunner {
   run(argv: string[], opts: { cwd: string; input?: Buffer }): Promise<{ code: number }>;
   /** Resolve the destination account before dispatching account-owned file writes. */
   accountUid(name: string): Promise<number>;
+  checkAccountHome(path: string): Promise<void>;
 }
 
 export interface ApplyOptions {
@@ -81,6 +82,32 @@ async function createSnapshotDirectory(): Promise<string> {
 }
 
 /**
+ * A fresh account home must be absent below a directory chain that only root can change.
+ * Use lstat so links, including dangling links, never count as directories or absent targets.
+ */
+export async function checkFreshAccountHome(path: string): Promise<void> {
+  if (!isAbsolute(path) || resolve(path) !== path || path === sep) {
+    throw new ApplyRefused("the account home must be a normalized absolute path");
+  }
+  let directory: string = sep;
+  const components = dirname(path).split(sep).filter(Boolean);
+  for (const component of ["", ...components]) {
+    directory = join(directory, component);
+    const info = await lstat(directory).catch(() => undefined);
+    if (!info?.isDirectory() || info.uid !== 0 || (info.mode & 0o022) !== 0) {
+      throw new ApplyRefused(`account home requires existing root-owned parent directories without links or group or other write permission: ${directory}`);
+    }
+  }
+  try {
+    await lstat(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw new ApplyRefused(`cannot verify the account home: ${path}`);
+  }
+  throw new ApplyRefused(`the account home already exists: ${path}`);
+}
+
+/**
  * Validate the reviewed plan and retain the exact staged bytes for this phase before executing any commands.
  */
 export async function applyPlan(plan: Plan, outDirInput: string, runner: CommandRunner, opts: ApplyOptions): Promise<ApplyResult> {
@@ -92,6 +119,11 @@ export async function applyPlan(plan: Plan, outDirInput: string, runner: Command
   }
 
   const steps = plan.steps.filter((step) => !opts.only || opts.only(step.id));
+  if (opts.isRoot) {
+    for (const step of steps) {
+      if (step.privileged && step.createsAccountHome) await runner.checkAccountHome(step.createsAccountHome);
+    }
+  }
   const stageOwner = (await lstat(outDir)).uid;
   const staged = new Map<string, Buffer>();
   const accountInputs = new Map<string, Buffer>();

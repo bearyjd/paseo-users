@@ -244,9 +244,9 @@ describe("separate install: account-level commands", () => {
   it("every account-level command starts with runuser -u <acct> -- env HOME=<acctHome> PATH=<system>", () => {
     for (const [name, acct] of [["ann", "acct-ann"], ["bob", "acct-bob"]] as const) {
       const found = accountLevel(plan, name);
-      // six account-made directories, five symlink guards, install-paseo, one install per provider, verify-install,
+      // six account-made directories, one home mode change, five symlink guards, install-paseo, one install per provider, verify-install,
       // and the other separate account's unreadable check
-      expect(found.length, name).toBe(name === "ann" ? 16 : 15);
+      expect(found.length, name).toBe(name === "ann" ? 17 : 16);
       for (const s of found) {
         // "<name>.<other>.verify-unreadable" runs as the other account: it proves that account cannot read this one's home
         const other = /^\w+\.(\w+)\.verify-unreadable$/.exec(s.id)?.[1];
