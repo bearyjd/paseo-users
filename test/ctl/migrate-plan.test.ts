@@ -141,9 +141,9 @@ describe("planMigrate: what the plan describes", () => {
     expect(plan.rotate).toEqual([]);
   });
 
-  it("keeps the warnings that apply to a separate person (unpinned providers, own logins)", () => {
+  it("keeps the warnings about provider dependencies and separate logins", () => {
     const text = plan.warnings.join("\n");
-    expect(text).toMatch(/unpinned/);
+    expect(text).toContain("npm resolves their dependencies");
     expect(text).toMatch(/own logins/);
   });
 

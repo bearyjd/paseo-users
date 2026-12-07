@@ -24,9 +24,8 @@ security boundaries for each approach.
 ## Next for the CLI and People screen
 
 1. **Finish security hardening.** Provisioning and migration safeguards, credential and session transitions,
-   password-work bounds, and audit retention are in [Unreleased](../CHANGELOG.md#unreleased). Provider install
-   pinning and integrity verification are planned. Separate installs currently pin Paseo itself and resolve
-   provider CLIs at install time.
+   password-work bounds, audit retention, and exact provider CLI versions are in [Unreleased](../CHANGELOG.md#unreleased).
+   Independent provider package integrity verification is planned. npm resolves dependencies at install time.
 2. **Verify provisioning on a disposable Linux host.** Exercise the current CLI end to end with systemd,
    including reboot, Codex and OpenCode login and an agent turn, native app connections, revocation, and
    migration with representative existing data. Prior trials used throwaway accounts and Claude.
