@@ -23,11 +23,11 @@ on. The rendered plan was applied by hand, step by step, after reading `apply.sh
 
 Later runs covered `unix-account` mode with separate installs, `migrate` and revocation, with throwaway accounts
 ([12](12-separate-installs-plan.md) section 6). Those trials preceded the current privileged apply and migration
-hardening. Its account-home, file-install and migration paths have disposable Debian container checks. A full
-systemd run of the current CLI remains unverified.
+hardening. The current CLI passed fresh provisioning, migration, service startup after a container restart and
+revocation with systemd in disposable Ubuntu. See [the systemd trial](12-separate-installs-plan.md#current-cli-with-systemd-in-disposable-ubuntu).
 
 **Still not exercised:** agent turns for Codex and OpenCode (a `ready` status is not proof that logins work; only a
-turn is), the native mobile/desktop app with two host entries (only the browser web UI was tried), boot persistence, and revocation of
+turn is), the native mobile/desktop app with two host entries (only the browser web UI was tried), full host boot persistence, and revocation of
 a `same-user` person. Treat each as unverified until done. Apply by hand, one person at a time, and check each step.
 
 ## What this is

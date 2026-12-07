@@ -161,11 +161,13 @@ Earlier runs on a real host used throwaway accounts and `claude` ([12](12-separa
 for a same-user and for a separate person (`runuser`, the npm installs, `systemctl --machine`), the Claude login, agent
 turns, `migrate --apply` and `revoke --apply`.
 
-Not run on a real host: `add --separate` (those runs used hand-written configs), the `codex` and `opencode` installs and
-logins, migrating data that has been in real use, `revoke` for a same-user person, a reboot. Also unverified: `init` detection against real units and `PATH`,
-`list` against a real user manager, passphrase characters in a real daemon, and a full systemd run of the current
-privileged apply and migration changes. Covered by tests with
-fakes: parsing, validation, config and secret file modes, the plan filter, the steps handed to the runner, the refusals.
+The current CLI passed separate apply, migration, service startup after restarting the container, and separate revoke
+in [disposable Ubuntu with systemd](12-separate-installs-plan.md#current-cli-with-systemd-in-disposable-ubuntu). All
+three pinned provider CLIs installed and reported the expected versions.
+
+Still unverified on a host are provider logins with the current pins, migration of real-use data, same-user revoke,
+and a full reboot. Tests with fakes cover `init` and `list`, config parsing and validation, plan filtering, the steps
+handed to the runner, and refusals. Host trials used hand-written configurations.
 
 ### Staged files during apply
 
