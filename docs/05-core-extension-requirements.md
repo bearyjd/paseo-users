@@ -55,6 +55,11 @@ interface AdmissionProvider {
   `server_info`/health reports `authMode: "users"`.
 - Plugin sockets keep their owner admission (operator trust) — unchanged.
 
+- The experimental provider marks temporary-password logins as setup-only. The token can call
+  `POST /api/auth/password/change` with `currentPassword` and `newPassword`, or `POST /api/auth/logout`.
+  The provider grants no daemon admission until setup completes. Setting a different password revokes every
+  setup session and requires a fresh login. The app does not yet expose this flow. The provider tests cover it.
+
 **Closes:** T1, T15; rows 2, 4, 6, 7, 14, 16(login).
 
 ## R2 — Caller identity in plugin handler context

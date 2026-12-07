@@ -122,7 +122,10 @@ describe.skipIf(!enabled)("real daemon from the core branch + paseo-users provid
 
   it("administrator revokes an account: its live socket closes and the token stops working (MVP 7)", async () => {
     const admin = (await login("admin", ADMIN_PW)).token!;
-    const ops = await login("ops", OPS_PW);
+    const temporary = await login("ops", OPS_PW);
+    const newPassword = "synthetic replacement phrase for ops 6";
+    expect((await api("POST", "/password/change", { currentPassword: OPS_PW, newPassword }, temporary.token)).status).toBe(200);
+    const ops = await login("ops", newPassword);
     const opsSocket = await session(ops.token!, "ops-1");
     expect(opsSocket.serverInfo).not.toBeNull();
     const me = await api("GET", "/me", undefined, admin);
@@ -135,7 +138,7 @@ describe.skipIf(!enabled)("real daemon from the core branch + paseo-users provid
     expect(code).toBe(4401);
     expect(Date.now() - started).toBeLessThan(2000);
     expect((await session(ops.token!, "ops-2")).serverInfo).toBeNull();
-    expect((await login("ops", OPS_PW)).status).toBe(401);
+    expect((await login("ops", newPassword)).status).toBe(401);
   });
 
   it("revoking one device closes only that device", async () => {

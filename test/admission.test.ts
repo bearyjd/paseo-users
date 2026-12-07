@@ -20,6 +20,14 @@ async function tokenFor(provider: ReturnType<typeof createKernelAdmissionProvide
   return res.status === 200 ? (res.body as { token: string }).token : null;
 }
 
+const ALICE_PASSWORD = "the finished test setup passphrase";
+
+async function withAliceSetup() {
+  const household = await makeHousehold();
+  await household.kernel.changePassword(household.alice, PW.dev, ALICE_PASSWORD);
+  return household;
+}
+
 describe("kernel-backed admission provider", () => {
   it("admits an administrator with every daemon permission as a per-login-session principal", async () => {
     const { kernel } = await makeHousehold();
@@ -44,9 +52,9 @@ describe("kernel-backed admission provider", () => {
   });
 
   it("admits a developer with only workspace permissions once the daemon reports scoping", async () => {
-    const { kernel } = await makeHousehold();
+    const { kernel } = await withAliceSetup();
     const provider = createKernelAdmissionProvider(kernel, FULL);
-    const token = await tokenFor(provider, "alice", PW.dev);
+    const token = await tokenFor(provider, "alice", ALICE_PASSWORD);
     const admitted = await provider.authenticate(token!, { clientId: "c" });
     expect([...admitted!.permissions].sort()).toEqual(["daemon.read", "workspace.manage", "workspace.read", "workspace.write"]);
   });
@@ -73,13 +81,13 @@ describe("kernel-backed admission provider", () => {
   });
 
   it("emits a revoke event for exactly the revoked login session, and for every session when a user is disabled", async () => {
-    const { kernel, admin, aliceId } = await makeHousehold();
+    const { kernel, admin, aliceId } = await withAliceSetup();
     const provider = createKernelAdmissionProvider(kernel, FULL);
     const events: DaemonAdmissionEvent[] = [];
     provider.subscribe((e) => events.push(e));
 
-    const a = await tokenFor(provider, "alice", PW.dev);
-    const b = await tokenFor(provider, "alice", PW.dev);
+    const a = await tokenFor(provider, "alice", ALICE_PASSWORD);
+    const b = await tokenFor(provider, "alice", ALICE_PASSWORD);
     const pa = (await kernel.authenticate(a!))!;
     const pb = (await kernel.authenticate(b!))!;
     await kernel.logout(pa);
@@ -107,10 +115,10 @@ describe("first-run initialization", () => {
 
 describe("provider-hosted account API", () => {
   async function setup() {
-    const h = await makeHousehold();
+    const h = await withAliceSetup();
     const provider = createKernelAdmissionProvider(h.kernel, FULL);
     const admin = (await tokenFor(provider, "admin", PW.admin))!;
-    const alice = (await tokenFor(provider, "alice", PW.dev))!;
+    const alice = (await tokenFor(provider, "alice", ALICE_PASSWORD))!;
     return { ...h, provider, admin, alice };
   }
 
@@ -135,15 +143,57 @@ describe("provider-hosted account API", () => {
     expect((await post(provider, "/users", { username: "X", roleIds: ["developer"], initialPassword: "a fresh onboarding phrase" }, admin)).status).toBe(400);
   });
 
+  it("limits a temporary administrator session to password setup and revokes all setup tokens on completion", async () => {
+    const { provider, admin } = await setup();
+    const username = "setup-admin";
+    const temporaryPassword = "temporary account setup phrase";
+    const newPassword = "replacement account setup phrase";
+    expect((await post(provider, "/users", { username, roleIds: ["administrator"], initialPassword: temporaryPassword }, admin)).status).toBe(201);
+
+    const login = await post(provider, "/login", { username, password: temporaryPassword });
+    expect(login.status).toBe(200);
+    expect(login.body).toMatchObject({ mustChangePassword: true });
+    const { token } = login.body as { token: string };
+    const other = await tokenFor(provider, username, temporaryPassword);
+    expect(other).not.toBeNull();
+    const abandoned = await tokenFor(provider, username, temporaryPassword);
+    expect(abandoned).not.toBeNull();
+    expect((await post(provider, "/logout", {}, abandoned!)).status).toBe(200);
+    expect((await get(provider, "/me", abandoned!)).status).toBe(401);
+    expect(await provider.authenticate(token, { clientId: "setup" })).toBeNull();
+    expect(await get(provider, "/me", token)).toEqual({ status: 403, body: { error: "password_change_required" } });
+    expect((await post(provider, "/users", { username: "other", initialPassword: newPassword, roleIds: ["developer"] }, token)).status).toBe(403);
+    expect((await post(provider, "/password/change", { currentPassword: temporaryPassword, newPassword: temporaryPassword }, token)).status).toBe(400);
+    expect(await post(provider, "/password/change", { currentPassword: temporaryPassword, newPassword }, token)).toEqual({
+      status: 200, body: { ok: true, signInAgain: true },
+    });
+    expect((await get(provider, "/me", token)).status).toBe(401);
+    expect((await get(provider, "/me", other!)).status).toBe(401);
+
+    const ready = await tokenFor(provider, username, newPassword);
+    expect(ready).not.toBeNull();
+    const admission = await provider.authenticate(ready!, { clientId: "after-setup" });
+    expect(admission?.permissions).toContain("daemon.manage");
+  });
+
+  it("rejects malformed mutations without changing account state", async () => {
+    const { provider, admin, aliceId } = await setup();
+    expect((await post(provider, "/users/status", { userId: aliceId, status: "disabled" }, admin)).status).toBe(200);
+    expect((await post(provider, "/users/status", { userId: aliceId, status: "unexpected" }, admin)).status).toBe(400);
+    expect((await post(provider, "/users/status", { userId: aliceId }, admin)).status).toBe(400);
+    expect((await post(provider, "/login", { username: "alice", password: ALICE_PASSWORD })).status).toBe(401);
+    expect((await post(provider, "/users", { username: "carol", roleIds: ["developer", 1], initialPassword: "synthetic onboarding phrase" }, admin)).status).toBe(400);
+  });
+
   it("lets an administrator disable a user and end all of their sessions, observable as revoke events", async () => {
     const { provider, admin, aliceId } = await setup();
     const events: DaemonAdmissionEvent[] = [];
     provider.subscribe((e) => events.push(e));
-    const again = (await tokenFor(provider, "alice", PW.dev))!;
+    const again = (await tokenFor(provider, "alice", ALICE_PASSWORD))!;
     expect((await post(provider, "/users/status", { userId: aliceId, status: "disabled" }, admin)).status).toBe(200);
     expect(events.length).toBeGreaterThan(0);
     expect(await provider.authenticate(again, { clientId: "c" })).toBeNull();
-    expect((await post(provider, "/login", { username: "alice", password: PW.dev })).status).toBe(401);
+    expect((await post(provider, "/login", { username: "alice", password: ALICE_PASSWORD })).status).toBe(401);
   });
 
   it("a developer cannot disable or revoke another user, and can revoke only their own device", async () => {
