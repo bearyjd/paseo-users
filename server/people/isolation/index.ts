@@ -26,6 +26,8 @@ export interface Step {
     content?: string;
     /** Name of a person whose secret env file this step installs. The content is produced by render, not by the plan. */
     secretRef?: string;
+    /** Migration reads an existing password file without staging it on disk. */
+    migrationSecret?: { path: string; operatorHome: string; person: string };
   };
   dir?: { path: string; mode: string; owner?: string };
 }

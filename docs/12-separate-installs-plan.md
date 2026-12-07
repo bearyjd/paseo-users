@@ -164,7 +164,7 @@ cases below has been tried on a real host.
   Separate installs still check for symlinks to detect an unexpected layout. The account home itself is still created
   by `useradd` under an existing, verified root-controlled `unixAccountHomeBase`. The account sets its home mode.
   A disposable Debian container verified creation, ownership, mode 0700, and refusal of unsafe parent directories. Migration still uses privileged commands to
-  move the old data and transfer the existing password file. See [the threat model](04-threat-model.md).
+  move the old data. The target account installs the validated password file. See [the threat model](04-threat-model.md).
 
 ## 5. Migration: moving a person from shared to separate
 
@@ -216,9 +216,10 @@ file `<homeBase>/<name>.env`, unit `paseo-<name>.service`). It refuses (exit 2) 
 4. `<name>.move-paseo-home`: `mv -T <old> <new>` (fails instead of nesting), then `<name>.chown-paseo-home`:
    `chown -R -h <acct>:<acct> <new>` (does not follow symlinks). Both come right after the account home exists and before any
    account code runs.
-5. `<name>.carry-secret-env`: `install -m 0600 -o <acct> -g <acct> <old env> <new env>`, after the symlink guard for the
-   destination. The existing password keeps working, so their saved connection does too. Nothing is rotated or rendered, and
-   the old file is left for you to delete.
+5. `<name>.carry-secret-env`: the CLI reads and validates the old private password file before running migration
+   commands. It holds the validated bytes in memory and sends them on stdin when the target account installs its 0600
+   file. The old file must contain one valid `PASEO_PASSWORD` entry. The existing password is preserved and the old
+   file is left for you to delete.
 6. The new unit is installed and started on the same port; `<name>.migrate-note` (manual): provider logins start fresh and
    your provider history stays behind. Nothing is copied.
 

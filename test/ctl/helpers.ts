@@ -43,6 +43,7 @@ export class FakeRunner implements CommandRunner {
   cwds: string[] = [];
   constructor(private failOn?: (argv: string[]) => boolean) {}
   async checkAccountHome() {}
+  async readMigrationSecret() { return Buffer.from("PASEO_PASSWORD=synthetic migration password\n"); }
   async accountUid() {
     return 1001;
   }

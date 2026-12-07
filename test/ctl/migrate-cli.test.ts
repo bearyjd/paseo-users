@@ -246,7 +246,7 @@ describe("migrate <name> --apply", () => {
     const rootIds = plan.steps.filter((x: Step) => x.privileged && stepArgv(x)).map((x: Step) => x.id);
     expect(rootIds[0]).toBe(GUARD);
     expect(s.runner.calls[0]).toEqual(guardArgv());
-    expect(s.runner.calls).toHaveLength(rootIds.length + 3); // The unit install uses four account commands.
+    expect(s.runner.calls).toHaveLength(rootIds.length + 6); // The unit and password installs each use four account commands.
     const ran = s.runner.calls.map((a) => JSON.stringify(a));
     const pos = (id: string) => ran.indexOf(JSON.stringify(stepArgv(plan.steps.find((x: Step) => x.id === id) as Step)));
     expect(pos("ann.move-paseo-home")).toBeGreaterThan(pos(GUARD));
