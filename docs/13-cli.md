@@ -143,8 +143,9 @@ To use the `paseo` CLI against a person's daemon, set `PASEO_PASSWORD` and pass 
 - `apply` compares each staged file with the plan before it runs any command, and stops at the first failing step.
   It is not resumable: a second Unix-account apply refuses the existing home or account ([12](12-separate-installs-plan.md) section 4a). After a failed install step, run the rest by hand from `apply.sh`.
 - A separate person must log in to each provider by hand, as their own account. `apply` never logs in and copies no credential.
-- Separate `plan` and `migrate` steps show the exact provider versions from the CLI catalog. Keep the same provider IDs
-  in your config. If a selected version changes in a newer CLI, review the new render before applying it.
+- Separate `plan` and `migrate` steps show each provider version, registry URL and SHA-512 digest from the catalog.
+  Keep the same provider IDs in your config. Review the new render when a pin changes. Apply checks the downloaded
+  tarball before npm installs it. A mismatch stops the operation.
 
 ## Exit codes
 

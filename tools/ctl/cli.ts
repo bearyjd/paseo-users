@@ -201,9 +201,9 @@ function summary(plan: Plan): string {
   if (plan.warnings.length) out.push("", "Warnings:", ...plan.warnings.map((w) => `  ! ${w}`));
   out.push("", "Steps (in order):");
   for (const s of plan.steps) {
-    const argv = stepArgv(s);
     out.push(`  [${s.kind}${s.privileged ? ", root" : ""}] ${s.id}: ${s.description}`);
-    if (argv && s.kind === "command") out.push(`      ${argv.map(shellQuote).join(" ")}`);
+    if (s.kind === "command" && s.command) out.push(`      ${s.command.map(shellQuote).join(" ")}`);
+    if (s.providerPackage) out.push(`      ${s.providerPackage.tarball}  ${s.providerPackage.integrity}`);
   }
   if (plan.verify.length) {
     out.push("", "Verify by hand afterwards:", ...plan.verify.map((s) => `  ${s.id}: ${s.description}`));

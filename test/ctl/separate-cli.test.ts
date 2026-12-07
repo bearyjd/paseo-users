@@ -449,7 +449,7 @@ describe("apply: the staleness check covers install and providers", () => {
     );
     for (const id of ["claude", "codex"]) {
       const provider = getProvider(id);
-      expect(cmds.some((c) => c.endsWith(` ${provider.npmPackage}@${provider.version}`)), id).toBe(true);
+      expect(s.runner.calls.some((c) => c.includes(`${provider.npmPackage}@${provider.version}`) && c.includes(provider.integrity)), id).toBe(true);
     }
     expect(cmds.some((c) => c.includes(getProvider("opencode").npmPackage))).toBe(false);
   });
@@ -512,6 +512,20 @@ describe("apply: the staleness check covers install and providers", () => {
     expect(result.err).toContain("out of date");
     expect(s.runner.calls).toEqual([]);
     expect(await readFile(file, "utf8")).toContain(`"${spec}"`);
+  });
+
+  it("refuses a rendered plan with a different provider digest before running commands", async () => {
+    const s = await rendered();
+    const file = join(s.stateRoot, "render", "plan.json");
+    const plan = await readFile(file, "utf8");
+    const { integrity } = getProvider("claude");
+    expect(plan).toContain(integrity);
+    await writeFile(file, plan.replace(integrity, `sha512-${Buffer.alloc(64).toString("base64")}`));
+
+    const result = await s.run(["apply", "bob", ...YES], { isRoot: () => true });
+    expect(result.code).toBe(2);
+    expect(result.err).toContain("out of date");
+    expect(s.runner.calls).toEqual([]);
   });
 
   it("the re-render after a stale refusal carries the new providers, and the next apply goes through", async () => {

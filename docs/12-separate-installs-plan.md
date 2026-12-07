@@ -86,13 +86,16 @@ binaries in `<prefix>/bin`. The catalog pins each provider's npm version. The cu
 | `codex` | `@openai/codex` | `codex` |
 | `opencode` | `opencode-ai` | `opencode` |
 
-The exact package versions appear in `plan` and `migrate`. Existing configurations keep their provider IDs.
-If the catalog changes a selected version, render the new plan and review it before applying. npm resolves dependencies
-at install time. Independent tarball digest verification is planned.
+The exact versions, registry URLs and SHA-512 digests appear in `plan` and `migrate`. Existing configurations
+keep their provider IDs. When a pin changes, render the new plan and review it before applying. Apply downloads
+the provider tarball over HTTPS under the destination account, verifies it against the catalog digest and uses
+the verified local file for installation. npm still resolves provider dependencies at install time. The separately
+configured Paseo CLI uses npm's normal version-pinned install.
 
-The current Claude Code, Codex and OpenCode pins installed and reported their versions in a disposable Debian
-Node.js 22 container under an unprivileged account. Provider logins and full systemd provisioning with these pins
-remain unverified. The earlier real-host trial covered Claude only (section 6).
+The compiled verifier downloaded, checked and installed the current Claude Code, Codex and OpenCode packages in
+a disposable Debian Node.js 22 container under an unprivileged account. Each CLI reported its expected version.
+Provider logins and full systemd provisioning with these pins remain unverified. The earlier real-host trial
+covered Claude only (section 6).
 
 Plan steps for a separate person, in the order the planner emits them (`server/people/isolation/unix-account.ts`). Every step is
 privileged: `apply` runs them as root, and account-level commands drop to the account with
@@ -277,7 +280,6 @@ Still open:
 
 - Should shared folders for collaboration be part of the plan (a group-owned directory), or stay manual? Nothing is built;
   it stays manual.
-- Independent provider package integrity verification is planned. The catalog pins direct package versions.
 - The prior host trial reached the account’s user manager with `systemctl --machine=<acct>@.host --user`.
   Recheck that path with the current CLI and across a reboot.
 

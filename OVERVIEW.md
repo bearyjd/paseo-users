@@ -44,7 +44,7 @@ The account code is covered by unit tests. On an unpublished patched Paseo, admi
 
 Planned, with no dates:
 
-1. Verify separate mode across a reboot, provider logins, native app connections and migration with existing data. Add provider package integrity verification.
+1. Verify separate mode across a reboot, provider logins, native app connections and migration with existing data.
 2. Add verified service status and drift checks to the People screen. Configuration changes require authenticated operator access and a preview tied to the current configuration. Steps that need root stay in a terminal.
 3. One daemon with accounts: sign-in and account screens, then per-user limits on projects, sessions, terminals and files in Paseo itself. Developer accounts depend on this.
 4. Later: running each workspace in its own account or container, and single sign-on or passkeys.
@@ -61,5 +61,5 @@ Planned, with no dates:
 - The People call reads the default command line tool configuration and returns names, modes and configured ports. The plugin writes no files, makes no network calls and sends nothing to agents or providers.
 - Calling either plugin RPC needs the daemon's management permission.
 - Like every Paseo plugin, it runs as trusted code without a sandbox.
-- The command line tool's setup and planning commands do not change the host. Applying a provisioning, migration, revocation or password plan requires two explicit confirmation flags. Provisioning and migration can create accounts and system services. For separate mode they download exact versions of the Paseo CLI and selected provider CLIs from npm. You choose the Paseo version, and the CLI supplies the provider versions.
+- The command line tool's setup and planning commands do not change the host. Applying a provisioning, migration, revocation or password plan requires two explicit confirmation flags. Provisioning and migration can create accounts and system services. For separate mode they download exact versions of the Paseo CLI and selected provider CLIs from npm. You choose the Paseo version. The tool verifies the provider packages against the recorded digests before installing them.
 - The account code, if loaded into a patched Paseo, stores accounts and an audit log in the daemon's plugin data folder. Passwords are stored as scrypt hashes and session tokens as hashes.

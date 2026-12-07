@@ -21,6 +21,13 @@ describe("provider catalog", () => {
     for (const p of PROVIDERS) expect(p.version, p.id).toMatch(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/);
   });
 
+  it("pins every provider to its versioned npm registry tarball and SHA-512 integrity", () => {
+    for (const p of PROVIDERS) {
+      expect(p.tarball).toBe(`https://registry.npmjs.org/${p.npmPackage}/-/${p.npmPackage.split("/").at(-1)}-${p.version}.tgz`);
+      expect(p.integrity).toMatch(/^sha512-[A-Za-z0-9+/]{86}==$/);
+    }
+  });
+
   it("gives every provider a non-empty login hint that names its binary", () => {
     for (const p of PROVIDERS) {
       expect(p.loginHint.trim().length).toBeGreaterThan(0);

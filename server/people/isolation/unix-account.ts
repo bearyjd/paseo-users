@@ -356,9 +356,9 @@ function installSteps(person: Person, ctx: ResolvedConfig, root: RootStep): Step
       const spec = `${pr.npmPackage}@${pr.version}`;
       return root({
         id: `${n}.install-${pr.id}`,
-        description: `Install ${spec} into ${a}'s npm prefix, as ${a} (UNVERIFIED on a real host)`,
-        kind: "command",
-        command: npmInstall(spec),
+        description: `Verify and install ${spec} into ${a}'s npm prefix, as ${a} (UNVERIFIED on a real host)`,
+        kind: "provider-package",
+        providerPackage: { spec, tarball: pr.tarball, integrity: pr.integrity, account: a, accountHome: accountHome(person, ctx), prefix },
       });
     }),
   ];

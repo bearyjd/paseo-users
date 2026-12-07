@@ -15,7 +15,7 @@ export interface MigrationHomeTransfer {
 export interface Step {
   id: string;
   description: string;
-  kind: "command" | "file" | "dir" | "migration-home" | "manual";
+  kind: "command" | "file" | "dir" | "migration-home" | "provider-package" | "manual";
   /** argv, never a shell string. */
   command?: string[];
   /** True when the step needs root. Unprivileged steps must NOT run as root (they would create root-owned files). */
@@ -23,6 +23,14 @@ export interface Step {
   /** Fresh account home that the CLI must verify before this privileged creation. */
   createsAccountHome?: string;
   migrationHome?: MigrationHomeTransfer;
+  providerPackage?: {
+    spec: string;
+    tarball: string;
+    integrity: string;
+    account: string;
+    accountHome: string;
+    prefix: string;
+  };
   file?: {
     /** Absolute destination on the target host. */
     path: string;

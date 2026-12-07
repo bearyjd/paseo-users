@@ -1,4 +1,5 @@
 import type { Step } from "../../server/people/isolation/index.js";
+import { PROVIDER_INSTALL_SCRIPT } from "./provider-install.js";
 
 const SAFE = /^[A-Za-z0-9_/.:=@%+,-]+$/;
 
@@ -22,10 +23,14 @@ export function fileSourceRel(destPath: string): string {
 export const runsAsAccount = (argv: readonly string[]): boolean => argv[0] === "runuser";
 
 export function accountFileArgv(file: NonNullable<Step["file"]>, ...command: string[]): string[] {
-  if (!file.owner || !file.ownerHome || file.owner === "root") throw new Error("invalid account-owned file step");
+  return accountArgv(file.owner, file.ownerHome, command);
+}
+
+function accountArgv(account: string | undefined, home: string | undefined, command: string[]): string[] {
+  if (!account || !home || account === "root") throw new Error("invalid account step");
   return [
-    "runuser", "-u", file.owner, "--", "env", "-i",
-    `HOME=${file.ownerHome}`, "PATH=/usr/local/bin:/usr/bin:/bin", ...command,
+    "runuser", "-u", account, "--", "env", "-i",
+    `HOME=${home}`, "PATH=/usr/local/bin:/usr/bin:/bin", ...command,
   ];
 }
 
@@ -37,6 +42,14 @@ export function stepArgv(step: Step): string[] | undefined {
   switch (step.kind) {
     case "command":
       return step.command;
+    case "provider-package": {
+      const pkg = step.providerPackage;
+      if (!pkg || !step.privileged) throw new Error("invalid provider package step");
+      return accountArgv(pkg.account, pkg.accountHome, [
+        "node", "--input-type=module", "--eval", PROVIDER_INSTALL_SCRIPT, "--",
+        pkg.spec, pkg.tarball, pkg.integrity, pkg.prefix,
+      ]);
+    }
     case "dir": {
       const d = step.dir;
       if (!d) return undefined;
