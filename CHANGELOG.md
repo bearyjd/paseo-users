@@ -11,6 +11,7 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
   `password --apply` operation installs only the password file without restarting the daemon.
 - Account creation refuses homes that already exist or sit below an untrusted directory chain.
 - Migration validates the existing private password file and installs it under the target account without rendering it.
+- Migration copies PASEO_HOME between account UIDs and retains the stopped source for operator verification.
 
 ## [0.3.0] - 2026-12-06
 

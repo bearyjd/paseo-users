@@ -4,6 +4,7 @@ import { lstat, mkdir, mkdtemp, open, readFile, rm, writeFile, type FileHandle }
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { MAX_PASSPHRASE_LENGTH, passphraseProblem } from "./passphrase.js";
+import type { MigrationHomeTransfer } from "../../server/people/isolation/index.js";
 import type { Plan } from "./plan.js";
 import { accountFileArgv, fileSourceRel, runsAsAccount, secretSourceRel, stepArgv } from "./shell.js";
 
@@ -14,6 +15,7 @@ export interface CommandRunner {
   accountUid(name: string): Promise<number>;
   checkAccountHome(path: string): Promise<void>;
   readMigrationSecret(source: MigrationSecret): Promise<Buffer>;
+  transferMigrationHome(transfer: MigrationHomeTransfer): Promise<{ code: number }>;
 }
 
 export interface ApplyOptions {
@@ -93,19 +95,35 @@ async function openWithoutLinks(path: string, flags: number): Promise<FileHandle
   }
 }
 
-export async function readMigrationSecret(source: MigrationSecret): Promise<Buffer> {
-  const home = await openWithoutLinks(source.operatorHome, DIRECTORY_FLAGS);
+export async function migrationOperatorUid(operatorHome: string): Promise<number> {
+  const home = await openWithoutLinks(operatorHome, DIRECTORY_FLAGS);
   try {
     const { uid } = await home.stat();
     if (uid === 0) throw new ApplyRefused("the operator home must belong to a non-root user");
-    const input = await openWithoutLinks(source.path, READ_FLAGS);
-    try {
-      return await readFileBytes(input, MAX_SECRET_BYTES, [uid]);
-    } finally {
-      await input.close();
-    }
+    return uid;
   } finally {
     await home.close();
+  }
+}
+
+export async function openMigrationHome(path: string, operatorUid: number): Promise<FileHandle> {
+  const directory = await openWithoutLinks(path, DIRECTORY_FLAGS);
+  try {
+    if ((await directory.stat()).uid !== operatorUid) throw new ApplyRefused("the old PASEO_HOME must belong to the operator");
+    return directory;
+  } catch (error) {
+    await directory.close();
+    throw error;
+  }
+}
+
+export async function readMigrationSecret(source: MigrationSecret): Promise<Buffer> {
+  const uid = await migrationOperatorUid(source.operatorHome);
+  const input = await openWithoutLinks(source.path, READ_FLAGS);
+  try {
+    return await readFileBytes(input, MAX_SECRET_BYTES, [uid]);
+  } finally {
+    await input.close();
   }
 }
 
@@ -228,7 +246,7 @@ async function executeSteps(
   const result: ApplyResult = { ok: true, executed: [], skipped: [], commands: [] };
   for (const step of steps) {
     const argv = stepArgv(step);
-    if (!argv) {
+    if (!argv && !step.migrationHome) {
       result.skipped.push({ id: step.id, reason: "manual" });
       continue;
     }
@@ -240,7 +258,7 @@ async function executeSteps(
     const file = step.kind === "file" ? step.file : undefined;
     const input = accountInputs.get(step.id);
     if (file?.owner && input === undefined) throw new ApplyRefused("missing validated input for account-owned file");
-    const cwd = runsAsAccount(argv) ? "/" : file ? snapshot : outDir;
+    const cwd = argv && runsAsAccount(argv) ? "/" : file ? snapshot : outDir;
     if (!cwd) throw new ApplyRefused("cannot install a file without a validated snapshot");
     // File installs use the snapshot. Account commands must leave the operator's working directory: the
     // directory may sit under the operator's home, and env -i does not change the working directory.
@@ -248,11 +266,16 @@ async function executeSteps(
     // so the caller can say what was left half done, not escape as a bare process error.
     let code: number;
     try {
-      if (file?.owner && input !== undefined) {
+      if (step.migrationHome) {
+        if (step.kind !== "migration-home" || !privileged) throw new ApplyRefused("invalid migration home step");
+        ({ code } = await runner.transferMigrationHome(step.migrationHome));
+      } else if (file?.owner && input !== undefined) {
         code = await writeAccountFile(file, input, runner, result.commands);
-      } else {
+      } else if (argv) {
         result.commands.push(argv);
         ({ code } = await runner.run(argv, { cwd }));
+      } else {
+        throw new ApplyRefused("missing command for apply step");
       }
     } catch (e) {
       result.ok = false;

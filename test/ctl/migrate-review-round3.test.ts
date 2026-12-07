@@ -89,14 +89,14 @@ describe("finding 2: a failed root preflight says what is left and how to bring 
       expect(r.err).toMatch(/nothing .*changed/i);
       expect(r.err).toMatch(/safe to run .*again|run (it|this command) again/i);
       expect(r.err).not.toMatch(/not resumable/i);
-      expect(r.err).not.toMatch(/already moved/);
+      expect(r.err).not.toMatch(/already in the new account/);
       expect(runner.calls.at(-1)).toEqual(argvOf(id));
     });
   }
 
   it("a failure after the move keeps the existing not-resumable report", async () => {
     const { r } = await failAt("ann.install-paseo");
-    expect(r.err).toMatch(/already moved/);
+    expect(r.err).toMatch(/already in the new account/);
     expect(r.err).toMatch(/not resumable/);
   });
 

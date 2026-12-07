@@ -67,6 +67,10 @@ export function renderApplyScript(plan: Plan): string {
   ];
   for (const s of plan.steps) {
     lines.push(`# ${oneLine(s.id)}: ${oneLine(s.description)}`);
+    if (s.migrationHome) {
+      lines.push("# [root] The CLI streams data from the operator to a private directory owned by the target account.", "");
+      continue;
+    }
     if (s.createsAccountHome) {
       lines.push(`# CLI checks that the account home is absent under root-owned, non-writable parent directories.`);
     }

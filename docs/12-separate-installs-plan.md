@@ -163,8 +163,7 @@ cases below has been tried on a real host.
   environment and unit files under the same UID, using stdin and a temporary file in the destination directory.
   Separate installs still check for symlinks to detect an unexpected layout. The account home itself is still created
   by `useradd` under an existing, verified root-controlled `unixAccountHomeBase`. The account sets its home mode.
-  A disposable Debian container verified creation, ownership, mode 0700, and refusal of unsafe parent directories. Migration still uses privileged commands to
-  move the old data. The target account installs the validated password file. See [the threat model](04-threat-model.md).
+  A disposable Debian container verified creation, ownership, mode 0700, and refusal of unsafe parent directories. For migration, the old UID reads the data and the target UID writes it. The target account also installs the validated password file. See [the threat model](04-threat-model.md).
 
 ## 5. Migration: moving a person from shared to separate
 
@@ -173,63 +172,29 @@ cases below has been tried on a real host.
 file `<homeBase>/<name>.env`, unit `paseo-<name>.service`). It refuses (exit 2) for anyone who is not separate. Steps, in order:
 
 1. `<name>.stop-shared` (unprivileged): `systemctl --user disable --now paseo-<name>.service`.
-2. `<name>.guard-old-daemon-stopped` (the FIRST privileged step): `test ! -e <old PASEO_HOME>/paseo.pid`. `apply` runs the
-   unprivileged and the privileged steps in separate invocations, in either order, and stops at the first failure. So the
-   guard, not the order you run them in, is what keeps `mv` from running under a live daemon: a failed guard stops the root
-   phase before the account, the move and the copy. That the daemon writes this file while it runs is seen in
-   `probes/daemon-harness.ts`; that it removes it on a clean stop was seen once on a real host (section 6). A stale file after a crash blocks the
-   migration until you have checked that no daemon runs and removed it (fail closed).
-   Right after it come root preflight guards on the old layout, all before the account exists, so a bad source fails before
-   the host changes (apply is not resumable): `<name>.guard-old-parents` (`find <every directory above the old home, not />
-   -maxdepth 0 -type l -exec false {} +`: a symbolic link in a parent directory, for example a `homeBase` that is a link to
-   `/home`, would make `mv` and `chown` follow it while the checks on the last component still pass; set `homeBase` to the
-   real path), `guard-old-port` (`grep -q -x -F -e Environment=PASEO_LISTEN=<listenAddress>:<port> -- <old unit file>`: the
-   person keeps the SAME port, so the port in your config must be the one the old unit listens on now, or every saved
-   connection breaks), `<name>.guard-old-unit-disabled` (`test ! -L` on the unit's
-   `default.target.wants` link in your user manager's directory, so an enabled unit that is starting or restarting, or one
-   that would start a second daemon at the next login, blocks the root phase), `guard-old-home-link` and `guard-old-env-link`
-   (`test ! -L`: root must not follow a link planted by that person's same-user agents), `guard-old-home-dir` and
-   `guard-old-env-file` (`test -d`, `test -f`: a missing source, or an already migrated person, fails before `useradd`),
-   `guard-old-unit-home` and `guard-old-unit-env` (`grep -q -x -F -e Environment=PASEO_HOME=<old home>` and
-   `EnvironmentFile=<old env file>` on the old unit: the directory that is moved and the file that is copied must be the
-   ones the shared daemon really uses, so a wrong `homeBase` that happens to hold an unrelated `<name>/` and `<name>.env`
-   is refused), `guard-old-account` (`test ! -e <account home>`: `useradd` would fail there after the old daemon is stopped;
-   it does not check whether the user or group exists elsewhere), and
-   `guard-old-hardlinks` (`find <old> ! -type d -links +1 -exec false {} +`: `chown` changes the inode, so a hard link to a
-   file outside the home would hand that file to the account). On a real host these guards have only passed (section 6);
-   none has been made to refuse. A race with a process that is
-   still running is not closed; the stop and the pid guard are what keep the old daemon down. `planMigrate` also refuses
-   (`ConfigError`), before any step exists, when the old PASEO_HOME or env file equals or contains `userHome`; when `homeBase`
-   is `userHome` itself (the source would be an ordinary directory of your home); when `paseoBinary` or an `environmentPath`
-   entry (`%h` expanded) lies inside the old PASEO_HOME or env file, since the move and chown would take it from the host; and,
-   for a hand-built config, when it breaks any rule `parseConfig` applies (`revalidateResolved`: names, paths, ports, the
-   account-home overlaps, version, providers). `migrate` also refuses (exit 2) an `--out`, or a default render directory,
-   that is, lies inside, or contains the old PASEO_HOME or env file, also through a symbolic link: the move would take the
-   output directory with it, and rendering into a reused directory deletes `<out>/files`. Rendering replaces `plan.json`,
-   `apply.sh`, staged files and secret files instead of writing through a symbolic link, and refuses a `secrets/` that is a
-   link. A runner that cannot start a command is reported as a failed step. A failure after the old unit was stopped but
-   before the move names the unit and the enable command; the old-home guard failing says the opposite (the person is
-   probably already migrated, do not re-enable the old unit). These failure paths are UNVERIFIED on a real host. There is no check that the source looks
-   like a PASEO_HOME (no marker file is known); the existing-directory and pid guards are what is checked.
-3. The slice 2 account and install steps, without a fresh `PASEO_HOME` (an `mv` into an existing directory would nest the
-   old one) and without a rendered password.
-4. `<name>.move-paseo-home`: `mv -T <old> <new>` (fails instead of nesting), then `<name>.chown-paseo-home`:
-   `chown -R -h <acct>:<acct> <new>` (does not follow symlinks). Both come right after the account home exists and before any
-   account code runs.
-5. `<name>.carry-secret-env`: the CLI reads and validates the old private password file before running migration
-   commands. It holds the validated bytes in memory and sends them on stdin when the target account installs its 0600
-   file. The old file must contain one valid `PASEO_PASSWORD` entry. The existing password is preserved and the old
-   file is left for you to delete.
-6. The new unit is installed and started on the same port; `<name>.migrate-note` (manual): provider logins start fresh and
-   your provider history stays behind. Nothing is copied.
+2. The privileged phase refuses while the old daemon may be running. Its guards check the PID file, disabled unit,
+   source paths, and the old unit's port, home and environment file. It refuses linked parent directories, a linked
+   source, hard-linked files, and an existing target account home. The source must be separate from your home, CLI
+   binary and environment PATH entries. Use a render directory outside the source and its parents. See the exact
+   checks in `tools/ctl/plan.ts`.
+3. The CLI creates the target account and prepares its home. The original environment file is validated before any
+   migration command runs. A stale PID file after a crash needs manual review before you remove it.
+4. `<name>.transfer-paseo-home`: the CLI opens the original directory through held directory handles and checks
+   that it belongs to the operator. It streams the directory with GNU tar under the operator's UID and extracts
+   it under the target UID. The CLI publishes the complete directory with mode 0700 in the target account.
+   An existing destination is refused. Tar warnings stop the transfer and the CLI removes the incomplete copy.
+   The original data stays in place. The archive preserves file data and symlinks. Custom ACLs and extended attributes
+   need separate handling.
+5. `<name>.carry-secret-env`: the CLI sends the validated old password file on stdin when the target account
+   installs its 0600 file. The old file must contain one valid `PASEO_PASSWORD` entry. The password is preserved.
+6. The new unit is installed and started on the same port. Log in to providers under the new account.
 
-The old paths appear only in the stop, guard, move, copy and note steps; the new unit and every account-level command name
-nothing of the operator's. The `.paseo-home` mode is whatever the old directory had. Not resumable, like every unix-account apply.
-The installs are network steps that come after the irreversible move, and no registry reachability preflight exists (UNVERIFIED
-how one would run as root with a scrubbed environment). If an install step fails after the move, the data is already in the
-new account and the shared daemon is off: apply prints the failed step, that the move already happened, and the ids of the
-steps after it. Fix the cause and run those steps by hand from `apply.sh`; running `migrate` again stops at
-`guard-old-home-dir`.
+Keep the old unit disabled while checking the new daemon. When you are satisfied, remove the original PASEO_HOME,
+environment file, and old unit. The source and destination each contain the same daemon identity.
+
+Migration has no automatic resume. If something fails after the copy, the CLI names the completed transfer and
+the steps still pending. Keep the old unit disabled while recovering the target account. The earlier real-host
+migration in section 6 predates this copy implementation.
 
 ## 6. Verification
 

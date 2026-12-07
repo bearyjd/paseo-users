@@ -6,6 +6,7 @@ import { ConfigError, parseConfig, PERSON_NAME, type RawConfig, type ResolvedCon
 import type { Detected, Detector } from "./detect.js";
 import { sharedLayout } from "../../server/people/isolation/same-user.js";
 import { accountLayout } from "../../server/people/isolation/unix-account.js";
+import { ACCOUNT_COMMAND_PATH, transferMigrationHome } from "./migration-home.js";
 import { writeNotices } from "./notice.js";
 import { passphraseProblem } from "./passphrase.js";
 import { personStepFilter, planForPerson, planHost, planMigrate, planRevoke, type Plan } from "./plan.js";
@@ -83,11 +84,10 @@ Exit codes: 0 ok, 1 runtime failure, 2 usage, validation or refusal.
 apply changes the host (files, systemd, accounts). Read <dir>/apply.sh first, then use the CLI to apply validated files.
 `;
 
-const ACCOUNT_COMMAND_PATH = "/usr/sbin:/usr/bin:/sbin:/bin";
-
 export const spawnRunner: CommandRunner = {
   checkAccountHome: checkFreshAccountHome,
   readMigrationSecret,
+  transferMigrationHome: (transfer) => transferMigrationHome(transfer, spawnRunner),
   accountUid: (name) => new Promise((resolve, reject) => {
     execFile("id", ["-u", "--", name], { env: { PATH: ACCOUNT_COMMAND_PATH }, timeout: 5000 }, (error, stdout) => {
       if (error) reject(new Error("could not resolve the target account UID"));
@@ -251,8 +251,7 @@ async function resolveExisting(path: string): Promise<string> {
 }
 
 /**
- * Refuses an output directory that is, lies below, or contains any of `sources`. migrate moves the old PASEO_HOME while apply.sh and
- * every non-account command still use the output directory as their working directory: one inside the source moves with it.
+ * Refuses an output directory that overlaps the source. Otherwise staging could alter the source or end up in the data copy.
  * Compared as written and with symbolic links resolved, so a link into the source does not get past it.
  */
 async function refuseOutInside(out: string, sources: string[]): Promise<void> {
@@ -264,12 +263,12 @@ async function refuseOutInside(out: string, sources: string[]): Promise<void> {
   for (const source of sources) {
     for (const src of new Set([resolve(source), await resolveExisting(source)])) {
       if (outForms.some((o) => isInside(src, o))) {
-        throw new UsageError(`refusing: the output directory ${out} is, or lies inside, ${source}, which migrate moves. Use another --out (or XDG_STATE_HOME)`);
+        throw new UsageError(`refusing: the output directory ${out} is, or lies inside, ${source}, which migration uses as input. Use another --out (or XDG_STATE_HOME)`);
       }
       // The other way round: rendering into a reused directory deletes <out>/files, so a source below the output directory
       // (homeBase under <out>/files, or --out a parent of homeBase) would be deleted before any apply phase runs.
       if (outForms.some((o) => isInside(o, src))) {
-        throw new UsageError(`refusing: ${source}, which migrate moves, lies inside the output directory ${out}, and rendering there deletes ${out}/files. Use another --out (or XDG_STATE_HOME) that does not contain it`);
+        throw new UsageError(`refusing: ${source}, which migration uses as input, lies inside the output directory ${out}, and rendering there deletes ${out}/files. Use another --out (or XDG_STATE_HOME) that does not contain it`);
       }
     }
   }
@@ -338,7 +337,7 @@ const REFUSAL = "refusing: apply changes the host. Pass --yes and --i-understand
  * shared unit. The old-home guard is the one preflight that says the opposite: once an earlier run moved the data it fails
  * too, and restarting the old unit would fork the person's data. A failure between the preflight and the move (useradd and
  * the like) is not resumable but still names how to restart the stopped unit. It names the failed step, the steps after it,
- * and, once a migration has moved the old PASEO_HOME, that the data is already in the new account.
+ * and, once the transfer succeeds, that the data copy is already in the new account.
  */
 function failureState(plan: Plan, out: string, failedId: string | undefined, executed: string[], only?: (id: string) => boolean): string {
   const failed = plan.steps.find((s) => s.id === failedId);
@@ -355,11 +354,11 @@ function failureState(plan: Plan, out: string, failedId: string | undefined, exe
     lines.push("Fix the cause and run the file-only apply again. The CLI did not restart the daemon.\n");
     return lines.join("");
   }
-  const moved = executed.find((id) => id.endsWith(".move-paseo-home"));
-  if (moved) {
+  const copied = executed.find((id) => id.endsWith(".transfer-paseo-home"));
+  if (copied) {
     lines.push(
-      `The old PASEO_HOME was already moved (${moved} ran) and the shared daemon is stopped. apply is not resumable: running migrate again stops at the ` +
-        `old-home guard, because that person is already migrated. Fix the cause, then run the steps below by hand, in this order, from ${join(out, "apply.sh")}.\n`,
+      `The data copy is already in the new account (${copied} ran). The original remains in place. ` +
+        `Migration is not resumable. Keep the old daemon stopped while you recover the new account. Review the steps in ${join(out, "apply.sh")}.\n`,
     );
   } else if (failedId !== undefined && failedId.endsWith(".guard-old-home-dir") && restore) {
     // Either the old home is gone because an earlier run already moved it, or homeBase is wrong. Both look the same here, and
@@ -380,14 +379,14 @@ function failureState(plan: Plan, out: string, failedId: string | undefined, exe
   } else if (restore && failedId !== undefined && failedId !== stopped) {
     // A step after the preflight but before the move (useradd, lock-password, account-home, or the move itself). The shared
     // unit was stopped and disabled by the unprivileged phase if that ran, and nothing here brings it back.
-    const moving = failedId.endsWith(".move-paseo-home");
+    const copying = failedId.endsWith(".transfer-paseo-home");
     lines.push(
       `apply is not resumable: a second run stops at the first step that cannot be repeated (useradd, or the old-home guard once the data moved). ` +
-        `The old PASEO_HOME was not moved by this run. ` +
+        `The original PASEO_HOME remains in place. ` +
         `If the unprivileged phase already ran, ${stopped} has stopped and disabled the shared unit, so the old daemon is offline. ` +
         `To bring it back, as your normal user: ${restore.join(" ")}\n` +
-        (moving
-          ? `The move itself failed: mv across file systems copies and then deletes, so check BOTH the old and the new PASEO_HOME for a partial copy before you restart anything.\n`
+        (copying
+          ? `The copy failed before it could be installed. Check the new account before retrying.\n`
           : `A step that already ran (see ok above) may have created the account; check before you start it again: the account steps cannot be repeated.\n`),
     );
   } else if (failedId !== undefined && /\.guard-workspace-(root|home)-/.test(failedId)) {
@@ -407,7 +406,7 @@ function failureState(plan: Plan, out: string, failedId: string | undefined, exe
 
 async function runApply(plan: Plan, out: string, io: CliIo, only?: (id: string) => boolean): Promise<number> {
   const isRoot = (io.isRoot ?? (() => process.getuid?.() === 0))();
-  const privileged = plan.steps.filter((s) => s.privileged && stepArgv(s) && (!only || only(s.id)));
+  const privileged = plan.steps.filter((s) => s.privileged && (s.migrationHome || stepArgv(s)) && (!only || only(s.id)));
   if (isRoot) {
     io.stderr("running as root: only privileged steps will run; run again as your normal user for the rest.\n");
   } else if (privileged.length > 0) {

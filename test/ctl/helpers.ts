@@ -1,7 +1,9 @@
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { MigrationHomeTransfer, Step } from "../../server/people/isolation/index.js";
 import type { CommandRunner } from "../../tools/ctl/apply.js";
+import { stepArgv } from "../../tools/ctl/shell.js";
 import type { RawConfig } from "../../server/people/config.js";
 
 /** Synthetic values only. Nothing here names a real person, host or path. */
@@ -37,12 +39,22 @@ export const cfg = (extra: Record<string, unknown> = {}) => {
 
 export const tmp = () => mkdtemp(join(tmpdir(), "ctl-"));
 
+export const migrationTransferCall = ({ source, destination }: MigrationHomeTransfer) =>
+  ["transfer-paseo-home", source, destination];
+
+export function plannedCall(step: Step): string[] | undefined {
+  return step.migrationHome ? migrationTransferCall(step.migrationHome) : stepArgv(step);
+}
+
 export class FakeRunner implements CommandRunner {
   calls: string[][] = [];
   /** The working directory each call was given, in the same order as `calls`. */
   cwds: string[] = [];
   constructor(private failOn?: (argv: string[]) => boolean) {}
   async checkAccountHome() {}
+  async transferMigrationHome(transfer: MigrationHomeTransfer) {
+    return this.run(migrationTransferCall(transfer));
+  }
   async readMigrationSecret() { return Buffer.from("PASEO_PASSWORD=synthetic migration password\n"); }
   async accountUid() {
     return 1001;

@@ -6,9 +6,8 @@ import { ConfigError, parseConfig, type ResolvedConfig } from "../../server/peop
 import type { Step } from "../../server/people/isolation/index.js";
 import { planMigrate, type Plan } from "../../tools/ctl/plan.js";
 import { renderApplyScript, renderPlan } from "../../tools/ctl/render.js";
-import { stepArgv } from "../../tools/ctl/shell.js";
 import { sandbox, writeJson, type Sandbox } from "./cli-helpers.js";
-import { BASE, FakeRunner, tmp } from "./helpers.js";
+import { BASE, FakeRunner, plannedCall, tmp } from "./helpers.js";
 
 // Review round 4 for planMigrate and `migrate`. Plans are data; apply runs through FakeRunner and nothing here touches a
 // host. None of the commands has been run on a real host (UNVERIFIED). Synthetic values only.
@@ -40,7 +39,7 @@ const find = (p: Plan, id: string): Step => {
   if (!s) throw new Error(`step ${id} is missing (ids: ${p.steps.map((x) => x.id).join(", ")})`);
   return s;
 };
-const argvOf = (p: Plan, id: string): string[] => stepArgv(find(p, id)) ?? [];
+const argvOf = (p: Plan, id: string): string[] => plannedCall(find(p, id)) ?? [];
 const idx = (p: Plan, id: string): number => p.steps.findIndex((s) => s.id === id);
 const exists = (p: string) => stat(p).then(() => true, () => false);
 
@@ -112,7 +111,7 @@ describe("finding 2 and 6: the old unit must use the paths the plan moves", () =
   it("both run before the account exists", () => {
     const plan = planMigrate(config(), "ann");
     for (const g of [HOME_GUARD, ENV_GUARD]) {
-      for (const later of ["ann.useradd", "ann.move-paseo-home", "ann.carry-secret-env"]) expect(idx(plan, g), `${g} < ${later}`).toBeLessThan(idx(plan, later));
+      for (const later of ["ann.useradd", "ann.transfer-paseo-home", "ann.carry-secret-env"]) expect(idx(plan, g), `${g} < ${later}`).toBeLessThan(idx(plan, later));
       expect(idx(plan, g)).toBeGreaterThan(idx(plan, "ann.guard-old-daemon-stopped"));
     }
   });
@@ -128,7 +127,7 @@ describe("finding 2 and 6: the old unit must use the paths the plan moves", () =
       expect(r.ok).toBe(false);
       expect(r.failed?.id).toBe(g);
       const ran = new Set(runner.calls.map((a) => JSON.stringify(a)));
-      for (const later of ["ann.useradd", "ann.move-paseo-home", "ann.chown-paseo-home", "ann.carry-secret-env"]) {
+      for (const later of ["ann.useradd", "ann.transfer-paseo-home", "ann.carry-secret-env"]) {
         expect(ran.has(JSON.stringify(argvOf(plan, later))), later).toBe(false);
       }
     });
@@ -360,24 +359,24 @@ describe("finding 8 and 9: the failure report after the old unit was stopped", (
     const plan = planMigrate(config(), "ann");
     const failing = JSON.stringify(argvOf(plan, "ann.install-paseo"));
     const r = await s.run(["migrate", "ann", "--apply", ...YES], { isRoot: () => true, runner: new FakeRunner((a) => JSON.stringify(a) === failing) });
-    expect(r.err).toMatch(/already moved/);
+    expect(r.err).toMatch(/already in the new account/);
     expect(r.err).not.toContain("enable --now");
   });
 
-  for (const id of ["ann.useradd", "ann.lock-password", "ann.account-home", "ann.move-paseo-home"]) {
+  for (const id of ["ann.useradd", "ann.lock-password", "ann.account-home", "ann.transfer-paseo-home"]) {
     it(`finding 9: a failure at ${id} before the move names the stopped unit and the enable command`, async () => {
       const r = await run(id);
       expect(r.code).toBe(1);
       expect(r.err).toContain(`FAILED at ${id}`);
       expect(r.err).toContain("ann.stop-shared");
       expect(r.err).toContain(`systemctl --user enable --now ${OLD_UNIT}`);
-      expect(r.err).not.toMatch(/already moved/);
+      expect(r.err).not.toMatch(/already in the new account/);
     });
   }
 
-  it("finding 9: a failed move warns to check both paths before restarting", async () => {
-    const r = await run("ann.move-paseo-home");
-    expect(r.err).toMatch(/both|check .*PASEO_HOME/i);
+  it("finding 9: a failed transfer explains that the original remains", async () => {
+    const r = await run("ann.transfer-paseo-home");
+    expect(r.err).toContain("The original PASEO_HOME remains in place");
   });
 
   it("finding 9: the plan refuses an account home that already exists, before useradd", () => {
