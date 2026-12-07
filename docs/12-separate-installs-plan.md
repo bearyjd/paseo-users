@@ -35,8 +35,8 @@ Both stay available; you pick per person. Switching a person from shared to sepa
 - There is one human account today. `sudo` needs interactive authentication, so any root step must be run by you, not
   by an agent.
 
-Consequence: today's `unix-account` strategy is incomplete. It points every daemon at one shared `paseoBinary`, which
-another account cannot run here. A separate person needs their own install.
+The legacy `unix-account` mode points at the shared `paseoBinary` and requires the account to be able to run it.
+Separate mode installs Paseo and the selected providers inside the account home.
 
 ## 2. Handling the shared-history trade-off (shared mode)
 
@@ -50,7 +50,8 @@ someone sets it up or uses it, without blocking it:
 3. **Per-person notice** (done): `render` writes `notice-<name>.md`, a short plain-language page to hand to that person: what is
    theirs alone (Paseo sessions, projects, password), what is shared (LLM accounts, provider history, the files on the
    machine), and how to ask for separation.
-4. **Runbook** (done) and, later, the plugin's account screen shows the person's mode and the same three lines.
+4. **Runbook and People settings** (shipped): the runbook explains the trade-off and the read-only People
+   screen shows each configured person’s mode. Showing the notice in the screen is planned.
 
 ## 3. Design for the separate mode
 
@@ -132,7 +133,7 @@ Checked items are done in code and unit tests. Section 6 says which parts have r
 - [x] A real-host run with a throwaway account (section 6).
 - [x] A real-host run of `migrate` with a throwaway person (section 6).
 - [ ] Resume after a failed step (4a: apply is not resumable).
-- [ ] The plugin's account screen showing the person's mode (section 2, item 4).
+- [x] The plugin’s People screen shows the person’s configured mode (v0.3.0).
 
 ## 4a. Implemented behaviour and known limits
 
@@ -203,6 +204,9 @@ migration in section 6 predates this copy implementation.
    provider `claude`, `@getpaseo/cli` 0.19.0 in the account, 0.19.1 as the operator's CLI. Root steps were run by hand
    with `sudo`.
 3. `migrate`: done once with a throwaway person, 2026-12-06, same host (below). No real person has been moved.
+4. Current hardening: disposable Debian container checks covered account-home creation, account-owned staged
+   file installation, password transfer and data transfer between UIDs. Full systemd provisioning and migration
+   with the current CLI remain unverified.
 
 What ran and worked:
 
@@ -268,10 +272,10 @@ Still open:
 
 - Should shared folders for collaboration be part of the plan (a group-owned directory), or stay manual? Nothing is built;
   it stays manual.
-- Whether `systemctl --machine=<acct>@.host --user` (what the planner emits) reaches the account's user manager, versus
-  `sudo -u` or `machinectl shell`. To be verified on the host before relying on it.
-- Whether provider CLIs should be pinned too. The default chosen: they are not pinned (latest at install time) and the
-  planner warns about it.
+- Provider pinning and integrity verification are planned. The planner currently warns that provider CLI versions
+  resolve at install time.
+- The prior host trial reached the account’s user manager with `systemctl --machine=<acct>@.host --user`.
+  Recheck that path with the current CLI and across a reboot.
 
 Answered by the code (change them in a later slice if the answer is wrong):
 

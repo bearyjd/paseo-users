@@ -18,7 +18,7 @@ So a "separate workspace" under one user is one of three different things. Pick 
 | 2. Daemon-enforced paths (core R4) | A scoped person's file, project and terminal calls must resolve inside their registered workspace; `project.add` limited to allowed roots | The Paseo UI and API wandering into someone else's folder | Plan below. **Needs your approval** (changes Paseo core) |
 | 3. Per-agent sandbox | Each agent sees only its own folder | An agent that runs `cat` on another folder | Research. Unverified, and may not be possible under one user |
 
-For a person you do not trust with your files, use `add <name> --separate`. That is a different Linux account, the only option here designed to hold against that person's own agents. It is unverified on a real host (`12`).
+For a person you do not trust with your files, use `add <name> --separate`. That is a different Linux account, the only option here designed to hold against that person's own agents. One disposable-account host trial checked file permissions in both directions. See [verification](12-separate-installs-plan.md#6-verification).
 
 ## Level 1: what is built
 

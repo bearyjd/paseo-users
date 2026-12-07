@@ -36,10 +36,11 @@ root, and server code never imports client code. `test/` and `probes/` are not l
 
 | Mode | What it is | Needs core changes | Status |
 | --- | --- | --- | --- |
-| **Daemon per person** (priority) | One Paseo daemon per person, each with its own `PASEO_HOME`, port and password. Isolation strategy per person: `same-user` (shared Linux user and LLM logins, data separation only) or `unix-account` (own Linux user, OS isolation, separate LLM logins). Provisioned by `tools/ctl`, runbook `11-...` | **No** | Planner built and unit tested; limited real-host use (`11`) |
+| **Daemon per person** (priority) | One Paseo daemon per person, each with its own `PASEO_HOME`, port and password. The CLI supports shared mode under the operator's Linux account, and Unix-account mode with either host binaries or separate installs and provider logins. | **No** | CLI and read-only People settings shipped. Prior real-host trials used throwaway accounts. See the [runbook](11-daemon-per-person-runbook.md). |
 | **Single daemon, many users** | One daemon, one login, per-user visibility, via the identity kernel and a core admission provider | **Yes** (`feat/users-admission`, local) | Administrators only; developers refused until resource scoping exists |
 
 The identity kernel serves the second mode. The first mode does not depend on it.
+See the [roadmap](07-roadmap.md) for security hardening, verification and the conditions for People configuration writes.
 
 ## Separation of concerns
 

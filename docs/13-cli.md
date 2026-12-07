@@ -1,11 +1,12 @@
 # 13 — The `paseo-users` command
 
 `paseo-users` keeps its own config and drives the planner from [11](11-daemon-per-person-runbook.md). It plans and
-renders by default. Only `apply`, `revoke --apply` and `migrate --apply` change the host, and only with two explicit flags.
+renders by default. `apply`, `revoke --apply`, `migrate --apply` and `password --apply` change live
+provisioning state only with both explicit confirmation flags.
 
-Status: the code paths below are covered by unit tests (`test/ctl/`, fake runner, temp directories, injected
-environment). On a real host, `render`, `apply <name>` and `migrate --apply` and `revoke --apply` have run with throwaway
-accounts ([12](12-separate-installs-plan.md) section 6). Other real-host behaviour is UNVERIFIED unless a line says otherwise.
+The current code paths are covered by unit tests in `test/ctl/` using a fake runner, temp directories and injected
+environment. Earlier versions ran through provisioning, migration and revocation on a real host with throwaway
+accounts. See [verification](12-separate-installs-plan.md#6-verification) for what ran and what remains unverified.
 
 ## Quick start
 
@@ -57,7 +58,8 @@ A value flag may be given once. A repeated flag (for example two `--providers`) 
 | `revoke-plan <name> [--out d] [--json]` | Show (and optionally render) the revoke plan. | No |
 | `revoke <name> [--out d] [--apply --yes --i-understand-this-changes-the-host]` | Render the revoke plan into `revoke-<name>`; apply only with the flags. | Only with `--apply` and both flags |
 | `migrate <name> [--out d] [--apply --yes --i-understand-this-changes-the-host]` | Move a person from the shared install to their own account ([12](12-separate-installs-plan.md) section 5). The stored config must already describe them as `unix-account` + `install: separate` on the port they use now, or it refuses (exit 2). `add` refuses a name that exists, so change their entry in the config file (`isolation`, `unixAccount`, `install`, `providers`, `port`, and a top-level `paseoVersion`); `remove` then `add --separate --port <their port>` should also work (not exercised by a test). Renders the plan into `migrate-<name>`, with no new password and no `secrets/`; applies only with the flags, and only a plan you rendered first: with `--apply`, if `plan.json` in that directory is missing or no longer matches the config, it renders again and stops (exit 2) so you can read `apply.sh`, as `apply <name>` does. Run `migrate <name>` first, read it, then apply twice: as your normal user (stops the shared unit), then as root. The first root step is a guard that fails while the old daemon may still run, so the transfer cannot happen under a live daemon. It also refuses an `--out` (or default directory) inside the old PASEO_HOME or env file, and its root preflight checks the old unit still listens on the configured port. If a root preflight check fails, it says nothing on the host was changed, that a re-run after fixing the cause is safe, and that the unprivileged phase may already have stopped and disabled the shared unit (it prints the `systemctl --user enable --now` command to bring it back). The CLI copies data between account UIDs and retains the stopped original. If a step fails after the copy, it reports the completed transfer and remaining steps. `planMigrate` also re-checks a hand-built config (root or malformed account, duplicate providers). The earlier migration was run once on a real host with a throwaway person. **Projects under your home stop working for them** ([12](12-separate-installs-plan.md) section 6). | Only with `--apply` and both flags |
-| `password <name> [--stdin]` | New random password, or one line from stdin as a chosen passphrase. Updates the rendered secrets only and prints the manual steps. | No |
+| `password <name> [--stdin]` | Stage a random password or read one chosen passphrase from stdin. Prints the apply and restart steps. | No |
+| `password <name> --apply --yes --i-understand-this-changes-the-host [--out d]` | Install the staged password file for that person. Restart the daemon separately to load it. | Yes |
 | `apply <name> --yes --i-understand-this-changes-the-host [--out d]` | Apply only that person's steps. | Yes |
 | `help`, `--help`, `--version` | | No |
 
@@ -132,7 +134,7 @@ To use the `paseo` CLI against a person's daemon, set `PASEO_PASSWORD` and pass 
 
 ## Apply safety
 
-- `apply` and `revoke --apply` need `--yes` and `--i-understand-this-changes-the-host`, and run only through the process
+- `apply`, `revoke --apply`, `migrate --apply` and `password --apply` need `--yes` and `--i-understand-this-changes-the-host`, and run only through the process
   runner. Root runs only privileged steps, a normal user only the others.
 - `apply <name>` refuses when the render directory has no `plan.json` or it no longer matches the config. It renders the
   current plan and stops, so you read `apply.sh` before running the command again. (It does not apply what you have not seen.)
@@ -150,16 +152,16 @@ To use the `paseo` CLI against a person's daemon, set `PASEO_PASSWORD` and pass 
 | 1 | Runtime failure: a step failed during `apply`, or a file-system or process error |
 | 2 | Usage error, invalid config, or a refusal (missing flags, stale plan, an invalid `--separate`) |
 
-## Unverified
+## Verification status
 
-Run on a real host with throwaway accounts, `claude` only ([12](12-separate-installs-plan.md) section 6): `apply <name>`
+Earlier runs on a real host used throwaway accounts and `claude` ([12](12-separate-installs-plan.md) section 6): `apply <name>`
 for a same-user and for a separate person (`runuser`, the npm installs, `systemctl --machine`), the Claude login, agent
 turns, `migrate --apply` and `revoke --apply`.
 
 Not run on a real host: `add --separate` (those runs used hand-written configs), the `codex` and `opencode` installs and
 logins, migrating data that has been in real use, `revoke` for a same-user person, a reboot. Also unverified: `init` detection against real units and `PATH`,
-`list` against a real user manager, `apply <name>` for a same-user person, passphrase characters in a real daemon,
-`npm link` on your shell. Covered by tests with
+`list` against a real user manager, passphrase characters in a real daemon, and a full systemd run of the current
+privileged apply and migration changes. Covered by tests with
 fakes: parsing, validation, config and secret file modes, the plan filter, the steps handed to the runner, the refusals.
 
 ### Staged files during apply
