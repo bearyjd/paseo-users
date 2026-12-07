@@ -139,7 +139,7 @@ To use the `paseo` CLI against a person's daemon, set `PASEO_PASSWORD` and pass 
 - Only that person's steps run. For a shared person the same-user prerequisites (`same-user.*`) run too, and re-running them is harmless. A separate person's apply has none of them.
   Applying a person does not restart a daemon that is already running.
 - `apply` compares each staged file with the plan before it runs any command, and stops at the first failing step.
-  It is not resumable: for any unix-account person a second `apply <name>` stops at `useradd` ([12](12-separate-installs-plan.md) section 4a). After a failed install step, run the rest by hand from `apply.sh`.
+  It is not resumable: a second Unix-account apply refuses the existing home or account ([12](12-separate-installs-plan.md) section 4a). After a failed install step, run the rest by hand from `apply.sh`.
 - A separate person must log in to each provider by hand, as their own account. `apply` never logs in and copies no credential.
 
 ## Exit codes

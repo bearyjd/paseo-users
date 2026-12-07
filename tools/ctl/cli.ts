@@ -1,7 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { readFile, realpath, rm, stat } from "node:fs/promises";
 import { basename, dirname, join, relative, isAbsolute, resolve } from "node:path";
-import { applyPlan, ApplyRefused, type CommandRunner } from "./apply.js";
+import { applyPlan, ApplyRefused, checkFreshAccountHome, type CommandRunner } from "./apply.js";
 import { ConfigError, parseConfig, PERSON_NAME, type RawConfig, type ResolvedConfig } from "../../server/people/config.js";
 import type { Detected, Detector } from "./detect.js";
 import { sharedLayout } from "../../server/people/isolation/same-user.js";
@@ -86,6 +86,7 @@ apply changes the host (files, systemd, accounts). Read <dir>/apply.sh first, th
 const ACCOUNT_COMMAND_PATH = "/usr/sbin:/usr/bin:/sbin:/bin";
 
 export const spawnRunner: CommandRunner = {
+  checkAccountHome: checkFreshAccountHome,
   accountUid: (name) => new Promise((resolve, reject) => {
     execFile("id", ["-u", "--", name], { env: { PATH: ACCOUNT_COMMAND_PATH }, timeout: 5000 }, (error, stdout) => {
       if (error) reject(new Error("could not resolve the target account UID"));
@@ -98,7 +99,7 @@ export const spawnRunner: CommandRunner = {
       if (!cmd) return reject(new Error("empty command"));
       const child = spawn(cmd, args, {
         cwd, stdio: input === undefined ? "inherit" : ["pipe", "ignore", "inherit"], shell: false,
-        ...(cmd === "runuser" ? { env: { PATH: ACCOUNT_COMMAND_PATH } } : {}),
+        ...((cmd === "runuser" || cmd === "useradd") ? { env: { PATH: ACCOUNT_COMMAND_PATH } } : {}),
       });
       child.on("error", reject);
       let inputError = false;

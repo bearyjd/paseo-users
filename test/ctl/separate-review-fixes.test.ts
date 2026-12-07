@@ -171,6 +171,7 @@ describe("account commands do not inherit the operator's working directory", () 
     ]);
     const checks: boolean[] = [];
     const r = await applyPlan(plan, out, {
+      checkAccountHome: async () => {},
       accountUid: async () => 1234,
       async run(argv, { cwd, input }) {
         if (input) {
@@ -187,7 +188,7 @@ describe("account commands do not inherit the operator's working directory", () 
     expect(accountCwds.length).toBeGreaterThan(0);
     expect(accountCwds.every((cwd) => cwd === "/")).toBe(true);
     expect(checks).toEqual([true, true]);
-    expect(runner.calls.filter((argv) => argv[0] === "install").map((argv) => argv.at(-1))).toEqual(["/home/acct-bob"]);
+    expect(runner.calls.some((argv) => argv[0] === "install")).toBe(false);
   });
 
   it("refuses to install an account-owned password file for a UID-zero account", async () => {
@@ -196,6 +197,7 @@ describe("account commands do not inherit the operator's working directory", () 
     await renderPlan(plan, out);
     const runner = new FakeRunner();
     const result = await applyPlan(plan, out, {
+      checkAccountHome: async () => {},
       accountUid: async () => 0,
       run: runner.run.bind(runner),
     }, { isRoot: true, only: (id) => id === "bob.secret-env" });

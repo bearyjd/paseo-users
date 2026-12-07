@@ -12,6 +12,8 @@ export interface Step {
   command?: string[];
   /** True when the step needs root. Unprivileged steps must NOT run as root (they would create root-owned files). */
   privileged?: boolean;
+  /** Fresh account home that the CLI must verify before this privileged creation. */
+  createsAccountHome?: string;
   file?: {
     /** Absolute destination on the target host. */
     path: string;

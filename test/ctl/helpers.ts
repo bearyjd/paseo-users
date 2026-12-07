@@ -42,6 +42,7 @@ export class FakeRunner implements CommandRunner {
   /** The working directory each call was given, in the same order as `calls`. */
   cwds: string[] = [];
   constructor(private failOn?: (argv: string[]) => boolean) {}
+  async checkAccountHome() {}
   async accountUid() {
     return 1001;
   }

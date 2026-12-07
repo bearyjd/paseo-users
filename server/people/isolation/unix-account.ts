@@ -86,6 +86,7 @@ export const unixAccount: IsolationStrategy = {
         id: `${n}.useradd`,
         description: `Create Linux account ${a} (own uid and home, bash shell)`,
         kind: "command",
+        createsAccountHome: accountHome(person, ctx),
         command: ["useradd", "--create-home", "--home-dir", accountHome(person, ctx), "--shell", "/bin/bash", "--user-group", a],
       }),
       root({
@@ -96,9 +97,9 @@ export const unixAccount: IsolationStrategy = {
       }),
       root({
         id: `${n}.account-home`,
-        description: `Account home for ${a} (0700, owned by ${a})`,
-        kind: "dir",
-        dir: { path: accountHome(person, ctx), mode: "0700", owner: a },
+        description: `Set mode 0700 on ${a}'s account home as that account`,
+        kind: "command",
+        command: asAccount(person, ctx, "chmod", "0700", "--", accountHome(person, ctx)),
       }),
       ...accountDirSteps(person, ctx, root),
       ...(isSeparate(person) ? guardSteps(person, ctx, root) : []),
@@ -292,7 +293,7 @@ const accountDir = (person: Person, ctx: ResolvedConfig, root: RootStep, id: str
     command: asAccount(person, ctx, "mkdir", "-p", "-m", "0700", path),
   });
 
-/** Directories inside the home, created as the account. The account home itself stays a root step. */
+/** Directories inside the home, created as the account. Only useradd creates the account home. */
 function accountDirSteps(person: Person, ctx: ResolvedConfig, root: RootStep): Step[] {
   const a = acct(person);
   const h = accountHome(person, ctx);
