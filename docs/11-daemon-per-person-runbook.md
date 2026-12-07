@@ -22,19 +22,21 @@ on. The rendered plan was applied by hand, step by step, after reading `apply.sh
 - Cost: about 1 GB resident while starting (peak 1.7 GB), then roughly 270 MB for the daemon process.
 
 Later runs covered `unix-account` mode with separate installs, `migrate` and revocation, with throwaway accounts
-([12](12-separate-installs-plan.md) section 6).
+([12](12-separate-installs-plan.md) section 6). Those trials preceded the current privileged apply and migration
+hardening. Its account-home, file-install and migration paths have disposable Debian container checks. A full
+systemd run of the current CLI remains unverified.
 
 **Still not exercised:** agent turns for Codex and OpenCode (a `ready` status is not proof that logins work; only a
-turn is), the native mobile/desktop app with two host entries (only the browser web UI was tried), restart and boot persistence, and revocation of
+turn is), the native mobile/desktop app with two host entries (only the browser web UI was tried), boot persistence, and revocation of
 a `same-user` person. Treat each as unverified until done. Apply by hand, one person at a time, and check each step.
 
 ## What this is
 
 One Paseo daemon per person on one host. Each daemon has its own `PASEO_HOME`, port and password. Each person adds
 their own daemon as a host in the app. The planning commands **plan and render only**: they write a plan, unit files, a review-only
-`apply.sh` and the passwords into an output directory you choose. They never start, stop or contact a daemon. `apply` and `revoke --apply` do change the host (`13-cli.md`).
+`apply.sh` and the passwords into an output directory you choose. They never start, stop or contact a daemon. Apply, password installation, revocation and migration can change live services or files. See the [CLI reference](13-cli.md).
 
-This is independent of the single-daemon core-extension mode (`07-roadmap.md`, Path A). It needs no core change, no
+This is independent of the [single-daemon core extension](07-roadmap.md#later-for-one-daemon-with-individual-accounts). It needs no core change, no
 plugin and no `paseo-users` kernel. Use one or the other for a given person.
 
 Two isolation strategies, chosen per person (`isolation`, default `same-user`):
@@ -95,7 +97,7 @@ It is never put on a command line. `PASEO_PASSWORD` as an environment override i
 Passwords are generated with `crypto.randomBytes` when you render, and written only to `secrets/` (mode 0700):
 
 - `secrets/<name>.password`: the plaintext to hand to the person. Delete it after you have.
-- `secrets/<name>.env`: the `EnvironmentFile` that `apply.sh` installs (mode 0600 at the destination).
+- `secrets/<name>.env`: the `EnvironmentFile` that the CLI installs (mode 0600 at the destination).
 
 Re-rendering keeps existing passwords. `--rotate <name>` or `--rotate all` replaces them.
 
@@ -158,8 +160,8 @@ node dist/tools/ctl/bin.js render config.json --out ./rendered
 node dist/tools/ctl/bin.js revoke-plan config.json bob
 ```
 
-Only `plan`, `render` (into an empty directory you name) and `revoke-plan` were exercised by hand in development, with
-synthetic config. The new commands are covered by tests with fakes; real-host behaviour is UNVERIFIED (see 13).
+Use `plan`, `render` and `revoke-plan` to review a synthetic config first. See the verification summary above for
+the cases exercised on a real host.
 
 Same-user people who have a neighbour must carry `"acknowledge": ["shared-provider-history"]` in the config; see 13.
 
@@ -169,7 +171,8 @@ Same-user people who have a neighbour must carry `"acknowledge": ["shared-provid
 2. Render, review, apply one person, add that host in the app, check the verify list.
 3. Move a person to `unix-account` only if you need OS-level separation from the others. Changing `isolation` later
    changes the uid, the home, the `PASEO_HOME` path and the LLM login. Their projects and agent history in the old
-   `PASEO_HOME` do not move by themselves; copy them deliberately.
+   `PASEO_HOME` move only when you run the reviewed [migration](12-separate-installs-plan.md#5-migration-moving-a-person-from-shared-to-separate).
+Saved project paths and provider logins require separate attention.
 
 ## How people connect
 
@@ -223,7 +226,7 @@ Revoking does not remove the person's host entry in their app; it stops answerin
 
 ## Unverified
 
-None of these have been exercised on a real host. Check each before relying on it.
+These cases still need verification.
 
 - **LLM login sharing** (`same-user`): proven for Claude only (one agent turn). Unproven for Codex and OpenCode. That Claude, Codex and other provider CLIs launched by a user-unit daemon find
   their logins in the user's home exactly as they do from your shell, and that two daemons using one login at once

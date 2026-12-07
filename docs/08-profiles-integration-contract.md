@@ -66,7 +66,8 @@ Tested: a greedy profile receives only the intersection; an unenforced context v
 - **At launch** (`agent.open.before` in the Profiles plugin → call evaluate, drop what is denied or fail the open),
   not only in the UI. UI hiding is cosmetic.
 - Ownership of who the *caller* is requires **R2** (caller identity in plugin RPC context). Until then the RPCs
-  are not registered (status RPC only), which is why the contract currently exists as a library plus tests.
+  are unregistered. The stock plugin exposes read-only status and People RPCs. The Profiles contract exists as
+  a library with tests.
 
 ## Versioning
 

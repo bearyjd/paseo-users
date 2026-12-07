@@ -80,7 +80,7 @@ Check that on your host before you rely on it.
   file, your keys, your provider logins and your own `~/.paseo`.
 - **Separate mode** depends on your home not being readable by their account. The plan lists checks; you run them. It
   does not protect against root, kernel bugs or network access between daemons. See T20 in the
-  [threat model](docs/04-threat-model.md) for a known symlink race during provisioning.
+  [threat model](docs/04-threat-model.md) for current provisioning safeguards and residual risks.
 - **Both modes:** daemon passwords are stored in plain text in owner-only files, encrypting the connection (VPN or TLS
   proxy) is up to you, and removing a person cannot undo what was already read.
 
@@ -104,14 +104,17 @@ paseo-users render
 None of these commands changes your services or accounts. `render` writes the unit files, passwords and a review-only
 `apply.sh` for you to read. Use another `--listen` address if people connect from other devices.
 
-`apply` is the step that changes the host, and it needs two explicit flags. Separate accounts, `migrate` and
-revocation have only been run with test accounts. Moving someone can leave their projects out of reach. Read the [runbook](docs/11-daemon-per-person-runbook.md) and the
-[command reference](docs/13-cli.md) first.
+Applying provisioning, migration, revocation or a staged password requires two explicit flags. Earlier separate
+account, migration and revocation trials used throwaway accounts. Current hardening is covered by unit tests and
+disposable-container checks described in the [runbook](docs/11-daemon-per-person-runbook.md) and
+[command reference](docs/13-cli.md). Moving someone can leave their projects out of reach.
 
 ## The plugin
 
+The [Paseo registry listing](https://paseo.sh/plugins/bearyjd/users) publishes v0.3.0.
+
 ```bash
-paseo plugin install git:bearyjd/paseo-users --ref v0.3.0
+paseo plugin add bearyjd/users
 ```
 
 It registers `users.status.get`, which reports the version, `enforcement: "none"` and the daemon capabilities that are
@@ -151,9 +154,11 @@ Planned, in this order within each track. No dates.
 
 **Daemon per person (current priority)**
 
-1. Check separate mode with a reboot and the other providers, and `migrate` with data that has been in use.
-2. Manage people from a Paseo screen: read-only status first, then changes you confirm one at a time. Root steps stay in
-   a terminal. See the [plan](docs/16-admin-ui-plan.md).
+1. Finish security hardening and verify the current CLI with systemd, a reboot, the other providers, native app
+   connections, and representative migration data.
+2. Add verified service status and drift checks to the read-only People screen.
+3. Prepare operator-only configuration edits with a shared CLI and plugin lock and previews tied to the
+   configuration revision. Root steps stay in the terminal. See the [People screen plan](docs/16-admin-ui-plan.md).
 
 **One daemon with accounts**
 

@@ -14,7 +14,9 @@
 > | R8 | **Partial** | `principalAdmission` and `pluginCallerIdentity` advertised. `resourceScopedGrants` and `redactedDaemonRead` do not exist yet. |
 > | R3, R4, R5, R6, R7 | **Not started** | Resource scoping, path binding, push, per-agent MCP tokens, redacted `daemon.read`. Until R3/R7, developer accounts are **not admitted** (fail closed). |
 >
-> Verified by 5 new test files in core (admission resolver, transport e2e, plugin caller e2e, module loader, env config; 30 tests) plus the 40 existing auth/admission tests re-run unchanged, `tsc`, and `oxlint`/`oxfmt`. The paseo-users provider is verified against a real daemon built from the branch (`probes/core-branch.probe.ts`).
+> The original branch was verified by core tests and the disposable daemon probe in `probes/core-branch.probe.ts`.
+> Newer temporary-password handling and password workload limits have unit coverage in `test/admission.test.ts`
+> and `test/password.test.ts`. The current provider still needs an end-to-end run on that branch.
 
 
 **Status: R1, R2 and part of R8 are implemented on a local feature branch (see below); everything else is proposal.
