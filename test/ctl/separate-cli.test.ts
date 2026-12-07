@@ -447,8 +447,10 @@ describe("apply: the staleness check covers install and providers", () => {
         "npm", "install", "--global", "--prefix", "/home/acct-bob/.local/npm", `@getpaseo/cli@${VERSION}`,
       ].join(" "),
     );
-    expect(cmds.some((c) => c.endsWith(getProvider("claude").npmPackage))).toBe(true);
-    expect(cmds.some((c) => c.endsWith(getProvider("codex").npmPackage))).toBe(true);
+    for (const id of ["claude", "codex"]) {
+      const provider = getProvider(id);
+      expect(cmds.some((c) => c.endsWith(` ${provider.npmPackage}@${provider.version}`)), id).toBe(true);
+    }
     expect(cmds.some((c) => c.includes(getProvider("opencode").npmPackage))).toBe(false);
   });
 
@@ -494,6 +496,22 @@ describe("apply: the staleness check covers install and providers", () => {
     expect(r.code).toBe(2);
     expect(r.err).toContain("out of date");
     expect(s.runner.calls).toEqual([]);
+  });
+
+  it("requires review of a new render when the old plan used a different provider version", async () => {
+    const s = await rendered();
+    const file = join(s.stateRoot, "render", "plan.json");
+    const plan = await readFile(file, "utf8");
+    const { npmPackage, version } = getProvider("claude");
+    const spec = `${npmPackage}@${version}`;
+    expect(plan).toContain(`"${spec}"`);
+    await writeFile(file, plan.replace(`"${spec}"`, `"${npmPackage}@1.0.0"`));
+
+    const result = await s.run(["apply", "bob", ...YES], { isRoot: () => true });
+    expect(result.code).toBe(2);
+    expect(result.err).toContain("out of date");
+    expect(s.runner.calls).toEqual([]);
+    expect(await readFile(file, "utf8")).toContain(`"${spec}"`);
   });
 
   it("the re-render after a stale refusal carries the new providers, and the next apply goes through", async () => {

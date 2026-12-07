@@ -72,14 +72,16 @@ describe("separate install plan: install steps", () => {
     ]);
   });
 
-  it("installs each listed provider from the catalog, in the written order", () => {
+  it("installs only the selected catalog versions in the written order", () => {
+    const claude = getProvider("claude");
+    const codex = getProvider("codex");
     expect(argvOf("ann.install-claude")).toEqual([
       ...AS_ACCT,
-      "npm", "install", "--global", "--prefix", "/home/acct-ann/.local/npm", getProvider("claude").npmPackage,
+      "npm", "install", "--global", "--prefix", "/home/acct-ann/.local/npm", `${claude.npmPackage}@${claude.version}`,
     ]);
     expect(argvOf("ann.install-codex")).toEqual([
       ...AS_ACCT,
-      "npm", "install", "--global", "--prefix", "/home/acct-ann/.local/npm", getProvider("codex").npmPackage,
+      "npm", "install", "--global", "--prefix", "/home/acct-ann/.local/npm", `${codex.npmPackage}@${codex.version}`,
     ]);
     expect(plan.steps.some((s) => s.id === "ann.install-opencode")).toBe(false);
     expect(idx(plan, "ann.install-claude")).toBeLessThan(idx(plan, "ann.install-codex"));

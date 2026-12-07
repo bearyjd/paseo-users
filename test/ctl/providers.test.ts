@@ -17,8 +17,8 @@ describe("provider catalog", () => {
     ]);
   });
 
-  it("is npm-only: an entry has exactly id, npmPackage, bin and loginHint", () => {
-    for (const p of PROVIDERS) expect(Object.keys(p).sort()).toEqual(["bin", "id", "loginHint", "npmPackage"]);
+  it("pins every catalog entry to an exact stable version", () => {
+    for (const p of PROVIDERS) expect(p.version, p.id).toMatch(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/);
   });
 
   it("gives every provider a non-empty login hint that names its binary", () => {

@@ -2,8 +2,7 @@
  * Provider catalog for separate installs. npm-only: every provider CLI is installed into the account's own npm prefix
  * (`<acctHome>/.local/npm`, binaries in `<prefix>/bin`). Adding a provider is one entry here, not new strategy code.
  *
- * The package names were checked against the npm registry on 2026-11-27. UNVERIFIED on a real host: that installing
- * them into a per-account prefix works, and that the login flow named in `loginHint` works for that account.
+ * Each provider is installed at the exact npm version reviewed in this catalog.
  * The paseo CLI itself (`@getpaseo/cli`, bin `paseo`) is not a provider; it is installed from `paseoVersion`.
  */
 export interface Provider {
@@ -11,6 +10,8 @@ export interface Provider {
   id: string;
   /** npm package that installs the CLI. */
   npmPackage: string;
+  /** Exact npm version used for new plans and migrations. */
+  version: string;
   /** Binary name in `<prefix>/bin`. */
   bin: string;
   /** What the person runs themselves, in a shell as their account. The plan never logs in for them. */
@@ -18,9 +19,9 @@ export interface Provider {
 }
 
 export const PROVIDERS: readonly Provider[] = [
-  { id: "claude", npmPackage: "@anthropic-ai/claude-code", bin: "claude", loginHint: "run `claude`, then `/login`" },
-  { id: "codex", npmPackage: "@openai/codex", bin: "codex", loginHint: "run `codex login`" },
-  { id: "opencode", npmPackage: "opencode-ai", bin: "opencode", loginHint: "run `opencode auth login`" },
+  { id: "claude", npmPackage: "@anthropic-ai/claude-code", version: "2.1.332", bin: "claude", loginHint: "run `claude`, then `/login`" },
+  { id: "codex", npmPackage: "@openai/codex", version: "0.174.0", bin: "codex", loginHint: "run `codex login`" },
+  { id: "opencode", npmPackage: "opencode-ai", version: "1.19.6", bin: "opencode", loginHint: "run `opencode auth login`" },
 ];
 
 export const PROVIDER_IDS: readonly string[] = PROVIDERS.map((p) => p.id);

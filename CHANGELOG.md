@@ -12,6 +12,8 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
   setup and sign-out. Completing setup revokes all setup sessions and requires a fresh sign-in.
 
 ### Security
+- Separate provisioning and migration pin Claude Code, Codex and OpenCode to exact npm versions from the provider catalog.
+  Plans rendered with older provider versions must be reviewed again before apply.
 - The experimental kernel caps the file audit log at 4 MiB, keeping the newest entries when it compacts.
 - The experimental kernel bounds active and queued password hashing work. Its admission provider returns `503 auth_busy` when the queue is full.
 - The CLI installs validated staged files from a private snapshot and refuses unsafe staged password files. The generated review

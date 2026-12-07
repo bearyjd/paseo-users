@@ -331,8 +331,7 @@ function guardSteps(person: Person, ctx: ResolvedConfig, root: RootStep): Step[]
 
 /**
  * Steps that give a separate person their own paseo and provider CLIs: one npm prefix inside the account home.
- * Describes only. Versions: paseo is pinned to `paseoVersion`; provider CLIs are not pinned (latest at install time).
- * That the installs and each provider's login work for a per-account prefix is UNVERIFIED on a real host.
+ * Paseo uses `paseoVersion`. Provider CLIs use the exact versions in the catalog.
  */
 function installSteps(person: Person, ctx: ResolvedConfig, root: RootStep): Step[] {
   const n = person.name;
@@ -353,14 +352,15 @@ function installSteps(person: Person, ctx: ResolvedConfig, root: RootStep): Step
       kind: "command",
       command: npmInstall(`@getpaseo/cli@${version}`),
     }),
-    ...providers.map((pr) =>
-      root({
+    ...providers.map((pr) => {
+      const spec = `${pr.npmPackage}@${pr.version}`;
+      return root({
         id: `${n}.install-${pr.id}`,
-        description: `Install ${pr.npmPackage} (latest, not pinned) into ${a}'s npm prefix, as ${a} (UNVERIFIED on a real host)`,
+        description: `Install ${spec} into ${a}'s npm prefix, as ${a} (UNVERIFIED on a real host)`,
         kind: "command",
-        command: npmInstall(pr.npmPackage),
-      }),
-    ),
+        command: npmInstall(spec),
+      });
+    }),
   ];
 }
 

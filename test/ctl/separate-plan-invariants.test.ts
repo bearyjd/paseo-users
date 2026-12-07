@@ -148,10 +148,9 @@ describe("separate install: one manual login step per provider", () => {
 describe("separate install: warnings", () => {
   const warnings = (people: Record<string, unknown>[]) => planHost(config(people)).warnings;
 
-  it("warns that provider CLIs are installed unpinned (latest at install time), naming each separate person", () => {
-    const w = warnings([sep(), bob(), legacy()]).find((x) => /unpinned|not pinned/i.test(x));
-    expect(w, "an unpinned-provider warning").toBeDefined();
-    expect(w).toMatch(/latest/i);
+  it("notes that npm still resolves provider dependencies, naming each separate person", () => {
+    const w = warnings([sep(), bob(), legacy()]).find((x) => x.includes("npm resolves their dependencies"));
+    expect(w).toMatch(/pinned in this plan/);
     expect(w).toContain("ann");
     expect(w).toContain("bob");
     expect(w).not.toContain("cy");
@@ -166,7 +165,7 @@ describe("separate install: warnings", () => {
 
   it("adds neither warning when nobody is separate", () => {
     const text = warnings([legacy(), { name: "dee", acknowledge: ["shared-provider-history"] }]).join("\n");
-    expect(text).not.toMatch(/unpinned|not pinned/i);
+    expect(text).not.toContain("npm resolves their dependencies");
     expect(text).not.toMatch(/separate.*own login/i);
   });
 
