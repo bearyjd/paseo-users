@@ -101,9 +101,14 @@ Out of scope for the MVP implementation, specified so nothing blocks it:
 
 ## 7. Audit
 
-Append-only JSON Lines (mode 0600): logins (success, failure, throttled), logouts, revocations, password
+The JSON Lines audit log (mode 0600) records logins (success, failure, throttled), logouts, revocations, password
 changes/resets, user and role changes, invitations, project sharing, allowances, authorization denials and admin
 overrides, migrations. Never records passwords, tokens or hashes (test-enforced).
+
+The log is capped at 4 MiB. When a write would exceed the cap, the kernel atomically replaces the file with the newest
+complete lines that fit in 2 MiB and the new entry. Reads of a larger existing log scan only the last 4 MiB, and the next
+write compacts it. `test/store.test.ts` covers retention, concurrent writes in one process, and retry after a failed
+compaction. Run one kernel writer process per data directory, as required by the account store.
 
 ## 8. Shared LLM accounts (owner decision)
 
