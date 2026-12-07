@@ -21,9 +21,17 @@ export function fileSourceRel(destPath: string): string {
  */
 export const runsAsAccount = (argv: readonly string[]): boolean => argv[0] === "runuser";
 
+export function accountFileArgv(file: NonNullable<Step["file"]>, ...command: string[]): string[] {
+  if (!file.owner || !file.ownerHome || file.owner === "root") throw new Error("invalid account-owned file step");
+  return [
+    "runuser", "-u", file.owner, "--", "env", "-i",
+    `HOME=${file.ownerHome}`, "PATH=/usr/local/bin:/usr/bin:/bin", ...command,
+  ];
+}
+
 /**
  * The one place a file/dir/command step becomes an argv. Sources are relative to the rendered output directory.
- * Manual steps have no command. `install` is used so mode and owner are set at creation time.
+ * Manual steps have no command. Account-owned files are installed from stdin as their owner.
  */
 export function stepArgv(step: Step): string[] | undefined {
   switch (step.kind) {
@@ -37,8 +45,12 @@ export function stepArgv(step: Step): string[] | undefined {
     case "file": {
       const f = step.file;
       if (!f) return undefined;
+      if (f.owner) {
+        if (!step.privileged) throw new Error("invalid account-owned file step");
+        return accountFileArgv(f, "mv", "-fT", "--", "<staged-file>", f.path);
+      }
       const src = f.secretRef ? secretSourceRel(f.secretRef) : fileSourceRel(f.path);
-      return ["install", "-m", f.mode, ...(f.owner ? ["-o", f.owner, "-g", f.owner] : []), src, f.path];
+      return ["install", "-m", f.mode, src, f.path];
     }
     default:
       return undefined;

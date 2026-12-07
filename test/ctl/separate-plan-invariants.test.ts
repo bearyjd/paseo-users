@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { parseConfig, type ResolvedConfig } from "../../server/people/config.js";
 import type { Step } from "../../server/people/isolation/index.js";
@@ -380,23 +379,25 @@ describe("separate install: fail closed at plan time", () => {
   });
 });
 
-describe("a unix-account person without install is unchanged", () => {
-  // Hashes recorded from origin/main (before any separate-install work) for this exact config and plan.
-  const sha = (x: unknown) => createHash("sha256").update(JSON.stringify(x)).digest("hex");
-  const ctx = parseConfig(
-    rawCfg({
-      webUi: true,
-      environmentPath: "/opt/operator-tools/bin",
-      people: [legacy(), { name: "dee", acknowledge: ["shared-provider-history"] }],
-    }),
-  );
+describe("a unix-account person without a separate install", () => {
+  const ctx = parseConfig(rawCfg({ webUi: true, environmentPath: "/opt/operator-tools/bin", people: [legacy()] }));
 
-  it("the host plan is byte-identical to the plan from before the separate install work", () => {
-    expect(sha(planHost(ctx))).toBe("efadb55954ed537b94f423ea738513c2fe469b336aaf9871a6b718b5cbaafbb2");
+  it("keeps the host binary and uses the account's directories and credentials", () => {
+    const plan = planHost(ctx);
+    const unit = plan.steps.find((step) => step.id === "cy.unit")?.file;
+    expect(unit?.content).toContain(`ExecStart=${ctx.paseoBinary} daemon run --home /home/svc-cy/.paseo-daemon`);
+    expect(unit?.content).toContain("Environment=PASEO_WEB_UI_ENABLED=true");
+    expect(unit?.content).not.toContain("/opt/operator-tools/bin");
+    expect(unit).toMatchObject({ owner: "svc-cy", ownerHome: "/home/svc-cy" });
+    expect(plan.steps.some((step) => step.command?.includes("npm"))).toBe(false);
   });
 
-  it("the revoke plan is byte-identical to the plan from before", () => {
-    expect(sha(planRevoke(ctx, "cy"))).toBe("57604a228d0230eb7eec1672ccc5d2a01391f57268bd43b31f7c1851cf0aad87");
+  it("rotates the password as the account before locking it and ending its processes", () => {
+    const revoke = planRevoke(ctx, "cy");
+    expect(revoke.steps.map((step) => step.id)).toEqual([
+      "cy.disable", "cy.secret-env", "cy.lock-account", "cy.terminate", "cy.revoke-note",
+    ]);
+    expect(revoke.steps[1]?.file).toMatchObject({ owner: "svc-cy", ownerHome: "/home/svc-cy", secretRef: "cy", mode: "0600" });
   });
 
   it("adding a separate person next to it does not change its steps", () => {
@@ -419,7 +420,7 @@ describe("revocation of a separate person is unchanged", () => {
 
   it("does not add install, uninstall or logout steps", () => {
     for (const s of sepRevoke.steps) {
-      expect((stepArgv(s) ?? []).filter((x) => ["npm", "runuser", "uninstall"].includes(x)), s.id).toEqual([]);
+      expect((stepArgv(s) ?? []).filter((x) => ["npm", "uninstall"].includes(x)), s.id).toEqual([]);
       expect(s.id, s.id).not.toMatch(/install|login|logout/);
     }
   });

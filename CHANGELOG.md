@@ -7,6 +7,8 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 ### Security
 - The CLI installs validated staged files from a private snapshot and refuses unsafe staged password files. The generated review
   script directs the privileged phase to the CLI.
+- The CLI writes account-owned staged units and password files as the destination user. The reviewed
+  `password --apply` operation installs only the password file without restarting the daemon.
 
 ## [0.3.0] - 2026-12-06
 

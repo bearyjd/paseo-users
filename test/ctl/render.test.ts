@@ -88,7 +88,8 @@ describe("render", () => {
     const sh = await readFile(join(out, "apply.sh"), "utf8");
     expect(sh).toContain("PASEO_CTL_I_REVIEWED");
     expect(sh).toContain("install -m 0600 secrets/ann.env /home/tester/.paseo-people/ann.env");
-    expect(sh).toContain("# [root] install -m 0600 -o svc-cy -g svc-cy secrets/cy.env /home/svc-cy/.paseo-daemon.env");
+    expect(sh).toContain("# CLI stages validated secrets/cy.env inside the target directory");
+    expect(sh).toMatch(/# \[root\].*runuser -u svc-cy .*mv -fT -- .* \/home\/svc-cy\/\.paseo-daemon\.env/);
     expect(sh).toContain("install -m 0644 files/home/tester/.config/systemd/user/paseo-ann.service");
     // exits before doing anything when not reviewed
     expect(sh.indexOf("PASEO_CTL_I_REVIEWED")).toBeLessThan(sh.indexOf("systemctl"));

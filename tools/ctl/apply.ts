@@ -1,14 +1,17 @@
+import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, mkdir, mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { MAX_PASSPHRASE_LENGTH, passphraseProblem } from "./passphrase.js";
 import type { Plan } from "./plan.js";
-import { fileSourceRel, runsAsAccount, secretSourceRel, stepArgv } from "./shell.js";
+import { accountFileArgv, fileSourceRel, runsAsAccount, secretSourceRel, stepArgv } from "./shell.js";
 
 export interface CommandRunner {
   /** Runs one argv (no shell) with the output directory as cwd, or "/" for a command that runs as another account. Never called by tests with a real implementation. */
-  run(argv: string[], opts: { cwd: string }): Promise<{ code: number }>;
+  run(argv: string[], opts: { cwd: string; input?: Buffer }): Promise<{ code: number }>;
+  /** Resolve the destination account before dispatching account-owned file writes. */
+  accountUid(name: string): Promise<number>;
 }
 
 export interface ApplyOptions {
@@ -91,6 +94,7 @@ export async function applyPlan(plan: Plan, outDirInput: string, runner: Command
   const steps = plan.steps.filter((step) => !opts.only || opts.only(step.id));
   const stageOwner = (await lstat(outDir)).uid;
   const staged = new Map<string, Buffer>();
+  const accountInputs = new Map<string, Buffer>();
   for (const step of steps) {
     if (step.kind !== "file" || !step.file) continue;
     const file = step.file;
@@ -109,7 +113,9 @@ export async function applyPlan(plan: Plan, outDirInput: string, runner: Command
     } else if (expected && !bytes.equals(expected)) {
       throw new ApplyRefused(`${src} no longer matches the plan: render again and review it`);
     }
-    if ((step.privileged === true) === opts.isRoot) staged.set(src, bytes);
+    if ((step.privileged === true) !== opts.isRoot) continue;
+    if (file.owner) accountInputs.set(step.id, bytes);
+    else staged.set(src, bytes);
   }
 
   const snapshot = staged.size ? await createSnapshotDirectory() : undefined;
@@ -121,14 +127,14 @@ export async function applyPlan(plan: Plan, outDirInput: string, runner: Command
         await writeFile(path, bytes, { flag: "wx", mode: 0o600 });
       }
     }
-    return await executeSteps(steps, runner, opts.isRoot, outDir, snapshot);
+    return await executeSteps(steps, runner, opts.isRoot, outDir, snapshot, accountInputs);
   } finally {
     if (snapshot) await rm(snapshot, { recursive: true, force: true });
   }
 }
 
 async function executeSteps(
-  steps: Plan["steps"], runner: CommandRunner, isRoot: boolean, outDir: string, snapshot: string | undefined,
+  steps: Plan["steps"], runner: CommandRunner, isRoot: boolean, outDir: string, snapshot: string | undefined, accountInputs: ReadonlyMap<string, Buffer>,
 ): Promise<ApplyResult> {
   const result: ApplyResult = { ok: true, executed: [], skipped: [], commands: [] };
   for (const step of steps) {
@@ -142,16 +148,23 @@ async function executeSteps(
       result.skipped.push({ id: step.id, reason: privileged ? "needs-root" : "must-not-run-as-root" });
       continue;
     }
-    const cwd = step.kind === "file" ? snapshot : runsAsAccount(argv) ? "/" : outDir;
+    const file = step.kind === "file" ? step.file : undefined;
+    const input = accountInputs.get(step.id);
+    if (file?.owner && input === undefined) throw new ApplyRefused("missing validated input for account-owned file");
+    const cwd = runsAsAccount(argv) ? "/" : file ? snapshot : outDir;
     if (!cwd) throw new ApplyRefused("cannot install a file without a validated snapshot");
-    result.commands.push(argv);
     // File installs use the snapshot. Account commands must leave the operator's working directory: the
     // directory may sit under the operator's home, and env -i does not change the working directory.
     // A runner that cannot start the command rejects. That is a failed step like any other: it must be reported with its id
     // so the caller can say what was left half done, not escape as a bare process error.
     let code: number;
     try {
-      ({ code } = await runner.run(argv, { cwd }));
+      if (file?.owner && input !== undefined) {
+        code = await writeAccountFile(file, input, runner, result.commands);
+      } else {
+        result.commands.push(argv);
+        ({ code } = await runner.run(argv, { cwd }));
+      }
     } catch (e) {
       result.ok = false;
       result.failed = { id: step.id, code: -1, error: e instanceof Error ? e.message : String(e) };
@@ -165,4 +178,33 @@ async function executeSteps(
     result.executed.push(step.id);
   }
   return result;
+}
+
+async function writeAccountFile(
+  file: NonNullable<Plan["steps"][number]["file"]>, input: Buffer, runner: CommandRunner, commands: string[][],
+): Promise<number> {
+  const uid = await runner.accountUid(file.owner ?? "");
+  if (!Number.isSafeInteger(uid) || uid <= 0) throw new ApplyRefused("the file owner must be a non-root account");
+  const temporary = join(dirname(file.path), `.paseo-users-${randomUUID()}`);
+  const run = (command: string[], stdin?: Buffer) => {
+    const argv = accountFileArgv(file, ...command);
+    commands.push(argv);
+    return runner.run(argv, stdin === undefined ? { cwd: "/" } : { cwd: "/", input: stdin });
+  };
+
+  let installed = false;
+  try {
+    // Create privately before copying, then replace the destination only after the entire input arrived.
+    let result = await run(["install", "-m", "0600", "-T", "--", "/dev/null", temporary]);
+    if (result.code !== 0) return result.code;
+    result = await run(["dd", `of=${temporary}`, "conv=nocreat", "status=none"], input);
+    if (result.code !== 0) return result.code;
+    result = await run(["chmod", "--", file.mode, temporary]);
+    if (result.code !== 0) return result.code;
+    result = await run(["mv", "-fT", "--", temporary, file.path]);
+    installed = result.code === 0;
+    return result.code;
+  } finally {
+    if (!installed) await run(["rm", "-f", "--", temporary]).catch(() => undefined);
+  }
 }

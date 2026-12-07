@@ -95,8 +95,9 @@ shell string.
 
 1. `useradd`, `lock-password`, `account-home` (root creates the account and its 0700 home).
 2. `paseo-home`, `config-dir`, `systemd-dir`, `unit-dir`: created by the account with `mkdir -p -m 0700`, not by root.
-3. `guard-*`: `test ! -L` on the paths root writes through next.
-4. `secret-env` (0600) and `unit` (root writes both before any account code runs). The unit's `PATH` is
+3. `guard-*`: `test ! -L` on paths in the target account layout.
+4. `secret-env` (0600) and `unit`: the CLI sends validated bytes to the account for installation before npm runs.
+   The unit's `PATH` is
    `<acctHome>/.local/npm/bin:/usr/local/bin:/usr/bin:/bin` and its binary is `<acctHome>/.local/npm/bin/paseo`. It never
    contains the operator's `userHome`, `paseoBinary` or `environmentPath`.
 5. `local-dir`, `npm-prefix`, `install-paseo` (`npm install --global --prefix <prefix> @getpaseo/cli@<paseoVersion>`),
@@ -156,16 +157,11 @@ cases below has been tried on a real host.
   the account exists, so after a failed install step (registry timeout, EACCES) a second `apply <name>` stops at `useradd`.
   Run the remaining steps by hand from `apply.sh` (or remove the half-made account and start again). This is true for every
   unix-account person, not only separate installs. A resume option is not built.
-- **Symlinks in account-owned paths.** For a separate install the account creates its own directories (`paseo-home`,
-  `.config`, `.config/systemd`, the unit directory, `.local`, `.local/npm`) with `runuser ... mkdir -p -m 0700`, so root never
-  chowns or chmods a path the account controls. Root still writes two files into the account home (`secret-env`, `unit`), and
-  those are ordered before every account-run installer, so on a first apply no account code (npm lifecycle scripts included) has
-  run when root writes. Each is preceded by `guard-*` steps (`test ! -L` on `.config`, `.config/systemd`, the unit directory and
-  the two files). On a hand-run re-apply, after the account has been running, the guards refuse a symlink that was planted since.
-  Not closed: a guard cannot beat a race with a running account process, and root `install` is not symlink-safe, so this
-  stays a household-level trust assumption (`04-threat-model.md` T20). The account home itself is still created by root under
-  `unixAccountHomeBase`, which must be root-owned. A person without `install` keeps the old root-created `install -d -o`
-  directories and the same hazard. Modelled with a fake runner in `test/ctl/hardening.test.ts`; UNVERIFIED on a real host.
+- **Account-owned paths.** Both Unix-account modes create subdirectories as the account. The CLI installs staged
+  environment and unit files under the same UID, using stdin and a temporary file in the destination directory.
+  Separate installs still check for symlinks to detect an unexpected layout. The account home itself is still created
+  as root under `unixAccountHomeBase`, which must be root-controlled. Migration still uses privileged commands to
+  move the old data and transfer the existing password file. See [the threat model](04-threat-model.md).
 
 ## 5. Migration: moving a person from shared to separate
 

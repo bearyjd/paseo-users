@@ -85,7 +85,7 @@ describe("unix-account plan", () => {
 
   it("uses 0700 directories and files owned by the account, away from ~/.paseo", () => {
     expect(get("cy.account-home")?.dir).toEqual({ path: "/home/svc-cy", mode: "0700", owner: "svc-cy" });
-    expect(get("cy.paseo-home")?.dir).toEqual({ path: "/home/svc-cy/.paseo-daemon", mode: "0700", owner: "svc-cy" });
+    expect(get("cy.paseo-home")?.command?.slice(-5)).toEqual(["mkdir", "-p", "-m", "0700", "/home/svc-cy/.paseo-daemon"]);
     expect(get("cy.secret-env")?.file).toMatchObject({ mode: "0600", owner: "svc-cy", secretRef: "cy" });
     expect(get("cy.unit")?.file).toMatchObject({ path: "/home/svc-cy/.config/systemd/user/paseo-cy.service", owner: "svc-cy" });
     expect(unitOf(plan, "cy")).toContain("EnvironmentFile=-/home/svc-cy/.paseo-provider.env");
