@@ -229,18 +229,18 @@ export class UsersKernel {
     const hashToCheck = user?.passwordHash ?? (await this.getDummyHash());
     const passwordOk = await this.hasher.verify(input.password, hashToCheck);
 
-    const rejectLogin = async (cause: string): Promise<LoginResult> => {
+    const recordFailure = async (cause: string): Promise<void> => {
       this.accountThrottle.recordFailure(accountKey);
       this.addressThrottle.recordFailure(addressKey);
       await this.audit.record("auth.login.failure", {
         targetId: user?.id ?? null,
         detail: { address, cause },
       });
-      return { ok: false, reason: "invalid_credentials" };
     };
 
     if (!user || !passwordOk || user.status !== "active" || !user.passwordHash) {
-      return rejectLogin(!user ? "unknown_user" : user.status !== "active" ? "disabled" : "bad_password");
+      await recordFailure(!user ? "unknown_user" : user.status !== "active" ? "disabled" : "bad_password");
+      return { ok: false, reason: "invalid_credentials" };
     }
 
     const token = generateToken("session");
@@ -268,7 +268,10 @@ export class UsersKernel {
       if (rehash) target.passwordHash = rehash;
       return { sessionId: session.id, userId: target.id, mustChangePassword: target.mustChangePassword };
     });
-    if (!result) return rejectLogin("account_changed");
+    if (!result) {
+      await recordFailure("account_changed");
+      return { ok: false, reason: "invalid_credentials" };
+    }
 
     this.accountThrottle.recordSuccess(accountKey);
     await this.audit.record("auth.login.success", { actorId: result.userId, detail: { sessionId: result.sessionId, address } });
