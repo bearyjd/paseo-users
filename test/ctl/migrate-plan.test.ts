@@ -77,8 +77,8 @@ const idx = (p: Plan, id: string): number => {
 };
 const GUARD = "ann.guard-old-daemon-stopped";
 const unitOf = (p: Plan) => find(p, "ann.unit").file?.content ?? "";
-/** Whether a step's command names the old PASEO_HOME or old env file as an argument. */
-const touchesOld = (s: Step): boolean => (stepArgv(s) ?? []).some((a) => a === OLD_HOME || a === OLD_ENV);
+/** Whether a step refers to the old PASEO_HOME or password file as an input. */
+const touchesOld = (s: Step): boolean => s.file?.migrationSecret?.path === OLD_ENV || (stepArgv(s) ?? []).some((a) => a === OLD_HOME || a === OLD_ENV);
 
 describe("planMigrate refuses (fails closed) unless the person is separate", () => {
   it("refuses a same-user person: there is nothing to migrate to", () => {
@@ -172,7 +172,7 @@ describe("planMigrate: what the plan describes", () => {
     const mv = argvOf(p, "ann.move-paseo-home");
     expect(mv.at(-2)).toBe("/srv/old-people/ann");
     expect(mv.at(-1)).toBe("/srv/people/acct-ann/.paseo-daemon");
-    expect(argvOf(p, "ann.carry-secret-env").slice(-2)).toEqual(["/srv/old-people/ann.env", "/srv/people/acct-ann/.paseo-daemon.env"]);
+    expect(find(p, "ann.carry-secret-env").file).toMatchObject({ path: "/srv/people/acct-ann/.paseo-daemon.env", migrationSecret: { path: "/srv/old-people/ann.env" } });
     expect(unitOf(p)).toContain("PASEO_HOME=/srv/people/acct-ann/.paseo-daemon");
   });
 });
@@ -235,7 +235,7 @@ describe("planMigrate: account and installs reuse the slice 2 steps, without a f
   it("renders no new password: no step carries a secretRef, none writes the env file from a staged secret", () => {
     for (const s of plan.steps) {
       expect(s.file?.secretRef, s.id).toBeUndefined();
-      expect(s.file?.path, s.id).not.toBe(NEW_ENV);
+      if (s.file?.path === NEW_ENV) expect(s.file.migrationSecret?.path, s.id).toBe(OLD_ENV);
     }
     expect(plan.steps.some((s) => s.id === "ann.secret-env")).toBe(false);
     expect(JSON.stringify(plan)).not.toContain("PASEO_PASSWORD");
@@ -450,27 +450,33 @@ describe("planMigrate: carrying the existing password across", () => {
   beforeAll(() => {
     plan = planMigrate(config(), "ann");
   });
-  let carry: string[] = [];
-  beforeAll(() => {
-    carry = argvOf(plan, "ann.carry-secret-env");
+  it("reuses the existing env file and installs it as the target account", () => {
+    const step = find(plan, "ann.carry-secret-env");
+    expect(step.privileged).toBe(true);
+    expect(step.kind).toBe("file");
+    expect(step.file).toMatchObject({
+      mode: "0600",
+      path: NEW_ENV,
+      owner: "acct-ann",
+      migrationSecret: { path: OLD_ENV, person: "ann" },
+    });
+    expect(step.file?.secretRef).toBeUndefined();
+    expect(step.file?.content).toBeUndefined();
+    expect(stepArgv(step)?.slice(0, 3)).toEqual(["runuser", "-u", "acct-ann"]);
+    expect(stepArgv(step)).not.toContain(OLD_ENV);
   });
 
-  it("installs the old env file at the new path, mode 0600, owner and group the account, set at creation", () => {
-    expect(find(plan, "ann.carry-secret-env").privileged).toBe(true);
-    expect(carry[0]).toBe("install");
-    expect(carry.includes("-d")).toBe(false);
-    const flag = (f: string) => carry[carry.indexOf(f) + 1];
-    expect(flag("-m")).toBe("0600");
-    expect(flag("-o")).toBe("acct-ann");
-    expect(flag("-g")).toBe("acct-ann");
-    expect(carry.slice(-2)).toEqual([OLD_ENV, NEW_ENV]);
-    expect(find(plan, "ann.carry-secret-env").description).toMatch(/UNVERIFIED/);
-  });
-
-  it("is a command, not a file step: the plan holds no password and render stages none", () => {
-    const s = find(plan, "ann.carry-secret-env");
-    expect(s.kind).toBe("command");
-    expect(s.file).toBeUndefined();
+  it("refuses an invalid old password file before running host commands", async () => {
+    const out = await tmp();
+    await renderPlan(plan, out);
+    const runner = new FakeRunner();
+    await expect(applyPlan(plan, out, {
+      checkAccountHome: runner.checkAccountHome.bind(runner),
+      accountUid: runner.accountUid.bind(runner),
+      readMigrationSecret: async () => Buffer.from("PASEO_PASSWORD=synthetic migration password\nOTHER_SETTING=example\n"),
+      run: runner.run.bind(runner),
+    }, { isRoot: true })).rejects.toThrow("one valid PASEO_PASSWORD entry");
+    expect(runner.calls).toEqual([]);
   });
 
   it("comes after the symlink guard for the destination and before the daemon starts, and before any account code", () => {

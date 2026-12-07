@@ -290,7 +290,7 @@ export function planMigrate(ctx: ResolvedConfig, name: string, registry: Isolati
     pre("unit-disabled", `Refuse to continue while ${old.unit} is still enabled (${wants} exists): a unit that is starting or waiting to restart has no ${old.home}/paseo.pid yet, and an enabled one would start a second daemon at the next login or boot. Run the unprivileged ${old.unit} stop first`, ["test", "!", "-L", wants]),
     pre("home-link", `Refuse to continue if ${old.home} is a symbolic link (mv would move the link and leave the data behind)`, ["test", "!", "-L", old.home]),
     pre("home-dir", `Refuse to continue unless ${old.home} exists as a directory, so a wrong homeBase or an already migrated person fails before the account is created`, ["test", "-d", old.home]),
-    pre("env-link", `Refuse to continue if ${old.envFile} is a symbolic link (root would follow it and copy the target to ${next.account})`, ["test", "!", "-L", old.envFile]),
+    pre("env-link", `Refuse to continue if ${old.envFile} is a symbolic link (migrate requires the original regular file)`, ["test", "!", "-L", old.envFile]),
     pre("env-file", `Refuse to continue unless ${old.envFile} exists as a regular file, so the password copy cannot fail after the move`, ["test", "-f", old.envFile]),
     pre(
       "hardlinks",
@@ -337,10 +337,13 @@ export function planMigrate(ctx: ResolvedConfig, name: string, registry: Isolati
   const carry = root({
     id: `${n}.carry-secret-env`,
     description:
-      `Carry ${n}'s existing password file ${old.envFile} to ${next.envFile} (0600, owned by ${next.account}): the saved connection and ` +
-      `password keep working and nothing is rotated or rendered. The old file stays where it is; delete it yourself when done (UNVERIFIED on a real host)`,
-    kind: "command",
-    command: ["install", "-m", "0600", "-o", next.account, "-g", next.account, old.envFile, next.envFile],
+      `Carry ${n}'s existing password file ${old.envFile} to ${next.envFile} (0600, installed as ${next.account}). ` +
+      `The password is preserved and nothing is rendered. The old file stays where it is; delete it yourself when done`,
+    kind: "file",
+    file: {
+      path: next.envFile, mode: "0600", owner: next.account, ownerHome: next.accountHome,
+      migrationSecret: { path: old.envFile, operatorHome: ctx.userHome, person: n },
+    },
   });
   const note: Step = {
     id: `${n}.migrate-note`,

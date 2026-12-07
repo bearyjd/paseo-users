@@ -81,7 +81,9 @@ export function renderApplyScript(plan: Plan): string {
     const file = s.kind === "file" ? s.file : undefined;
     const source = file?.owner ? (file.secretRef ? secretSourceRel(file.secretRef) : fileSourceRel(file.path)) : undefined;
     const invocation = runsAsAccount(argv) ? `(cd / && ${command})` : command;
-    if (source) lines.push(`# CLI stages validated ${oneLine(source)} inside the target directory before this rename.`);
+    if (file?.migrationSecret) {
+      lines.push(`# CLI validates the existing password file ${oneLine(file.migrationSecret.path)} and passes the bytes on stdin.`);
+    } else if (source) lines.push(`# CLI stages validated ${oneLine(source)} inside the target directory before this rename.`);
     lines.push(s.privileged ? `# [root] ${oneLine(invocation)}` : invocation, "");
   }
   lines.push("# Checks to run by hand afterwards (not run by this script):");

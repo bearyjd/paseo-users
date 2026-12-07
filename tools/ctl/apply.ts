@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { lstat, mkdir, mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, open, readFile, rm, writeFile, type FileHandle } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { MAX_PASSPHRASE_LENGTH, passphraseProblem } from "./passphrase.js";
@@ -13,6 +13,7 @@ export interface CommandRunner {
   /** Resolve the destination account before dispatching account-owned file writes. */
   accountUid(name: string): Promise<number>;
   checkAccountHome(path: string): Promise<void>;
+  readMigrationSecret(source: MigrationSecret): Promise<Buffer>;
 }
 
 export interface ApplyOptions {
@@ -40,29 +41,77 @@ export interface ApplyResult {
 
 export class ApplyRefused extends Error {}
 
+type FileStep = NonNullable<Plan["steps"][number]["file"]>;
+type MigrationSecret = NonNullable<FileStep["migrationSecret"]>;
+
 const MAX_SECRET_BYTES = MAX_PASSPHRASE_LENGTH + "PASEO_PASSWORD=\n".length;
 
-async function readStagedFile(path: string, limit: number, secretOwner?: number): Promise<Buffer> {
-  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+const READ_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+const DIRECTORY_FLAGS = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
+
+async function readFileBytes(file: FileHandle, limit: number, owners?: readonly number[]): Promise<Buffer> {
+  const info = await file.stat();
+  if (!info.isFile() || info.size > limit) throw new ApplyRefused("invalid apply input file");
+  if (owners && (info.nlink !== 1 || (info.mode & 0o077) !== 0 || !owners.includes(info.uid))) {
+    throw new ApplyRefused("password file must be private, singly linked and owned by the expected user");
+  }
+  const buffer = Buffer.alloc(limit + 1);
+  let size = 0;
+  while (size < buffer.length) {
+    const { bytesRead } = await file.read(buffer, size, buffer.length - size, size);
+    if (bytesRead === 0) break;
+    size += bytesRead;
+  }
+  if (size > limit) throw new ApplyRefused("invalid apply input file");
+  return buffer.subarray(0, size);
+}
+
+async function readStagedFile(path: string, limit: number, owners?: readonly number[]): Promise<Buffer> {
+  const file = await open(path, READ_FLAGS);
   try {
-    const info = await file.stat();
-    if (!info.isFile() || info.size > limit) throw new ApplyRefused("invalid staged file");
-    if (secretOwner !== undefined &&
-        (info.nlink !== 1 || (info.mode & 0o077) !== 0 || (info.uid !== secretOwner && info.uid !== process.getuid?.()))) {
-      throw new ApplyRefused("staged secret must be private and owned by the staging directory owner or the current user");
-    }
-    const buffer = Buffer.alloc(limit + 1);
-    let size = 0;
-    while (size < buffer.length) {
-      const { bytesRead } = await file.read(buffer, size, buffer.length - size, size);
-      if (bytesRead === 0) break;
-      size += bytesRead;
-    }
-    if (size > limit) throw new ApplyRefused("invalid staged file");
-    return buffer.subarray(0, size);
+    return await readFileBytes(file, limit, owners);
   } finally {
     await file.close();
   }
+}
+
+/** Open each component relative to a held Linux directory handle. */
+async function openWithoutLinks(path: string, flags: number): Promise<FileHandle> {
+  if (!isAbsolute(path) || resolve(path) !== path || path === sep) throw new ApplyRefused("invalid migration path");
+  const names = path.split(sep).filter(Boolean);
+  const leaf = names.pop();
+  let directory = await open(sep, DIRECTORY_FLAGS);
+  try {
+    for (const name of names) {
+      const next = await open(`/proc/self/fd/${directory.fd}/${name}`, DIRECTORY_FLAGS);
+      await directory.close();
+      directory = next;
+    }
+    return await open(`/proc/self/fd/${directory.fd}/${leaf}`, flags);
+  } finally {
+    await directory.close();
+  }
+}
+
+export async function readMigrationSecret(source: MigrationSecret): Promise<Buffer> {
+  const home = await openWithoutLinks(source.operatorHome, DIRECTORY_FLAGS);
+  try {
+    const { uid } = await home.stat();
+    if (uid === 0) throw new ApplyRefused("the operator home must belong to a non-root user");
+    const input = await openWithoutLinks(source.path, READ_FLAGS);
+    try {
+      return await readFileBytes(input, MAX_SECRET_BYTES, [uid]);
+    } finally {
+      await input.close();
+    }
+  } finally {
+    await home.close();
+  }
+}
+
+function validatePasswordFile(bytes: Buffer, person: string, error: string): void {
+  const value = /^PASEO_PASSWORD=([^\n]+)\n$/.exec(bytes.toString("latin1"))?.[1];
+  if (value === undefined || passphraseProblem(value, person) !== undefined) throw new ApplyRefused(error);
 }
 
 /** The acting user must control the snapshot path, even when TMPDIR came from the caller. */
@@ -130,18 +179,26 @@ export async function applyPlan(plan: Plan, outDirInput: string, runner: Command
   for (const step of steps) {
     if (step.kind !== "file" || !step.file) continue;
     const file = step.file;
+    if (file.migrationSecret) {
+      if (!step.privileged || !file.owner) throw new ApplyRefused("invalid migration password step");
+      if (!opts.isRoot) continue;
+      const source = file.migrationSecret;
+      const bytes = await runner.readMigrationSecret(source).catch(() => {
+        throw new ApplyRefused(`cannot read the old password file safely: ${source.path}`);
+      });
+      validatePasswordFile(bytes, source.person, `the old password file must contain one valid PASEO_PASSWORD entry: ${source.path}`);
+      accountInputs.set(step.id, bytes);
+      continue;
+    }
     const src = file.secretRef ? secretSourceRel(file.secretRef) : fileSourceRel(file.path);
     const expected = file.content === undefined ? undefined : Buffer.from(file.content);
     if (!file.secretRef && expected === undefined) throw new ApplyRefused("file step has no staged content");
     const bytes = await readStagedFile(resolve(outDir, src), expected?.length ?? MAX_SECRET_BYTES,
-      file.secretRef ? stageOwner : undefined).catch(() => {
+      file.secretRef ? [stageOwner, process.getuid?.() ?? -1] : undefined).catch(() => {
       throw new ApplyRefused(`${src} is missing, unsafe, or no longer matches the plan: render again`);
     });
     if (file.secretRef) {
-      const value = /^PASEO_PASSWORD=([^\n]+)\n$/.exec(bytes.toString("latin1"))?.[1];
-      if (value === undefined || passphraseProblem(value, file.secretRef) !== undefined) {
-        throw new ApplyRefused(`${src} has an invalid staged password: render again`);
-      }
+      validatePasswordFile(bytes, file.secretRef, `${src} has an invalid staged password: render again`);
     } else if (expected && !bytes.equals(expected)) {
       throw new ApplyRefused(`${src} no longer matches the plan: render again and review it`);
     }
@@ -213,7 +270,7 @@ async function executeSteps(
 }
 
 async function writeAccountFile(
-  file: NonNullable<Plan["steps"][number]["file"]>, input: Buffer, runner: CommandRunner, commands: string[][],
+  file: FileStep, input: Buffer, runner: CommandRunner, commands: string[][],
 ): Promise<number> {
   const uid = await runner.accountUid(file.owner ?? "");
   if (!Number.isSafeInteger(uid) || uid <= 0) throw new ApplyRefused("the file owner must be a non-root account");

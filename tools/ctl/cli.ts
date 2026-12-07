@@ -1,7 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { readFile, realpath, rm, stat } from "node:fs/promises";
 import { basename, dirname, join, relative, isAbsolute, resolve } from "node:path";
-import { applyPlan, ApplyRefused, checkFreshAccountHome, type CommandRunner } from "./apply.js";
+import { applyPlan, ApplyRefused, checkFreshAccountHome, readMigrationSecret, type CommandRunner } from "./apply.js";
 import { ConfigError, parseConfig, PERSON_NAME, type RawConfig, type ResolvedConfig } from "../../server/people/config.js";
 import type { Detected, Detector } from "./detect.js";
 import { sharedLayout } from "../../server/people/isolation/same-user.js";
@@ -87,6 +87,7 @@ const ACCOUNT_COMMAND_PATH = "/usr/sbin:/usr/bin:/sbin:/bin";
 
 export const spawnRunner: CommandRunner = {
   checkAccountHome: checkFreshAccountHome,
+  readMigrationSecret,
   accountUid: (name) => new Promise((resolve, reject) => {
     execFile("id", ["-u", "--", name], { env: { PATH: ACCOUNT_COMMAND_PATH }, timeout: 5000 }, (error, stdout) => {
       if (error) reject(new Error("could not resolve the target account UID"));

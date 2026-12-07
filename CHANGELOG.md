@@ -10,6 +10,7 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 - The CLI writes account-owned staged units and password files as the destination user. The reviewed
   `password --apply` operation installs only the password file without restarting the daemon.
 - Account creation refuses homes that already exist or sit below an untrusted directory chain.
+- Migration validates the existing private password file and installs it under the target account without rendering it.
 
 ## [0.3.0] - 2026-12-06
 

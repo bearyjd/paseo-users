@@ -57,6 +57,7 @@ describe("root never writes through paths the account controls", () => {
     const reached: string[][] = [];
     const runner: CommandRunner = {
       checkAccountHome: async () => {},
+      readMigrationSecret: async () => { throw new Error("unexpected migration source"); },
       accountUid: async () => 1001,
       async run(argv) {
         if (isNpm(argv)) swapped = true; // the installer replaces .config/systemd/user with a symlink
@@ -114,6 +115,7 @@ describe("root never writes through paths the account controls", () => {
     };
     await expect(applyPlan(plan, out, {
       checkAccountHome,
+      readMigrationSecret: runner.readMigrationSecret.bind(runner),
       accountUid: runner.accountUid.bind(runner),
       run: runner.run.bind(runner),
     }, { isRoot: true })).rejects.toThrow("account home preflight refused");

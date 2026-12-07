@@ -54,7 +54,7 @@ need core work (`05`) and OS isolation (`03` §5). Until then the honest stateme
 | T20 | **Privileged provisioning follows account-controlled paths** | The CLI installs account-owned staged files under the destination UID during apply, revoke and password rotation. Both account modes create subdirectories as that account. Initial account creation requires an absent home under an existing, root-controlled directory chain. The execution and stdin boundary is covered by a fake runner in test/ctl/separate-review-fixes.test.ts. | Migration still moves and changes ownership of the original data as root. Its source checks are separate from the operations they guard. A disposable Debian container verified account-owned password and unit installation, ownership, modes, and staged bytes. Full systemd provisioning remains unverified for this change. |
 
 The CLI applies validated staged inputs from memory or a private snapshot (`tools/ctl/apply.ts`). The generated script lists privileged steps for review and runs only
-the user phase, which still reads the staging directory directly. Migration source paths and its privileged move and ownership changes remain outside the snapshot.
+the user phase, which still reads the staging directory directly. Migration reads the old password through held directory handles, validates the file, and sends the bytes to the target account. A disposable Debian container verified credential-only transfer and refusal of an overly permissive source. The privileged PASEO_HOME move and ownership changes remain outside this boundary.
 
 ## Non-goals (stated so nobody assumes them)
 
