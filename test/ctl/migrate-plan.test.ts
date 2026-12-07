@@ -6,7 +6,7 @@ import { createRegistry, type Step } from "../../server/people/isolation/index.j
 import { planHost, planMigrate, type Plan } from "../../tools/ctl/plan.js";
 import { renderPlan } from "../../tools/ctl/render.js";
 import { stepArgv } from "../../tools/ctl/shell.js";
-import { FakeRunner, rawCfg, tmp } from "./helpers.js";
+import { plannedCall, FakeRunner, rawCfg, tmp } from "./helpers.js";
 
 // Slice 4, RED phase: planMigrate (docs/12-separate-installs-plan.md section 5). The config describes the TARGET (ann is
 // unix-account + install separate, on the same port). The SOURCE is ann's shared layout (same-user strategy). Plans are
@@ -15,8 +15,7 @@ import { FakeRunner, rawCfg, tmp } from "./helpers.js";
 // Step ids this file expects (new steps first, then the slice 2 ids that are reused as they are):
 //   ann.stop-shared            unprivileged: stop and disable the shared unit (the operator's user manager)
 //   ann.guard-old-daemon-stopped  privileged, the FIRST privileged step: fails while the old daemon may still run
-//   ann.move-paseo-home        privileged: mv the old PASEO_HOME into the account
-//   ann.chown-paseo-home       privileged: chown -R it to the account
+//   ann.transfer-paseo-home        privileged coordinator: copy between the operator and account UIDs
 //   ann.carry-secret-env       privileged: install the existing password env file into the account, 0600
 //   ann.migrate-note           manual: provider logins start fresh, provider history stays behind
 
@@ -46,7 +45,7 @@ const PREFLIGHT_IDS = [
   "ann.guard-old-unit-home",
   "ann.guard-old-unit-env",
 ];
-const OLD_SIDE = ["ann.stop-shared", "ann.guard-old-daemon-stopped", ...PREFLIGHT_IDS, "ann.move-paseo-home", "ann.carry-secret-env", "ann.migrate-note"];
+const OLD_SIDE = ["ann.stop-shared", "ann.guard-old-daemon-stopped", ...PREFLIGHT_IDS, "ann.transfer-paseo-home", "ann.carry-secret-env", "ann.migrate-note"];
 
 const target = (extra: Record<string, unknown> = {}) => ({
   name: "ann",
@@ -66,7 +65,7 @@ const find = (p: Plan, id: string): Step => {
   return s;
 };
 const argvOf = (p: Plan, id: string): string[] => {
-  const a = stepArgv(find(p, id));
+  const a = plannedCall(find(p, id));
   if (!a) throw new Error(`step ${id} has no command`);
   return a;
 };
@@ -78,7 +77,7 @@ const idx = (p: Plan, id: string): number => {
 const GUARD = "ann.guard-old-daemon-stopped";
 const unitOf = (p: Plan) => find(p, "ann.unit").file?.content ?? "";
 /** Whether a step refers to the old PASEO_HOME or password file as an input. */
-const touchesOld = (s: Step): boolean => s.file?.migrationSecret?.path === OLD_ENV || (stepArgv(s) ?? []).some((a) => a === OLD_HOME || a === OLD_ENV);
+const touchesOld = (s: Step): boolean => s.file?.migrationSecret?.path === OLD_ENV || (plannedCall(s) ?? []).some((a) => a === OLD_HOME || a === OLD_ENV);
 
 describe("planMigrate refuses (fails closed) unless the person is separate", () => {
   it("refuses a same-user person: there is nothing to migrate to", () => {
@@ -169,7 +168,7 @@ describe("planMigrate: what the plan describes", () => {
 
   it("honours unixAccountHomeBase and a homeBase of the old layout", () => {
     const p = planMigrate(config([target()], { unixAccountHomeBase: "/srv/people", homeBase: "/srv/old-people" }), "ann");
-    const mv = argvOf(p, "ann.move-paseo-home");
+    const mv = argvOf(p, "ann.transfer-paseo-home");
     expect(mv.at(-2)).toBe("/srv/old-people/ann");
     expect(mv.at(-1)).toBe("/srv/people/acct-ann/.paseo-daemon");
     expect(find(p, "ann.carry-secret-env").file).toMatchObject({ path: "/srv/people/acct-ann/.paseo-daemon.env", migrationSecret: { path: "/srv/old-people/ann.env" } });
@@ -327,7 +326,7 @@ describe("planMigrate: the guard makes moving PASEO_HOME impossible while the ol
   });
 
   it("runs before the account is created and before anything moves", () => {
-    for (const id of ["ann.useradd", "ann.move-paseo-home", "ann.chown-paseo-home", "ann.carry-secret-env", "ann.enable"]) {
+    for (const id of ["ann.useradd", "ann.transfer-paseo-home", "ann.carry-secret-env", "ann.enable"]) {
       expect(idx(plan, GUARD), id).toBeLessThan(idx(plan, id));
     }
   });
@@ -336,7 +335,7 @@ describe("planMigrate: the guard makes moving PASEO_HOME impossible while the ol
     const g = idx(plan, GUARD);
     const readers = plan.steps.filter((s) => !["ann.stop-shared", GUARD].includes(s.id) && touchesOld(s));
     expect(readers.map((s) => s.id).sort()).toEqual(
-      ["ann.carry-secret-env", "ann.move-paseo-home", "ann.guard-old-home-link", "ann.guard-old-home-dir", "ann.guard-old-env-link", "ann.guard-old-env-file", "ann.guard-old-hardlinks"].sort(),
+      ["ann.carry-secret-env", "ann.transfer-paseo-home", "ann.guard-old-home-link", "ann.guard-old-home-dir", "ann.guard-old-env-link", "ann.guard-old-env-file", "ann.guard-old-hardlinks"].sort(),
     );
     for (const s of readers) {
       expect(s.privileged, s.id).toBe(true);
@@ -365,7 +364,7 @@ describe("planMigrate: the guard makes moving PASEO_HOME impossible while the ol
     expect(runner.calls).toEqual([["systemctl", "--user", "disable", "--now", OLD_UNIT]]);
   });
 
-  it("user phase then root phase: the guard runs first in the root phase, then the move, chown and the rest, in plan order", async () => {
+  it("user phase then root phase: the guard runs first in the root phase, then the data transfer and the rest, in plan order", async () => {
     const out = await tmp();
     await renderPlan(plan, out);
     const runner = new FakeRunner();
@@ -378,69 +377,45 @@ describe("planMigrate: the guard makes moving PASEO_HOME impossible while the ol
     const at = (id: string) => order.indexOf(JSON.stringify(argvOf(plan, id)));
     expect(at(GUARD)).toBe(0);
     expect(at("ann.useradd")).toBeGreaterThan(at(GUARD));
-    expect(at("ann.move-paseo-home")).toBeGreaterThan(at("ann.account-home"));
-    expect(at("ann.chown-paseo-home")).toBeGreaterThan(at("ann.move-paseo-home"));
-    expect(at("ann.enable")).toBeGreaterThan(at("ann.chown-paseo-home"));
+    expect(at("ann.transfer-paseo-home")).toBeGreaterThan(at("ann.account-home"));
+    expect(at("ann.enable")).toBeGreaterThan(at("ann.transfer-paseo-home"));
     expect(r.executed.filter((id) => plan.steps.find((s) => s.id === id)?.privileged !== true)).toEqual([]);
   });
 
-  it("a failing move stops everything after it: no chown, no env copy, no daemon start", async () => {
+  it("a failing transfer stops before the credential copy and daemon start", async () => {
     const out = await tmp();
     await renderPlan(plan, out);
-    const mv = JSON.stringify(argvOf(plan, "ann.move-paseo-home"));
+    const mv = JSON.stringify(argvOf(plan, "ann.transfer-paseo-home"));
     const runner = new FakeRunner((argv) => JSON.stringify(argv) === mv);
     const r = await applyPlan(plan, out, runner, { isRoot: true });
     expect(r.ok).toBe(false);
-    expect(r.failed?.id).toBe("ann.move-paseo-home");
+    expect(r.failed?.id).toBe("ann.transfer-paseo-home");
     const ran = new Set(runner.calls.map((a) => JSON.stringify(a)));
-    for (const id of ["ann.chown-paseo-home", "ann.carry-secret-env", "ann.daemon-reload", "ann.enable", "ann.install-paseo"]) {
+    for (const id of ["ann.carry-secret-env", "ann.daemon-reload", "ann.enable", "ann.install-paseo"]) {
       expect(ran.has(JSON.stringify(argvOf(plan, id))), id).toBe(false);
     }
   });
 });
 
-describe("planMigrate: moving PASEO_HOME", () => {
-  let plan: Plan;
-  beforeAll(() => {
-    plan = planMigrate(config(), "ann");
-  });
-  let mv: string[] = [];
-  let chown: string[] = [];
-  beforeAll(() => {
-    mv = argvOf(plan, "ann.move-paseo-home");
-    chown = argvOf(plan, "ann.chown-paseo-home");
+describe("planMigrate: transferring PASEO_HOME", () => {
+  const plan = planMigrate(config(), "ann");
+
+  it("describes a copy between accounts without emitting a privileged move or recursive chown", () => {
+    const step = find(plan, "ann.transfer-paseo-home");
+    expect(step).toMatchObject({
+      kind: "migration-home",
+      privileged: true,
+      migrationHome: { source: OLD_HOME, destination: NEW_HOME, account: "acct-ann" },
+    });
+    expect(stepArgv(step)).toBeUndefined();
+    expect(plan.steps.some((candidate) => ["mv", "chown"].includes(candidate.command?.[0] ?? ""))).toBe(false);
   });
 
-  it("is a privileged mv of the old home onto the new path, and never nests into an existing directory", () => {
-    expect(find(plan, "ann.move-paseo-home").privileged).toBe(true);
-    expect(mv[0]).toBe("mv");
-    expect(mv.at(-2)).toBe(OLD_HOME);
-    expect(mv.at(-1)).toBe(NEW_HOME);
-    // -T: the destination is the new PASEO_HOME itself. If something is already there, mv fails instead of nesting.
-    expect(mv.includes("-T") || mv.includes("--no-target-directory")).toBe(true);
-    expect(find(plan, "ann.move-paseo-home").description).toMatch(/UNVERIFIED/);
-  });
-
-  it("is ordered after the account home exists (the destination's parent)", () => {
-    expect(idx(plan, "ann.account-home")).toBeLessThan(idx(plan, "ann.move-paseo-home"));
-  });
-
-  it("is followed by a privileged recursive chown to the account that does not follow symlinks", () => {
-    expect(find(plan, "ann.chown-paseo-home").privileged).toBe(true);
-    expect(chown[0]).toBe("chown");
-    expect(chown.some((a) => a === "-R" || a === "--recursive")).toBe(true);
-    expect(chown.includes("-L") || chown.includes("-H")).toBe(false);
-    expect(chown.some((a) => /^acct-ann(:acct-ann)?$/.test(a))).toBe(true);
-    expect(chown.at(-1)).toBe(NEW_HOME);
-    expect(idx(plan, "ann.chown-paseo-home")).toBeGreaterThan(idx(plan, "ann.move-paseo-home"));
-    expect(find(plan, "ann.chown-paseo-home").description).toMatch(/UNVERIFIED/);
-  });
-
-  it("the move and the chown come before any account code runs, and before the daemon starts", () => {
-    for (const id of ["ann.move-paseo-home", "ann.chown-paseo-home"]) {
-      for (const later of ["ann.local-dir", "ann.npm-prefix", "ann.install-paseo", "ann.install-claude", "ann.daemon-reload", "ann.enable"]) {
-        expect(idx(plan, id), `${id} before ${later}`).toBeLessThan(idx(plan, later));
-      }
+  it("transfers data after account creation and before installers and service startup", () => {
+    const transfer = idx(plan, "ann.transfer-paseo-home");
+    expect(transfer).toBeGreaterThan(idx(plan, "ann.account-home"));
+    for (const later of ["ann.install-paseo", "ann.daemon-reload", "ann.enable"]) {
+      expect(transfer, later).toBeLessThan(idx(plan, later));
     }
   });
 });
@@ -472,6 +447,7 @@ describe("planMigrate: carrying the existing password across", () => {
     const runner = new FakeRunner();
     await expect(applyPlan(plan, out, {
       checkAccountHome: runner.checkAccountHome.bind(runner),
+      transferMigrationHome: runner.transferMigrationHome.bind(runner),
       accountUid: runner.accountUid.bind(runner),
       readMigrationSecret: async () => Buffer.from("PASEO_PASSWORD=synthetic migration password\nOTHER_SETTING=example\n"),
       run: runner.run.bind(runner),

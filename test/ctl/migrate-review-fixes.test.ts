@@ -4,8 +4,7 @@ import { ConfigError, parseConfig, type ResolvedConfig } from "../../server/peop
 import type { Step } from "../../server/people/isolation/index.js";
 import { planMigrate, type Plan } from "../../tools/ctl/plan.js";
 import { renderPlan } from "../../tools/ctl/render.js";
-import { stepArgv } from "../../tools/ctl/shell.js";
-import { FakeRunner, rawCfg, tmp } from "./helpers.js";
+import { plannedCall, FakeRunner, rawCfg, tmp } from "./helpers.js";
 
 // Review fixes for planMigrate. Plans are data; apply runs through FakeRunner. Nothing here touches a host and none of the
 // commands has been run on one (UNVERIFIED).
@@ -33,7 +32,7 @@ const idx = (p: Plan, id: string): number => {
   return i;
 };
 const find = (p: Plan, id: string): Step => p.steps[idx(p, id)] as Step;
-const argvOf = (p: Plan, id: string): string[] => stepArgv(find(p, id)) ?? [];
+const argvOf = (p: Plan, id: string): string[] => plannedCall(find(p, id)) ?? [];
 
 describe("planMigrate refuses a source that is the operator's own home", () => {
   it("refuses when the old PASEO_HOME would be userHome itself (homeBase is the parent of userHome)", () => {
@@ -59,7 +58,7 @@ describe("planMigrate refuses a source that is the operator's own home", () => {
 
 describe("planMigrate: root preflight on the old layout, before anything is changed", () => {
   const plan = planMigrate(config(), "ann");
-  const BEFORE = ["ann.useradd", "ann.lock-password", "ann.account-home", "ann.move-paseo-home", "ann.chown-paseo-home", "ann.carry-secret-env", "ann.enable"];
+  const BEFORE = ["ann.useradd", "ann.lock-password", "ann.account-home", "ann.transfer-paseo-home", "ann.carry-secret-env", "ann.enable"];
   const PREFLIGHT: [string, string[]][] = [
     ["ann.guard-old-home-link", ["test", "!", "-L", OLD_HOME]],
     ["ann.guard-old-home-dir", ["test", "-d", OLD_HOME]],

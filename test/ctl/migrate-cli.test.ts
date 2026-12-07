@@ -6,7 +6,7 @@ import type { Step } from "../../server/people/isolation/index.js";
 import { planMigrate, type Plan } from "../../tools/ctl/plan.js";
 import { stepArgv } from "../../tools/ctl/shell.js";
 import { sandbox, writeJson, type Sandbox } from "./cli-helpers.js";
-import { BASE, FakeRunner } from "./helpers.js";
+import { BASE, FakeRunner, plannedCall } from "./helpers.js";
 
 // Slice 4, RED phase: `paseo-users migrate <name>` (docs/12-separate-installs-plan.md section 5, docs/13-cli.md).
 // Everything runs against fakes and temp directories. Nothing is executed on a host, and nothing here is verified on one.
@@ -86,7 +86,7 @@ describe("migrate <name>: render and review, apply nothing", () => {
     expect(await readFile(s.configFile, "utf8")).toBe(before);
     const out = join(s.stateRoot, "migrate-ann");
     expect(JSON.parse(await readFile(join(out, "plan.json"), "utf8"))).toEqual(JSON.parse(JSON.stringify(expected())));
-    expect(await readFile(join(out, "apply.sh"), "utf8")).toContain("ann.move-paseo-home");
+    expect(await readFile(join(out, "apply.sh"), "utf8")).toContain("ann.transfer-paseo-home");
     expect(((await stat(out)).mode & 0o777)).toBe(0o700);
     expect(r.out).toMatch(/Nothing was applied|host was not changed/i);
     expect(r.out).toContain("ann.stop-shared");
@@ -129,7 +129,7 @@ describe("migrate <name>: render and review, apply nothing", () => {
     expect(rootLines.length).toBeGreaterThan(3);
     const firstRoot = rootLines[0] as readonly [string, number];
     expect(lines[firstRoot[1] - 1]).toContain(`# ${GUARD}:`);
-    const mv = lines.findIndex((l) => l.startsWith("# [root] ") && l.includes("mv") && l.includes(OLD_HOME));
+    const mv = lines.findIndex((l) => l.startsWith("# [root] ") && l.includes("streams data"));
     expect(mv).toBeGreaterThan(firstRoot[1]);
     // The stop is the one command of the user phase.
     const userLines = lines.filter((l) => !l.startsWith("#") && l.includes("systemctl"));
@@ -243,15 +243,14 @@ describe("migrate <name> --apply", () => {
     const r = await s.run(["migrate", "ann", "--apply", ...YES], { isRoot: () => true });
     expect(r.code, r.err).toBe(0);
     const plan: Plan = expected();
-    const rootIds = plan.steps.filter((x: Step) => x.privileged && stepArgv(x)).map((x: Step) => x.id);
+    const rootIds = plan.steps.filter((x: Step) => x.privileged && plannedCall(x)).map((x: Step) => x.id);
     expect(rootIds[0]).toBe(GUARD);
     expect(s.runner.calls[0]).toEqual(guardArgv());
     expect(s.runner.calls).toHaveLength(rootIds.length + 6); // The unit and password installs each use four account commands.
     const ran = s.runner.calls.map((a) => JSON.stringify(a));
-    const pos = (id: string) => ran.indexOf(JSON.stringify(stepArgv(plan.steps.find((x: Step) => x.id === id) as Step)));
-    expect(pos("ann.move-paseo-home")).toBeGreaterThan(pos(GUARD));
-    expect(pos("ann.chown-paseo-home")).toBeGreaterThan(pos("ann.move-paseo-home"));
-    expect(pos("ann.enable")).toBeGreaterThan(pos("ann.chown-paseo-home"));
+    const pos = (id: string) => ran.indexOf(JSON.stringify(plannedCall(plan.steps.find((x: Step) => x.id === id) as Step)));
+    expect(pos("ann.transfer-paseo-home")).toBeGreaterThan(pos(GUARD));
+    expect(pos("ann.enable")).toBeGreaterThan(pos("ann.transfer-paseo-home"));
     expect(s.runner.calls.some((a) => a.includes("--user") && a[0] === "systemctl" && a.includes("disable"))).toBe(false);
   });
 

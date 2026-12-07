@@ -172,6 +172,7 @@ describe("account commands do not inherit the operator's working directory", () 
     const checks: boolean[] = [];
     const r = await applyPlan(plan, out, {
       checkAccountHome: async () => {},
+      transferMigrationHome: async () => { throw new Error("unexpected migration transfer"); },
       readMigrationSecret: async () => { throw new Error("unexpected migration source"); },
       accountUid: async () => 1234,
       async run(argv, { cwd, input }) {
@@ -199,6 +200,7 @@ describe("account commands do not inherit the operator's working directory", () 
     const runner = new FakeRunner();
     const result = await applyPlan(plan, out, {
       checkAccountHome: async () => {},
+      transferMigrationHome: async () => { throw new Error("unexpected migration transfer"); },
       readMigrationSecret: async () => { throw new Error("unexpected migration source"); },
       accountUid: async () => 0,
       run: runner.run.bind(runner),

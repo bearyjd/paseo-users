@@ -1,5 +1,13 @@
 import type { Person, ResolvedConfig } from "../config.js";
 
+export interface MigrationHomeTransfer {
+  source: string;
+  operatorHome: string;
+  destination: string;
+  account: string;
+  accountHome: string;
+}
+
 /**
  * One unit of work in a plan. The planner only describes steps; nothing here executes anything.
  * `apply.ts` is the single place where steps become commands, and it only does so through an injected runner.
@@ -7,13 +15,14 @@ import type { Person, ResolvedConfig } from "../config.js";
 export interface Step {
   id: string;
   description: string;
-  kind: "command" | "file" | "dir" | "manual";
+  kind: "command" | "file" | "dir" | "migration-home" | "manual";
   /** argv, never a shell string. */
   command?: string[];
   /** True when the step needs root. Unprivileged steps must NOT run as root (they would create root-owned files). */
   privileged?: boolean;
   /** Fresh account home that the CLI must verify before this privileged creation. */
   createsAccountHome?: string;
+  migrationHome?: MigrationHomeTransfer;
   file?: {
     /** Absolute destination on the target host. */
     path: string;

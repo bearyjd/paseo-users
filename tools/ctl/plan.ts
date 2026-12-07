@@ -179,11 +179,11 @@ export function personStepFilter(plan: Plan, name: string): (stepId: string) => 
 /**
  * Moving a person from the shared layout (same-user) to their own account and installs, on the SAME port.
  * The config describes the TARGET (unix-account, install separate); the SOURCE is the person's same-user layout. Describes
- * only: nothing runs here, and none of it has been run on a real host (UNVERIFIED). Never rotates the password.
+ * only. The data copy is exercised in a disposable container. A complete migration with a real daemon is unverified.
  *
  * apply runs the unprivileged and the privileged steps in separate invocations, in either order. So the plan cannot rely
  * on the stop having happened when the root phase starts: the first privileged step is a guard that fails while the old
- * daemon may still run, and apply stops at the first failure, so no account, move or copy can follow a failed guard.
+ * daemon may still run, and apply stops at the first failure, so no account creation or transfer can follow a failed guard.
  */
 export function planMigrate(ctx: ResolvedConfig, name: string, registry: IsolationRegistry = defaultRegistry): Plan {
   const person = ctx.people.find((p) => p.name === name);
@@ -208,7 +208,7 @@ export function planMigrate(ctx: ResolvedConfig, name: string, registry: Isolati
   for (const id of new Set(person.providers.filter((id, i) => person.providers.indexOf(id) !== i))) {
     targetIssues.push(`${name}: duplicate provider "${id}"`);
   }
-  // The account name goes straight into useradd, chown and every runuser step, so it is checked as parseConfig checks it.
+  // The account name goes straight into useradd and runuser, so it is checked as parseConfig checks it.
   if (person.unixAccount === undefined || !UNIX_NAME.test(person.unixAccount)) {
     targetIssues.push(`${name}: unixAccount must be a portable POSIX user name, got ${person.unixAccount === undefined ? "none" : `"${person.unixAccount}"`}`);
   } else if (person.unixAccount === "root") {
@@ -222,7 +222,7 @@ export function planMigrate(ctx: ResolvedConfig, name: string, registry: Isolati
   const next = accountLayout(person, ctx);
   const root = (s: Omit<Step, "privileged">): Step => ({ ...s, privileged: true });
 
-  // Fail closed before any step exists: the source is moved and chowned as root, so it must be a directory of its own and
+  // Fail closed before any step exists: the source is copied to a separate account, so it must be a directory of its own and
   // never the operator's home (a homeBase that is the parent of userHome would make `ann`'s home be userHome itself).
   const inside = (parent: string, child: string) => {
     const rel = posix.relative(parent, child);
@@ -239,7 +239,7 @@ export function planMigrate(ctx: ResolvedConfig, name: string, registry: Isolati
   if (ctx.homeBase === ctx.userHome) {
     throw new ConfigError([`${n}: homeBase ${ctx.homeBase} is userHome itself, so the old PASEO_HOME ${old.home} would be an ordinary directory of your own home. Choose another homeBase`]);
   }
-  // mv and chown take the whole source to the new account. Anything the host keeps using that lies inside it would go along.
+  // Anything the operator keeps using that lies inside this source would be copied across the account boundary.
   const operatorPaths: [string, string][] = [["paseoBinary", ctx.paseoBinary]];
   for (const entry of (ctx.environmentPath ?? "").split(":")) {
     if (entry === "") continue;
@@ -249,7 +249,7 @@ export function planMigrate(ctx: ResolvedConfig, name: string, registry: Isolati
   for (const [label, path] of operatorPaths) {
     for (const [what, source] of [["PASEO_HOME", old.home], ["env file", old.envFile]] as const) {
       if (inside(source, path)) {
-        throw new ConfigError([`${n}: ${label} ${path} is inside the old ${what} ${source}, which migrate moves and gives to ${next.account}; the host would lose it. Move it out first or choose another homeBase`]);
+        throw new ConfigError([`${n}: ${label} ${path} is inside the old ${what} ${source}, which migrate would copy to ${next.account}. Move it out first or choose another homeBase`]);
       }
     }
   }
@@ -280,21 +280,21 @@ export function planMigrate(ctx: ResolvedConfig, name: string, registry: Isolati
   const envLine = `EnvironmentFile=${old.envFile}`;
   const pre = (id: string, description: string, command: string[]): Step =>
     root({ id: `${n}.guard-old-${id}`, description: `${description} (UNVERIFIED on a real host)`, kind: "command", command });
-  // Every directory above the old PASEO_HOME, from the top (not "/"): a symbolic link in any of them would let mv and chown
+  // Every directory above the old PASEO_HOME, from the top (not "/"): a symbolic link in any of them would let the transfer
   // follow it to somewhere else, while the checks on the final component below would still pass. find does not follow
   // links by default, so -type l matches a link at a start path itself, and -exec false makes find exit non-zero for it.
   const parents: string[] = [];
   for (let d = posix.dirname(old.home); d !== "/" && d !== "."; d = posix.dirname(d)) parents.unshift(d);
   const preflight: Step[] = [
-    pre("parents", `Refuse to continue if any directory above ${old.home} (${parents.join(", ")}) is a symbolic link: mv and chown would follow it to somewhere else, and the checks on ${old.home} itself would not notice. If one is a link on your host, set homeBase to the real path`, ["find", ...parents, "-maxdepth", "0", "-type", "l", "-exec", "false", "{}", "+"]),
+    pre("parents", `Refuse to continue if any directory above ${old.home} (${parents.join(", ")}) is a symbolic link: the copy would follow it to somewhere else, and the checks on ${old.home} itself would not notice. If one is a link on your host, set homeBase to the real path`, ["find", ...parents, "-maxdepth", "0", "-type", "l", "-exec", "false", "{}", "+"]),
     pre("unit-disabled", `Refuse to continue while ${old.unit} is still enabled (${wants} exists): a unit that is starting or waiting to restart has no ${old.home}/paseo.pid yet, and an enabled one would start a second daemon at the next login or boot. Run the unprivileged ${old.unit} stop first`, ["test", "!", "-L", wants]),
-    pre("home-link", `Refuse to continue if ${old.home} is a symbolic link (mv would move the link and leave the data behind)`, ["test", "!", "-L", old.home]),
+    pre("home-link", `Refuse to continue if ${old.home} is a symbolic link (the transfer requires the original directory)`, ["test", "!", "-L", old.home]),
     pre("home-dir", `Refuse to continue unless ${old.home} exists as a directory, so a wrong homeBase or an already migrated person fails before the account is created`, ["test", "-d", old.home]),
     pre("env-link", `Refuse to continue if ${old.envFile} is a symbolic link (migrate requires the original regular file)`, ["test", "!", "-L", old.envFile]),
     pre("env-file", `Refuse to continue unless ${old.envFile} exists as a regular file, so the password copy cannot fail after the move`, ["test", "-f", old.envFile]),
     pre(
       "hardlinks",
-      `Refuse to continue if anything under ${old.home} other than a directory has more than one hard link: chown changes the inode, so a link to a file outside the home would hand that file to ${next.account}. find exits non-zero when the -exec + command fails; a race with a running process is not closed (the daemon is stopped by the guard above)`,
+      `Refuse to continue if anything under ${old.home} other than a directory has more than one hard link: a link to a file outside the home could copy unrelated data to ${next.account}. find exits non-zero when the -exec + command fails`,
       ["find", old.home, "!", "-type", "d", "-links", "+1", "-exec", "false", "{}", "+"],
     ),
     pre(
@@ -302,11 +302,11 @@ export function planMigrate(ctx: ResolvedConfig, name: string, registry: Isolati
       `Refuse to continue unless the old unit ${unitFile} has the line ${listenLine}: the person keeps the SAME port, so the port in your config must be the one the shared daemon listens on now, or every saved connection breaks. If it fails, set the port in the config to the old one (paseo-users add ${n} --separate ... --port <old port>) and render again`,
       ["grep", "-q", "-x", "-F", "-e", listenLine, "--", unitFile],
     ),
-    // The port line alone does not tie the unit to the paths mv, chown and install take: with a wrong homeBase, an unrelated
+    // The port line alone does not tie the unit to the paths that the transfer and credential install use: with a wrong homeBase, an unrelated
     // ann/ and ann.env that happen to exist would pass every guard above. The unit the shared layout renders names both.
     pre(
       "unit-home",
-      `Refuse to continue unless the old unit ${unitFile} has the line ${homeLine}: the directory this plan moves and gives to ${next.account} must be the PASEO_HOME the shared daemon really uses, not another directory that happens to be called ${n} (a wrong homeBase). It does not check that the directory looks like a PASEO_HOME`,
+      `Refuse to continue unless the old unit ${unitFile} has the line ${homeLine}: the directory this plan copies to ${next.account} must be the PASEO_HOME the shared daemon really uses, not another directory that happens to be called ${n} (a wrong homeBase). It does not check that the directory looks like a PASEO_HOME`,
       ["grep", "-q", "-x", "-F", "-e", homeLine, "--", unitFile],
     ),
     pre(
@@ -320,19 +320,16 @@ export function planMigrate(ctx: ResolvedConfig, name: string, registry: Isolati
       ["test", "!", "-e", next.accountHome],
     ),
   ];
-  const move = root({
-    id: `${n}.move-paseo-home`,
+  const transfer = root({
+    id: `${n}.transfer-paseo-home`,
     description:
-      `Move ${n}'s PASEO_HOME ${old.home} to ${next.home} (keeps their sessions, projects, server identity and password). ` +
-      `-T makes the destination the new PASEO_HOME itself: if it exists, mv fails instead of nesting (UNVERIFIED on a real host)`,
-    kind: "command",
-    command: ["mv", "-T", old.home, next.home],
-  });
-  const chown = root({
-    id: `${n}.chown-paseo-home`,
-    description: `Give ${next.account} ownership of the moved PASEO_HOME, recursively, without following symbolic links (UNVERIFIED on a real host)`,
-    kind: "command",
-    command: ["chown", "-R", "-h", `${next.account}:${next.account}`, next.home],
+      `Copy ${n}'s stopped PASEO_HOME ${old.home} to ${next.home}. The operator reads the source and ${next.account} writes the copy. ` +
+      `The old directory stays intact for verification (UNVERIFIED with a real Paseo daemon)`,
+    kind: "migration-home",
+    migrationHome: {
+      source: old.home, operatorHome: ctx.userHome, destination: next.home,
+      account: next.account, accountHome: next.accountHome,
+    },
   });
   const carry = root({
     id: `${n}.carry-secret-env`,
@@ -349,23 +346,22 @@ export function planMigrate(ctx: ResolvedConfig, name: string, registry: Isolati
     id: `${n}.migrate-note`,
     description:
       `MANUAL: ${n}'s provider logins start fresh in ${next.account}: log in again to each provider (see the ${n}.login-* steps). ` +
-      `Your own provider history and logins stay behind and are not copied. When you are satisfied, delete ${old.envFile} (it still holds ` +
+      `Your own provider history and logins stay behind and are not copied. When you are satisfied, remove the old data at ${old.home}, delete ${old.envFile} (it still holds ` +
       `the working password) and the old unit ${unitFile}, then run systemctl --user daemon-reload. UNVERIFIED on a real host.`,
     kind: "manual",
   };
 
-  // The account and installs are the slice 2 steps, minus a fresh PASEO_HOME (mv would nest the old one inside it) and
+  // The account and installs are the slice 2 steps, minus a fresh PASEO_HOME (the transfer creates it) and
   // minus a rendered password (the existing one is carried across instead).
   const fresh = strategy.plan(person, ctx).filter((s) => s.id !== `${n}.paseo-home` && s.id !== `${n}.secret-env`);
   const steps: Step[] = [stop, guard, ...preflight];
   for (const s of fresh) {
     steps.push(s);
-    // The move needs the account home to exist, and both moves come before any account code runs.
-    if (s.id === `${n}.account-home`) steps.push(move, chown);
+    if (s.id === `${n}.account-home`) steps.push(transfer);
     if (s.id === `${n}.guard-secret-env`) steps.push(carry);
   }
   steps.push(note);
-  for (const id of [move.id, chown.id, carry.id]) {
+  for (const id of [transfer.id, carry.id]) {
     if (!steps.some((s) => s.id === id)) throw new Error(`${n}: the account plan has no place for ${id}`);
   }
 

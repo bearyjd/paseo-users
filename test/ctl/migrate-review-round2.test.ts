@@ -6,9 +6,8 @@ import { ConfigError, parseConfig, type ResolvedConfig } from "../../server/peop
 import type { Step } from "../../server/people/isolation/index.js";
 import { planMigrate, type Plan } from "../../tools/ctl/plan.js";
 import { renderPlan } from "../../tools/ctl/render.js";
-import { stepArgv } from "../../tools/ctl/shell.js";
 import { sandbox, writeJson, type Sandbox } from "./cli-helpers.js";
-import { BASE, FakeRunner, rawCfg, tmp } from "./helpers.js";
+import { BASE, FakeRunner, plannedCall, rawCfg, tmp } from "./helpers.js";
 
 // Review round 2 for planMigrate and `migrate`. Plans are data; apply runs through FakeRunner and nothing here touches a
 // host. None of the commands has been run on a real host (UNVERIFIED).
@@ -16,7 +15,7 @@ import { BASE, FakeRunner, rawCfg, tmp } from "./helpers.js";
 const YES = ["--yes", "--i-understand-this-changes-the-host"];
 const PID_GUARD = "ann.guard-old-daemon-stopped";
 const OLD_UNIT_FILE = "/home/tester/.config/systemd/user/paseo-ann.service";
-const BEFORE_HOST_CHANGES = ["ann.useradd", "ann.lock-password", "ann.account-home", "ann.move-paseo-home", "ann.chown-paseo-home", "ann.carry-secret-env", "ann.enable"];
+const BEFORE_HOST_CHANGES = ["ann.useradd", "ann.lock-password", "ann.account-home", "ann.transfer-paseo-home", "ann.carry-secret-env", "ann.enable"];
 
 const target = (extra: Record<string, unknown> = {}) => ({
   name: "ann",
@@ -36,7 +35,7 @@ const idx = (p: Plan, id: string): number => {
   return i;
 };
 const find = (p: Plan, id: string): Step => p.steps[idx(p, id)] as Step;
-const argvOf = (p: Plan, id: string): string[] => stepArgv(find(p, id)) ?? [];
+const argvOf = (p: Plan, id: string): string[] => plannedCall(find(p, id)) ?? [];
 
 /** The root phase alone with `id` failing: nothing that changes the host may run afterwards. */
 async function expectStopsBeforeHost(plan: Plan, id: string) {
@@ -273,7 +272,7 @@ describe("finding 7: a failure after the move says what state is left and what t
     const r = await s.run(["migrate", "ann", "--apply", ...YES], { isRoot: () => true, runner });
     expect(r.code).toBe(1);
     expect(r.err).toContain("FAILED at ann.install-paseo");
-    expect(r.err).toMatch(/already moved/);
+    expect(r.err).toMatch(/already in the new account/);
     expect(r.err).toMatch(/not resumable|cannot be resumed|will not resume/i);
     expect(r.err).toContain(join(s.stateRoot, "migrate-ann", "apply.sh"));
     for (const id of ["ann.install-claude", "ann.install-codex", "ann.enable"]) expect(r.err, id).toContain(id);
@@ -288,6 +287,6 @@ describe("finding 7: a failure after the move says what state is left and what t
     expect(r.code).toBe(1);
     expect(r.err).toContain("FAILED at ann.guard-old-home-dir");
     expect(r.err).toMatch(/already migrated/);
-    expect(r.err).not.toMatch(/already moved/);
+    expect(r.err).not.toMatch(/already in the new account/);
   });
 });

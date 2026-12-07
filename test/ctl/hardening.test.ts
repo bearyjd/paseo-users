@@ -57,6 +57,7 @@ describe("root never writes through paths the account controls", () => {
     const reached: string[][] = [];
     const runner: CommandRunner = {
       checkAccountHome: async () => {},
+      transferMigrationHome: async () => { throw new Error("unexpected migration transfer"); },
       readMigrationSecret: async () => { throw new Error("unexpected migration source"); },
       accountUid: async () => 1001,
       async run(argv) {
@@ -115,6 +116,7 @@ describe("root never writes through paths the account controls", () => {
     };
     await expect(applyPlan(plan, out, {
       checkAccountHome,
+      transferMigrationHome: runner.transferMigrationHome.bind(runner),
       readMigrationSecret: runner.readMigrationSecret.bind(runner),
       accountUid: runner.accountUid.bind(runner),
       run: runner.run.bind(runner),
