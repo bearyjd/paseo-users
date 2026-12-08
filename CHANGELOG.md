@@ -9,6 +9,8 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
   unit locations. Other accounts and unavailable user managers show unknown.
 - People settings compares a shared service’s installed unit file with the CLI plan and reports differences or an
   unavailable comparison without exposing the file contents.
+- The shared configuration store can bind a change to a configuration revision (SHA-256 of the file bytes) and
+  refuse a stale confirmation under the configuration lock. No RPC uses it yet; People settings remains read-only.
 
 ### Changed
 - Documented a disposable Ubuntu systemd run of the current CLI covering separate provisioning, migration,

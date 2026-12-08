@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { chmod, mkdir, open, readFile, rename, stat, unlink } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -82,21 +82,54 @@ export async function withConfigLock<T>(path: string, action: () => Promise<T>, 
   }
 }
 
-export async function readRawConfig(path: string): Promise<RawConfig> {
-  let text: string;
+/** The configuration and a revision: the SHA-256 of the exact file bytes, so any edit changes it. */
+export interface ConfigSnapshot {
+  raw: RawConfig;
+  revision: string;
+}
+
+export async function readConfigSnapshot(path: string): Promise<ConfigSnapshot> {
+  let bytes: Buffer;
   try {
-    text = await readFile(path, "utf8");
+    bytes = await readFile(path);
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") {
       throw missingConfig(path);
     }
     throw e;
   }
+  let raw: RawConfig;
   try {
-    return JSON.parse(text) as RawConfig;
+    raw = JSON.parse(bytes.toString("utf8")) as RawConfig;
   } catch {
     throw new UsageError(`${path} is not valid JSON`);
   }
+  return { raw, revision: createHash("sha256").update(bytes).digest("hex") };
+}
+
+export async function readRawConfig(path: string): Promise<RawConfig> {
+  return (await readConfigSnapshot(path)).raw;
+}
+
+/**
+ * Confirm a previewed change. Under the configuration lock, re-read the file and refuse when its revision is not the
+ * one the preview was built from; otherwise let `change` return the new configuration and replace the file atomically.
+ * The error names no file contents.
+ */
+export async function applyAtRevision(
+  path: string,
+  expectedRevision: string,
+  change: (current: RawConfig) => RawConfig | Promise<RawConfig>,
+  ownDir: boolean,
+): Promise<string> {
+  return withConfigLock(path, async () => {
+    const current = await readConfigSnapshot(path);
+    if (current.revision !== expectedRevision) {
+      throw new UsageError("the configuration changed since the preview: review it again before confirming");
+    }
+    await writeRawConfig(path, await change(current.raw), ownDir);
+    return (await readConfigSnapshot(path)).revision;
+  });
 }
 
 /**

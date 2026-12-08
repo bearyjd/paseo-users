@@ -45,7 +45,8 @@ not looked into.
 - **Shared configuration.** The CLI uses `server/people/` for config validation, storage, the provider catalog and
   isolation strategies. These modules use Node built-ins and `zod`. The planner, renderer and apply code live in
   `tools/ctl`. CLI edits use `withConfigLock` in the shared store. Future People writes must use that same lock
-  around reading the revision, checking the preview and replacing the file. Revision-bound previews are planned. Any plugin process runner must
+  around reading the revision, checking the preview and replacing the file. `applyAtRevision` in the shared store does this: the revision is the SHA-256 of the file bytes, and a stale
+  confirmation is refused without writing (`test/ctl/config-revision.test.ts`). No RPC calls it yet. Any plugin process runner must
   keep command output out of the plugin log.
 
 ## 3. Phases
