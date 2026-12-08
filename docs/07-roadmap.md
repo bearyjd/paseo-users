@@ -30,9 +30,9 @@ security boundaries for each approach.
    [systemd in disposable Ubuntu](12-separate-installs-plan.md#current-cli-with-systemd-in-disposable-ubuntu).
    Still to verify are a full host reboot, provider logins and agent turns with the current pins, native app
    connections, and migration of data that has been in real use.
-3. **Add read-only diagnostics.** Show verified service status and drift for shared people without exposing
-   environment values or file contents. Report unknown when the daemon cannot verify a service. See the
-   [People screen plan](16-admin-ui-plan.md).
+3. **Extend read-only diagnostics.** The unreleased People screen reads shared service state and reports systemd
+   reloads, drop-ins and unexpected unit locations. Comparing the installed unit with current CLI configuration
+   is planned. See the [People screen plan](16-admin-ui-plan.md).
 4. **Prepare the first configuration write.** Give the CLI and plugin one cross-process configuration lock.
    Bind each preview to the configuration revision and reject stale confirmations. Enable writes only once
    the backend can establish that the caller is the authenticated operator and distinguish that operator from

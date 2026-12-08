@@ -12,7 +12,7 @@ Paseo has one owner. Everyone who holds the daemon password is that owner, with 
 
 ## What the installed plugin does
 
-Its read-only calls report the plugin version and missing Paseo capabilities, and list people configured with the command line tool. Enforcement is `none`. Open People from Settings → Plugins → Paseo Users to view your default CLI configuration and refresh it after changes. Service status is shown as unknown. Installing it does not build or run the command line tool.
+Its read-only calls report the plugin version and missing Paseo capabilities, and list people configured with the command line tool. Enforcement is `none`. Open People from Settings → Plugins → Paseo Users to view your default CLI configuration and refresh it after changes. On Linux, shared people can show their user service state and systemd warnings. Other account modes show unknown. Installing it does not build or run the command line tool.
 
 ## Shared mode or separate mode
 
@@ -45,7 +45,7 @@ The account code is covered by unit tests. On an unpublished patched Paseo, admi
 Planned, with no dates:
 
 1. Verify separate mode across a reboot, provider logins, native app connections and migration with existing data.
-2. Add verified service status and drift checks to the People screen. Configuration changes require authenticated operator access and a preview tied to the current configuration. Steps that need root stay in a terminal.
+2. Expand the read-only checks to compare the installed unit with the CLI configuration. Configuration changes require authenticated operator access and a preview tied to the current configuration. Steps that need root stay in a terminal.
 3. One daemon with accounts: sign-in and account screens, then per-user limits on projects, sessions, terminals and files in Paseo itself. Developer accounts depend on this.
 4. Later: running each workspace in its own account or container, and single sign-on or passkeys.
 
@@ -58,7 +58,7 @@ Planned, with no dates:
 
 ## Data and permissions
 
-- The People call reads the default command line tool configuration and returns names, modes and configured ports. The plugin writes no files, makes no network calls and sends nothing to agents or providers.
+- The People call reads the default command line tool configuration and queries selected systemd properties for shared services in the daemon's own Linux user manager. The call returns names, modes, configured ports, service states and short warning labels. It requests no service environment or logs. The plugin writes no files, makes no network calls and sends nothing to agents or providers.
 - Calling either plugin RPC needs the daemon's management permission.
 - Like every Paseo plugin, it runs as trusted code without a sandbox.
 - The command line tool's setup and planning commands do not change the host. Applying a provisioning, migration, revocation or password plan requires two explicit confirmation flags. Provisioning and migration can create accounts and system services. For separate mode they download exact versions of the Paseo CLI and selected provider CLIs from npm. You choose the Paseo version. The tool verifies the provider packages against the recorded digests before installing them.

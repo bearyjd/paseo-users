@@ -1,6 +1,6 @@
 # 16 — Plan: operate people from the Paseo UI
 
-The read-only People screen shipped in v0.3.0. Service checks and configuration edits are planned. The State column links to evidence for
+The read-only People screen shipped in v0.3.0. Shared-service diagnostics are unreleased. Configuration edits are planned. The State column links to evidence for
 command-line fixes. The setup incidents came from one manual run.
 
 ## 1. What doing it by hand showed
@@ -14,7 +14,7 @@ Each row is a step that had to be done outside the tool, or that failed, while s
 | 3 | A config written before the shared-history acknowledgement rule failed `parseConfig` with a long message. It was fixed by editing the JSON by hand. | an upgrade path that names the fix and records it only after you accept it | **not built** |
 | 4 | Changing a passphrase was five commands (write, back up, install, restart, check) with no built-in rollback. | one operation: write, back up, install, restart on request, roll back on request | `password --apply` installs the staged password only. A separate restart loads it. Automatic backup and rollback are planned. |
 | 5 | The person's config and render directory sat outside the default store, so every command needed `--config` and `--out`. | `init --from` into the default store, and move the whole old render directory, `secrets/` included | **not built**. `init --from` copies the config only (`docs/13`). Without the old render directory, the next `render` generates a new password (`tools/ctl/render.ts`) that `apply` would install |
-| 6 | The live unit had a drop-in the config knew nothing about. Nothing could say so. | read-only `doctor`: compare rendered files with the live unit, drop-ins and environment | **not built** |
+| 6 | The live unit had a drop-in the config knew nothing about. | read-only diagnostics for installed units | The unreleased People screen flags drop-ins, pending reloads and unexpected unit locations. Comparing the installed unit with the CLI configuration is planned. |
 | 7 | The check "send the proxy's `Host` header, expect 200" was improvised. | a built-in "test the public URL" check | **not built** |
 | 8 | The docs said Paseo 0.17.4; the installed CLI was 0.19.0. | `doctor` reports your installed version against the versions the docs and manifest name; for separate people it shows `unknown` (their install is in their account) | **not built** |
 
@@ -52,10 +52,11 @@ not looked into.
 1. **Shipped: share the configuration core.** The CLI loads and validates its config through `server/people/`. The build keeps
    the existing CLI entry point, and `test/ctl/injection.test.ts` checks both source trees for ambient environment reads.
 2. **Shipped: read-only People screen.** The `users.people.list` RPC reads the default CLI configuration and reports
-   names, modes and ports. Open Settings → Plugins → Paseo Users to view the summary. Service status stays unknown
-   until it is measured. Drift checks, warnings and the person's notice page are planned. Drift checks should identify
-   differences without exposing values because drop-ins and environments can hold passwords and API keys. For separate and unix-account people, state and drift show `unknown`: their files are in another
-   account. A "test the public URL" button is optional; it needs a configured URL (the config holds hostnames only),
+   names, modes and ports. Open Settings → Plugins → Paseo Users to view the summary. The unreleased diagnostics query only shared
+   units in the daemon's Linux user manager. They report service state and flag a pending reload, drop-ins and an
+   unexpected unit location. Status stays unknown for other accounts or when the manager cannot be queried. The
+   diagnostics request no unit environment or logs and return no paths. Comparing the installed unit with the
+   CLI configuration and showing the person's notice are planned. A "test the public URL" button is optional; it needs a configured URL (the config holds hostnames only),
    sends no credential and makes an outbound request.
 3. **Planned: operator-level changes for shared people**, each showing what it will do and asking you to confirm: add a shared
    person, hostnames, set or rotate a passphrase with backup and rollback. Depends on the decision in section 2. A restart
