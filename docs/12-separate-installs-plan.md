@@ -1,7 +1,8 @@
 # 12 — Plan: shared and separate installs, side by side
 
-Status: **built in the planner and the CLI; two real-host test runs with throwaway accounts**, one new separate person and
-one `migrate` (section 6). No real person has been migrated. Implemented and covered by unit tests (fake runner,
+Status: **current CLI verified through systemd in a disposable Ubuntu container**, including fresh provisioning,
+migration, service startup after restarting the container, and revocation. Two earlier real-host trials used
+throwaway accounts. See [verification](#6-verification). Implemented and covered by unit tests (fake runner,
 temp directories):
 
 - Config rules and the provider catalog: `server/people/config.ts`, `server/people/providers.ts`
@@ -14,9 +15,8 @@ temp directories):
 - Migration (section 5): `planMigrate` and `paseo-users migrate <name>` (`test/ctl/migrate-plan.test.ts`,
   `migrate-cli.test.ts`, `migrate-review-fixes.test.ts`, `migrate-review-round2.test.ts`).
 
-**Still UNVERIFIED on a real host:** the `codex` and `opencode` installs and logins, that anything survives a reboot,
-adding the person's host in the app, every failure and attack case in 4a and section 5, and migrating data that has been
-in real use. Section 6 says what did run.
+Still to verify are a full host reboot, provider logins and agent turns with the current pins, adding the person's host
+in the native app, and migrating data that has been in real use. Section 6 records the completed checks.
 
 Goal: let each person be provisioned in one of two ways, from the same config and tool:
 
@@ -94,8 +94,8 @@ configured Paseo CLI uses npm's normal version-pinned install.
 
 The compiled verifier downloaded, checked and installed the current Claude Code, Codex and OpenCode packages in
 a disposable Debian Node.js 22 container under an unprivileged account. Each CLI reported its expected version.
-Provider logins and full systemd provisioning with these pins remain unverified. The earlier real-host trial
-covered Claude only (section 6).
+The systemd trial in section 6 also installed all three pins through the current CLI. Provider logins and agent turns
+with these pins remain unverified. The earlier real-host trial covered Claude only.
 
 Plan steps for a separate person, in the order the planner emits them (`server/people/isolation/unix-account.ts`). Every step is
 privileged: `apply` runs them as root, and account-level commands drop to the account with
@@ -212,9 +212,8 @@ migration in section 6 predates this copy implementation.
    provider `claude`, `@getpaseo/cli` 0.19.0 in the account, 0.19.1 as the operator's CLI. Root steps were run by hand
    with `sudo`.
 3. `migrate`: done once with a throwaway person, 2026-12-06, same host (below). No real person has been moved.
-4. Current hardening: disposable Debian container checks covered account-home creation, account-owned staged
-   file installation, password transfer and data transfer between UIDs. Full systemd provisioning and migration
-   with the current CLI remain unverified.
+4. Disposable Debian container checks covered account-home creation, account-owned staged file installation,
+   password transfer and data transfer between UIDs. See the newer systemd verification below.
 
 What ran and worked:
 
@@ -274,14 +273,32 @@ What to fix or plan for before you move a real person:
 
 The test data was new and small. Worktrees under `PASEO_HOME`, schedules and long histories were not tested.
 
+### Current CLI with systemd in disposable Ubuntu
+
+On 2026-12-07, the CLI built from `9d00e82` ran inside rootless Podman with Ubuntu 26.04.1 LTS, systemd 259,
+Node.js 22.23.5 and Paseo 0.19.1. The daemon instances used synthetic accounts, generated passwords and ephemeral
+loopback ports. The container ran its own systemd and logind.
+
+- **Fresh separate apply.** The CLI created the target account, installed Paseo and the verified provider packages,
+  and started the user service. Daemon health passed. Claude Code, Codex and OpenCode reported the pinned versions.
+- **Shared-to-separate migration.** The user phase stopped the old service. The root phase transferred data across
+  UIDs, preserved a nested synthetic file and relative symlink, and started the migrated daemon on the same port.
+  The old data stayed in place, the old service stayed disabled, and the copied password file matched byte for byte.
+  The destination home and password file belonged to the new account and used modes 0700 and 0600 respectively.
+- **Systemd startup.** Both daemons returned healthy after restarting the container. The old shared service stayed down.
+- **Revocation.** The CLI revoked both separate accounts, and neither daemon still answered its health check.
+
+The test verified service startup after a container restart. A physical host reboot, provider sign-in and agent turns,
+native app connections, and migration of real-use state still need verification.
+
 ## 7. Open questions
 
 Still open:
 
 - Should shared folders for collaboration be part of the plan (a group-owned directory), or stay manual? Nothing is built;
   it stays manual.
-- The prior host trial reached the account’s user manager with `systemctl --machine=<acct>@.host --user`.
-  Recheck that path with the current CLI and across a reboot.
+- The prior host trial and the current Ubuntu container trial reached the account's user manager with
+  `systemctl --machine=<acct>@.host --user`. Verify startup on a full host reboot.
 
 Answered by the code (change them in a later slice if the answer is wrong):
 

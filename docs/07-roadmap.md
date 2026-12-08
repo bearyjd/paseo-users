@@ -26,9 +26,10 @@ security boundaries for each approach.
 1. **Finish security hardening.** Provisioning and migration safeguards, credential and session transitions,
    password-work bounds, audit retention, and exact provider CLI versions with tarball integrity verification
    are in [Unreleased](../CHANGELOG.md#unreleased). npm still resolves dependencies at install time.
-2. **Verify provisioning on a disposable Linux host.** Exercise the current CLI end to end with systemd,
-   including reboot, Codex and OpenCode login and an agent turn, native app connections, revocation, and
-   migration with representative existing data. Prior trials used throwaway accounts and Claude.
+2. **Finish separate-mode verification.** Fresh provisioning, migration, restart and revocation passed with
+   [systemd in disposable Ubuntu](12-separate-installs-plan.md#current-cli-with-systemd-in-disposable-ubuntu).
+   Still to verify are a full host reboot, provider logins and agent turns with the current pins, native app
+   connections, and migration of data that has been in real use.
 3. **Add read-only diagnostics.** Show verified service status and drift for shared people without exposing
    environment values or file contents. Report unknown when the daemon cannot verify a service. See the
    [People screen plan](16-admin-ui-plan.md).

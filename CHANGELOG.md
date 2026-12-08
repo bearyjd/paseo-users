@@ -4,6 +4,10 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+### Changed
+- Documented a disposable Ubuntu systemd run of the current CLI covering separate provisioning, migration,
+  service startup after a container restart, and revocation.
+
 ### Fixed
 - The experimental identity kernel rechecks credentials at login commit. Password changes, resets, role changes,
   disabling and deleting an account revoke its sessions in the same transaction. Account deletion also notifies
