@@ -2,7 +2,7 @@ import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 
 const serviceStatusSchema = z.enum(["unknown", "active", "inactive", "failed", "activating", "deactivating", "reloading", "not-found"]);
-const serviceWarningSchema = z.enum(["reload-needed", "drop-ins", "unexpected-unit"]);
+const serviceWarningSchema = z.enum(["reload-needed", "drop-ins", "unexpected-unit", "unit-drift", "unit-unverified"]);
 export type ServiceStatus = z.infer<typeof serviceStatusSchema>;
 export type ServiceWarning = z.infer<typeof serviceWarningSchema>;
 

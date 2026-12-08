@@ -34,7 +34,7 @@ export async function readPeopleSummary(env: HostEnv, query?: QuerySystemctl): P
     const config = parseConfig(JSON.parse(bytes.toString("utf8", 0, offset)));
     const sharedPeople = config.people.filter((person) => person.isolation === "same-user");
     const diagnostics = query && env.home && config.userHome === resolve(env.home)
-      ? await readSharedServiceDiagnostics(config.userHome, sharedPeople.map((person) => person.name), query)
+      ? await readSharedServiceDiagnostics(config, sharedPeople, query)
       : undefined;
     return {
       state: "ready",

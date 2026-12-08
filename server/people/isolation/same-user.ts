@@ -9,6 +9,20 @@ const home = (p: Person, ctx: ResolvedConfig) => join(ctx.homeBase, p.name);
 const envFile = (p: Person, ctx: ResolvedConfig) => join(ctx.homeBase, `${p.name}.env`);
 const unitPath = (p: Person, ctx: ResolvedConfig) => join(sharedUnitDir(ctx.userHome), unitName(p.name));
 
+export function renderSharedUnit(person: Person, ctx: ResolvedConfig): string {
+  return renderUnit({
+    name: person.name,
+    paseoHome: home(person, ctx),
+    listen: `${ctx.listenAddress}:${person.port}`,
+    paseoBinary: ctx.paseoBinary,
+    envFile: envFile(person, ctx),
+    ...(ctx.webUi ? { webUi: true } : {}),
+    ...(person.hostnames.length > 0 ? { hostnames: person.hostnames } : {}),
+    ...(ctx.environmentPath ? { environmentPath: ctx.environmentPath } : {}),
+    ...(person.workspaceRoot ? { workingDirectory: person.workspaceRoot } : {}),
+  });
+}
+
 /**
  * Where a person's shared (same-user) layout lives, whatever their configured isolation is now. Used by the migration
  * planner to name the SOURCE of a move; nothing else should reach into the operator's layout this way.
@@ -106,17 +120,7 @@ export const sameUser: IsolationStrategy = {
         file: {
           path: unitPath(person, ctx),
           mode: "0644",
-          content: renderUnit({
-            name: n,
-            paseoHome: home(person, ctx),
-            listen: `${ctx.listenAddress}:${person.port}`,
-            paseoBinary: ctx.paseoBinary,
-            envFile: envFile(person, ctx),
-            ...(ctx.webUi ? { webUi: true } : {}),
-            ...(person.hostnames.length > 0 ? { hostnames: person.hostnames } : {}),
-            ...(ctx.environmentPath ? { environmentPath: ctx.environmentPath } : {}),
-            ...(root ? { workingDirectory: root } : {}),
-          }),
+          content: renderSharedUnit(person, ctx),
         },
       },
       {

@@ -24,6 +24,8 @@ const warningLabels: Record<ServiceWarning, string> = {
   "reload-needed": "Systemd reload needed",
   "drop-ins": "Unit overrides present",
   "unexpected-unit": "Unit loaded from a different location",
+  "unit-drift": "Installed unit differs from the CLI plan",
+  "unit-unverified": "Installed unit could not be compared",
 };
 
 type LoadState = PeopleSummary | { state: "loading" | "error" };

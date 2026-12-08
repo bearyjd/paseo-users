@@ -1,6 +1,9 @@
-import { rm, symlink, writeFile } from "node:fs/promises";
+import { link, mkdir, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
+import { parseConfig } from "../../server/people/config.js";
+import { sameUser } from "../../server/people/isolation/same-user.js";
+import { sharedUnitDir } from "../../server/people/isolation/shared.js";
 import { defaultConfigPath, writeRawConfig } from "../../server/people/store.js";
 import { readPeopleSummary } from "../../server/people/summary.js";
 import { BASE, tmp } from "./helpers.js";
@@ -92,4 +95,51 @@ it("keeps the configuration readable when systemd is unavailable and skips a con
   await writeRawConfig(path, { ...config, userHome: BASE.userHome }, true);
   expect(await readPeopleSummary(env, query)).toEqual(expected);
   expect(query).toHaveBeenCalledTimes(1);
+});
+
+async function installedSharedUnit() {
+  const home = await tmp();
+  const env = { home };
+  const raw = { ...BASE, userHome: home, people: [{ name: "ann" }] };
+  const config = parseConfig(raw);
+  const person = config.people[0]!;
+  const installed = sameUser.plan(person, config).find((step) => step.id === "ann.unit")?.file;
+  if (!installed?.content) throw new Error("missing generated unit");
+  const dir = sharedUnitDir(home);
+  const configPath = defaultConfigPath(env);
+  await writeRawConfig(configPath, raw, true);
+  await mkdir(dir, { recursive: true });
+  await writeFile(installed.path, installed.content, { mode: 0o644 });
+  const query = async () => `Id=paseo-ann.service\nLoadState=loaded\nActiveState=active\nFragmentPath=${installed.path}\n`;
+  return { env, raw, configPath, dir, installed, query };
+}
+
+it("flags an installed unit after a CLI configuration change even when systemd reports no pending reload", async () => {
+  const { env, raw, configPath, query } = await installedSharedUnit();
+  expect(await readPeopleSummary(env, query)).toEqual({ state: "ready", people: [
+    { name: "ann", mode: "shared", port: 7100, serviceStatus: "active" },
+  ] });
+
+  await writeRawConfig(configPath, { ...raw, people: [{ name: "ann", port: 7101 }] }, true);
+  expect(await readPeopleSummary(env, query)).toEqual({ state: "ready", people: [
+    { name: "ann", mode: "shared", port: 7101, serviceStatus: "active", serviceWarnings: ["unit-drift"] },
+  ] });
+});
+
+it.each(["symlink", "hardlink", "linked parent", "oversized"])("refuses to compare an installed %s unit", async (kind) => {
+  const { env, dir, installed, query } = await installedSharedUnit();
+  const moved = join(env.home, "outside-unit.service");
+  if (kind === "linked parent") {
+    await rename(dir, moved);
+    await symlink(moved, dir);
+  } else if (kind === "oversized") {
+    await writeFile(installed.path, " ".repeat(32 * 1024 + 1));
+  } else {
+    await rename(installed.path, moved);
+    await (kind === "symlink" ? symlink : link)(moved, installed.path);
+  }
+
+  expect(await readPeopleSummary(env, query)).toEqual({ state: "ready", people: [
+    { name: "ann", mode: "shared", port: 7100, serviceStatus: "active", serviceWarnings: ["unit-unverified"] },
+  ] });
 });
