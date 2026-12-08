@@ -1,4 +1,7 @@
-import { chmod, mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { constants } from "node:fs";
+import { chmod, mkdir, open, readFile, rename, stat, unlink } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { RawConfig } from "./config.js";
 
@@ -41,13 +44,51 @@ export async function ensurePrivateDir(dir: string): Promise<void> {
   await chmod(dir, 0o700);
 }
 
+function missingConfig(path: string): UsageError {
+  return new UsageError(`no config at ${path}: run "paseo-users init" first (or "init --from <config.json>" to adopt one)`);
+}
+
+function lockDirectory(fd: number): Promise<void> {
+  return new Promise((done, fail) => {
+    const child = spawn("flock", ["--exclusive", "--timeout", "5", "--conflict-exit-code", "75", "3"], {
+      stdio: ["ignore", "ignore", "ignore", fd],
+    });
+    child.once("error", (error: NodeJS.ErrnoException) => fail(error.code === "ENOENT"
+      ? new UsageError("configuration writes require flock from util-linux")
+      : error));
+    child.once("close", (code) => {
+      if (code === 0) done();
+      else if (code === 75) fail(new UsageError("configuration is busy: another write holds its directory lock; retry shortly"));
+      else fail(new Error("could not lock the configuration directory"));
+    });
+  });
+}
+
+/** Hold the directory lock across the complete read/modify/write, including any staged-secret cleanup. */
+export async function withConfigLock<T>(path: string, action: () => Promise<T>, { createDirectory = false } = {}): Promise<T> {
+  const dir = dirname(resolve(path));
+  if (createDirectory) await mkdir(dir, { recursive: true, mode: 0o700 });
+  const directory = await open(dir, constants.O_RDONLY | constants.O_DIRECTORY).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") throw missingConfig(path);
+    throw error;
+  });
+  try {
+    // flock(2) follows the shared open file description passed to fd 3. The lock stays held by Node after flock exits.
+    // The parent directory is stable when the config file is replaced by atomic rename.
+    await lockDirectory(directory.fd);
+    return await action();
+  } finally {
+    await directory.close();
+  }
+}
+
 export async function readRawConfig(path: string): Promise<RawConfig> {
   let text: string;
   try {
     text = await readFile(path, "utf8");
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") {
-      throw new UsageError(`no config at ${path}: run "paseo-users init" first (or "init --from <config.json>" to adopt one)`);
+      throw missingConfig(path);
     }
     throw e;
   }
@@ -61,14 +102,25 @@ export async function readRawConfig(path: string): Promise<RawConfig> {
 /**
  * Write the config atomically. The file is 0600. The directory is 0700 when this tool created it or when it is the
  * default `paseo-users` directory (`ownDir`); a directory the user chose with --config is not chmod-ed if it existed.
+ * Run read/modify/write operations inside `withConfigLock` so validation and replacement share the same lock.
  */
 export async function writeRawConfig(path: string, raw: RawConfig, ownDir: boolean): Promise<void> {
   const dir = dirname(resolve(path));
   const existed = await stat(dir).then(() => true, () => false);
   await mkdir(dir, { recursive: true, mode: 0o700 });
   if (!existed || ownDir) await chmod(dir, 0o700);
-  const tmp = `${resolve(path)}.${process.pid}.tmp`;
-  await writeFile(tmp, `${JSON.stringify(raw, null, 2)}\n`, { mode: 0o600 });
-  await chmod(tmp, 0o600);
-  await rename(tmp, resolve(path));
+  const tmp = join(dir, `.paseo-users-${randomUUID()}.tmp`);
+  const file = await open(tmp, "wx", 0o600);
+  try {
+    try {
+      await file.writeFile(`${JSON.stringify(raw, null, 2)}\n`);
+      await file.chmod(0o600);
+    } finally {
+      await file.close();
+    }
+    await rename(tmp, resolve(path));
+  } catch (error) {
+    await unlink(tmp).catch(() => undefined);
+    throw error;
+  }
 }

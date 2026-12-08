@@ -1,5 +1,7 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FakeQuery, sandbox, writeJson } from "./cli-helpers.js";
 import { cfg, rawCfg } from "./helpers.js";
@@ -14,6 +16,49 @@ async function ready(extra: Parameters<typeof sandbox>[0] = {}) {
   expect((await s.run(["add", "bob", "--shared", "--acknowledge-shared-history"])).code).toBe(0);
   return s;
 }
+
+describe("configuration write lock", () => {
+  it("keeps both updates when adds overlap", async () => {
+    const s = await sandbox();
+    expect((await s.run(["init", "--listen", "127.0.0.1"])).code).toBe(0);
+    const results = await Promise.all(["ann", "bob"].map((name) =>
+      s.run(["add", name, "--shared", "--acknowledge-shared-history"])));
+
+    expect(results.map((result) => result.code)).toEqual([0, 0]);
+    const stored = JSON.parse(await readFile(s.configFile, "utf8"));
+    expect(stored.people.map((person: { name: string }) => person.name).sort()).toEqual(["ann", "bob"]);
+  });
+
+  it("refuses writes held by another process, allows reads, and recovers after the lock holder exits", async () => {
+    const s = await ready();
+    const before = await readFile(s.configFile, "utf8");
+    const holder = spawn("flock", ["--exclusive", "--no-fork", dirname(s.configFile), process.execPath,
+      "--eval", 'console.log("locked"); process.stdin.resume();'], { stdio: ["pipe", "pipe", "ignore"] });
+    const closed = once(holder, "close");
+    const change = ["hostnames", "ann", "--set", "paseo.example.test"];
+
+    try {
+      await Promise.race([
+        once(holder.stdout, "data"),
+        closed.then(() => { throw new Error("configuration lock fixture exited before acquiring the lock"); }),
+      ]);
+      const read = await s.run(["hostnames", "ann"]);
+      expect(read.code).toBe(0);
+
+      const blocked = await s.run(change);
+      expect(blocked.code).toBe(2);
+      expect(blocked.err).toContain("configuration is busy");
+      expect(await readFile(s.configFile, "utf8")).toBe(before);
+    } finally {
+      holder.kill("SIGKILL");
+      await closed;
+    }
+
+    const applied = await s.run(change);
+    expect(applied.code, applied.err).toBe(0);
+    expect((await s.run(["hostnames", "ann"])).out).toContain("paseo.example.test");
+  });
+});
 
 async function walk(dir: string): Promise<string[]> {
   const out: string[] = [];

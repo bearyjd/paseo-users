@@ -83,6 +83,11 @@ writes the notice pages. A separate person's page says: own computer account wit
 The config is the same JSON as in the runbook (`RawConfig`). A fresh `init` stores `"people": []` until the first `add`;
 the other commands say so and stop until a person exists. The config holds no passwords.
 
+Config writes use an advisory `flock` on the containing directory and replace the file atomically. Concurrent CLI edits
+wait up to five seconds for that lock, then report a busy config if it is still held. The lock is released when the writer
+exits, and read commands continue to read the last complete file. Keep the config on a filesystem that supports directory
+locks and have the same Linux account perform the edits. Direct JSON edits should be made between CLI writes.
+
 ## Shared-history acknowledgement
 
 A same-user person who has a neighbour (another person who is not a separate install, or any `existingDaemons` entry) must list
