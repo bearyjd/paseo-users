@@ -1,12 +1,29 @@
 import { useEffect, useState } from "react";
 import { useRpc } from "@getpaseo/plugin/client";
 import { SettingsAction, SettingsCard, SettingsRow, SettingsSection } from "@getpaseo/plugin/client/ui";
-import { peopleSummaryRpc, type PeopleSummary } from "../shared/people.js";
+import { peopleSummaryRpc, type PeopleSummary, type ServiceStatus, type ServiceWarning } from "../shared/people.js";
 
 const modeLabels = {
   shared: "Shared mode",
   "unix-account": "Unix account",
   separate: "Separate install",
+};
+
+const statusLabels: Record<ServiceStatus, string> = {
+  unknown: "Service status unknown",
+  active: "Service active",
+  inactive: "Service inactive",
+  failed: "Service failed",
+  activating: "Service starting",
+  deactivating: "Service stopping",
+  reloading: "Service reloading",
+  "not-found": "Service unit not found",
+};
+
+const warningLabels: Record<ServiceWarning, string> = {
+  "reload-needed": "Systemd reload needed",
+  "drop-ins": "Unit overrides present",
+  "unexpected-unit": "Unit loaded from a different location",
 };
 
 type LoadState = PeopleSummary | { state: "loading" | "error" };
@@ -43,14 +60,17 @@ export function PeopleSettings() {
           <SettingsRow
             key={person.name}
             label={person.name}
-            hint={`${modeLabels[person.mode]} · Port ${person.port} · Service status unknown`}
+            hint={[
+              modeLabels[person.mode], `Port ${person.port}`, statusLabels[person.serviceStatus],
+              ...(person.serviceWarnings ?? []).map((warning) => warningLabels[warning]),
+            ].join(" · ")}
           />
         ))}
       </SettingsCard>
       <SettingsCard>
         <SettingsAction
           label="CLI configuration"
-          hint="Refresh after making changes with paseo-users."
+          hint="Reload the CLI configuration and check shared services."
           actionLabel="Refresh"
           disabled={result.state === "loading"}
           onPress={() => setRequest((previous) => previous + 1)}

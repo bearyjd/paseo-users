@@ -40,6 +40,7 @@ Status: ✔ implemented and passing · ◐ kernel-level only (daemon enforcement
 | Single-user compatibility | ◐ | `probes/plugin-load.probe.ts` covers the stock plugin bundle, read-only RPCs and `enforcement: "none"`. The packaged 0.19.1 web app loaded and refreshed People settings at desktop and phone widths. Native app rendering and long-running use with real agents remain unverified. |
 | Migration and rollback | ✔ | `test/store.test.ts` (backup, restore bytes, failing step, invalid shape, newer-version refusal) |
 | Integration tests on an isolated instance | ◐ | Disposable daemon and container checks. Full shared-daemon acceptance needs resource scoping and execution isolation. |
+| People service diagnostics | ✔ | `test/ctl/people-summary.test.ts` covers the query boundary and response. Disposable Ubuntu with systemd covered an active unit, a pending reload, drop-ins and a missing unit. The Paseo 0.19.1 web screen displayed fixture statuses at desktop and phone widths, including dark mode. |
 | Separate provisioning, migration and revocation | ✔ | [Disposable Ubuntu systemd trial](12-separate-installs-plan.md#current-cli-with-systemd-in-disposable-ubuntu). A full host reboot, provider logins, native app connections and real-use migration remain unverified. |
 
 ## Acceptance criteria for "secure multi-user" (must all hold before the claim is made)

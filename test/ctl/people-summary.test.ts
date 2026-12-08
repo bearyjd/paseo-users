@@ -1,6 +1,6 @@
 import { rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { defaultConfigPath, writeRawConfig } from "../../server/people/store.js";
 import { readPeopleSummary } from "../../server/people/summary.js";
 import { BASE, tmp } from "./helpers.js";
@@ -48,4 +48,48 @@ it("reports missing, invalid, oversized and symlinked configurations without ret
   } finally {
     await rm(home, { recursive: true, force: true });
   }
+});
+
+it("checks only shared services and returns status and drift labels without unit paths or values", async () => {
+  const home = await tmp();
+  const env = { home };
+  const acknowledge = ["shared-provider-history"];
+  await writeRawConfig(defaultConfigPath(env), {
+    ...BASE,
+    userHome: home,
+    people: [{ name: "ann", acknowledge }, { name: "bob", acknowledge },
+      { name: "cy", isolation: "unix-account", unixAccount: "cy" }],
+  }, true);
+  const query = vi.fn(async () => [
+    "Id=paseo-ann.service\nLoadState=loaded\nActiveState=active\nNeedDaemonReload=yes\n" +
+      "DropInPaths=/private/drop-in.conf\nFragmentPath=/private/custom.service\nEnvironment=do-not-return-this-value",
+    "Id=paseo-bob.service\nLoadState=not-found\nActiveState=inactive",
+    "Id=paseo-cy.service\nLoadState=loaded\nActiveState=active",
+  ].join("\n\n"));
+
+  expect(await readPeopleSummary(env, query)).toEqual({ state: "ready", people: [
+    { name: "ann", mode: "shared", port: 7100, serviceStatus: "active", serviceWarnings: ["reload-needed", "drop-ins", "unexpected-unit"] },
+    { name: "bob", mode: "shared", port: 7101, serviceStatus: "not-found" },
+    { name: "cy", mode: "unix-account", port: 7102, serviceStatus: "unknown" },
+  ] });
+  expect(query).toHaveBeenCalledExactlyOnceWith([
+    "--user", "--no-pager", "show", "--all", "--property=Id,LoadState,ActiveState,NeedDaemonReload,DropInPaths,FragmentPath",
+    "--", "paseo-ann.service", "paseo-bob.service",
+  ]);
+});
+
+it("keeps the configuration readable when systemd is unavailable and skips a config for another home", async () => {
+  const home = await tmp();
+  const env = { home };
+  const path = defaultConfigPath(env);
+  const config = { ...BASE, userHome: home, people: [{ name: "ann" }] };
+  await writeRawConfig(path, config, true);
+  const query = vi.fn(async () => { throw new Error("private systemd error"); });
+  const expected = { state: "ready", people: [{ name: "ann", mode: "shared", port: 7100, serviceStatus: "unknown" }] };
+  expect(await readPeopleSummary(env, query)).toEqual(expected);
+  expect(query).toHaveBeenCalledTimes(1);
+
+  await writeRawConfig(path, { ...config, userHome: BASE.userHome }, true);
+  expect(await readPeopleSummary(env, query)).toEqual(expected);
+  expect(query).toHaveBeenCalledTimes(1);
 });

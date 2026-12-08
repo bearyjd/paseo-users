@@ -34,7 +34,7 @@ Legend: ✅ plugin-only · 🟡 plugin + small core change · 🔴 core change r
 | 19 | Credential brokering (SSH, GitHub, provider keys) | 🟡 | Store **references**; deliver through `agent.open.before` `env`/`mcpServers`/`wrap` per workspace. Never mount `~/.ssh` or the agent socket. | Separate broker component (out of MVP). |
 | 20 | External IdP (OIDC, passkeys) | ✅ (design) | `ExternalIdentity` table and `IdentityProvider` seam in the kernel; implement later. | — |
 | 21 | Profiles integration | ✅ | Read-only versioned context + deny-by-default evaluator (`08-…`). | — |
-| 22 | View configured people on stock Paseo | ✅ | Since v0.3.0, `users.people.list` provides names, modes and ports in People settings. Requires `daemon.manage`. | Service measurement and operator-only writes are planned in [the People screen plan](16-admin-ui-plan.md). |
+| 22 | View configured people on stock Paseo | ✅ | Since v0.3.0, `users.people.list` provides names, modes and ports in People settings. Requires `daemon.manage`. | Unreleased: selected systemd states and warnings for shared services. See [the People screen plan](16-admin-ui-plan.md) for remaining checks and write requirements. |
 
 ## 1b. Status on the `feat/users-admission` core branch
 

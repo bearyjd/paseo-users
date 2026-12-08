@@ -1,3 +1,4 @@
+import { posix } from "node:path";
 import type { Person, ResolvedConfig } from "../config.js";
 
 /** URL for the health check. An all-interfaces listen address is probed through loopback. */
@@ -63,4 +64,8 @@ export function renderUnit(i: UnitInput): string {
 
 export function unitName(name: string): string {
   return `paseo-${name}.service`;
+}
+
+export function sharedUnitDir(home: string): string {
+  return posix.join(home, ".config", "systemd", "user");
 }

@@ -1,14 +1,13 @@
 import { posix } from "node:path";
 import type { Person, ResolvedConfig } from "../config.js";
 import type { IsolationStrategy, Step } from "./index.js";
-import { healthUrl, renderUnit, unitName } from "./shared.js";
+import { healthUrl, renderUnit, sharedUnitDir, unitName } from "./shared.js";
 
 const { join } = posix;
 
 const home = (p: Person, ctx: ResolvedConfig) => join(ctx.homeBase, p.name);
 const envFile = (p: Person, ctx: ResolvedConfig) => join(ctx.homeBase, `${p.name}.env`);
-const unitDir = (ctx: ResolvedConfig) => join(ctx.userHome, ".config", "systemd", "user");
-const unitPath = (p: Person, ctx: ResolvedConfig) => join(unitDir(ctx), unitName(p.name));
+const unitPath = (p: Person, ctx: ResolvedConfig) => join(sharedUnitDir(ctx.userHome), unitName(p.name));
 
 /**
  * Where a person's shared (same-user) layout lives, whatever their configured isolation is now. Used by the migration
@@ -96,9 +95,9 @@ export const sameUser: IsolationStrategy = {
         : []),
       {
         id: "same-user.unit-dir",
-        description: `Create the systemd user unit directory ${unitDir(ctx)}`,
+        description: `Create the systemd user unit directory ${sharedUnitDir(ctx.userHome)}`,
         kind: "command",
-        command: ["mkdir", "-p", unitDir(ctx)],
+        command: ["mkdir", "-p", sharedUnitDir(ctx.userHome)],
       },
       {
         id: `${n}.unit`,

@@ -119,7 +119,7 @@ paseo plugin add bearyjd/users
 ```
 
 It registers `users.status.get`, which reports the version, `enforcement: "none"` and the daemon capabilities that are
-still missing. Open Settings → Plugins → Paseo Users to view configured names, modes and ports and refresh after CLI changes. Install it to review the design or follow the work. It does not add users to your daemon. Plugins are
+still missing. Open Settings → Plugins → Paseo Users to view configured names, modes and ports and refresh after CLI changes. The unreleased People screen also shows shared service states and systemd warnings. It does not add users to your daemon. Plugins are
 trusted, unsandboxed code. See [OVERVIEW.md](OVERVIEW.md).
 
 ## One daemon with accounts
@@ -157,7 +157,7 @@ Planned, in this order within each track. No dates.
 
 1. Verify a full host reboot, provider logins and agent turns with the current pins, native app connections,
    and migration of real-use data.
-2. Add verified service status and drift checks to the read-only People screen.
+2. Extend the read-only People diagnostics to compare the installed unit with current CLI configuration.
 3. Prepare operator-only configuration edits with a shared CLI and plugin lock and previews tied to the
    configuration revision. Root steps stay in the terminal. See the [People screen plan](docs/16-admin-ui-plan.md).
 

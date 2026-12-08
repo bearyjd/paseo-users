@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
+import { querySystemctl } from "./server/people/service-diagnostics.js";
 import { readPeopleSummary } from "./server/people/summary.js";
 import { peopleSummaryRpc } from "./shared/people.js";
 import { readStatus } from "./server/status.js";
@@ -14,9 +15,10 @@ import { statusRpc } from "./shared/status.js";
  */
 export default function contribute(server: PluginServerContext) {
   server.handle(statusRpc, () => readStatus());
-  server.handle(peopleSummaryRpc, () => readPeopleSummary({
+  let pending: ReturnType<typeof readPeopleSummary> | undefined;
+  server.handle(peopleSummaryRpc, () => pending ??= readPeopleSummary({
     home: process.env.HOME ?? homedir(),
     xdgConfigHome: process.env.XDG_CONFIG_HOME,
-  }));
+  }, process.platform === "linux" ? querySystemctl : undefined).finally(() => { pending = undefined; }));
   return () => {};
 }
