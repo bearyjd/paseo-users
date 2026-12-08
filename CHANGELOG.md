@@ -7,6 +7,8 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 ### Added
 - People settings shows shared systemd service states and flags pending reloads, unit overrides, and unexpected
   unit locations. Other accounts and unavailable user managers show unknown.
+- People settings compares a shared service’s installed unit file with the CLI plan and reports differences or an
+  unavailable comparison without exposing the file contents.
 
 ### Changed
 - Documented a disposable Ubuntu systemd run of the current CLI covering separate provisioning, migration,

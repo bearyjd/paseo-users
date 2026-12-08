@@ -9,7 +9,8 @@ security boundaries for each approach.
 
 - **Stock Paseo plugin.** The registry publishes v0.3.0. Settings → Plugins → Paseo Users shows the people
   in the default CLI configuration, their mode and configured port. Refresh reads that configuration again.
-  Service status is unknown and `users.status.get` reports `enforcement: "none"`.
+  Service status in v0.3.0 is unknown and `users.status.get` reports `enforcement: "none"`. The unreleased
+  [People diagnostics](16-admin-ui-plan.md) report shared service state and differences from the CLI plan.
 - **One daemon per person.** The CLI plans and applies shared or separate daemons and supports migration
   from shared to separate. People in shared mode use the same Linux account and provider logins. Separate
   mode uses a different Linux account, installs and provider logins. The default plan keeps host changes
@@ -30,10 +31,7 @@ security boundaries for each approach.
    [systemd in disposable Ubuntu](12-separate-installs-plan.md#current-cli-with-systemd-in-disposable-ubuntu).
    Still to verify are a full host reboot, provider logins and agent turns with the current pins, native app
    connections, and migration of data that has been in real use.
-3. **Extend read-only diagnostics.** The unreleased People screen reads shared service state and reports systemd
-   reloads, drop-ins and unexpected unit locations. Comparing the installed unit with current CLI configuration
-   is planned. See the [People screen plan](16-admin-ui-plan.md).
-4. **Prepare the first configuration write.** Give the CLI and plugin one cross-process configuration lock.
+3. **Prepare the first configuration write.** Give the CLI and plugin one cross-process configuration lock.
    Bind each preview to the configuration revision and reject stale confirmations. Enable writes only once
    the backend can establish that the caller is the authenticated operator and distinguish that operator from
    same-UID agents. Keep service restarts separately confirmed and privileged work in the terminal.

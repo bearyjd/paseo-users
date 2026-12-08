@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { MAX_PASSPHRASE_LENGTH, passphraseProblem } from "./passphrase.js";
 import type { MigrationHomeTransfer } from "../../server/people/isolation/index.js";
+import { DIRECTORY_FLAGS, openWithoutLinks } from "../../server/people/linux-path.js";
 import type { Plan } from "./plan.js";
 import { accountFileArgv, fileSourceRel, runsAsAccount, secretSourceRel, stepArgv } from "./shell.js";
 
@@ -49,7 +50,6 @@ type MigrationSecret = NonNullable<FileStep["migrationSecret"]>;
 const MAX_SECRET_BYTES = MAX_PASSPHRASE_LENGTH + "PASEO_PASSWORD=\n".length;
 
 const READ_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
-const DIRECTORY_FLAGS = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
 
 async function readFileBytes(file: FileHandle, limit: number, owners?: readonly number[]): Promise<Buffer> {
   const info = await file.stat();
@@ -77,26 +77,13 @@ async function readStagedFile(path: string, limit: number, owners?: readonly num
   }
 }
 
-/** Open each component relative to a held Linux directory handle. */
-async function openWithoutLinks(path: string, flags: number): Promise<FileHandle> {
+function openMigrationPath(path: string, flags: number): Promise<FileHandle> {
   if (!isAbsolute(path) || resolve(path) !== path || path === sep) throw new ApplyRefused("invalid migration path");
-  const names = path.split(sep).filter(Boolean);
-  const leaf = names.pop();
-  let directory = await open(sep, DIRECTORY_FLAGS);
-  try {
-    for (const name of names) {
-      const next = await open(`/proc/self/fd/${directory.fd}/${name}`, DIRECTORY_FLAGS);
-      await directory.close();
-      directory = next;
-    }
-    return await open(`/proc/self/fd/${directory.fd}/${leaf}`, flags);
-  } finally {
-    await directory.close();
-  }
+  return openWithoutLinks(path, flags);
 }
 
 export async function migrationOperatorUid(operatorHome: string): Promise<number> {
-  const home = await openWithoutLinks(operatorHome, DIRECTORY_FLAGS);
+  const home = await openMigrationPath(operatorHome, DIRECTORY_FLAGS);
   try {
     const { uid } = await home.stat();
     if (uid === 0) throw new ApplyRefused("the operator home must belong to a non-root user");
@@ -107,7 +94,7 @@ export async function migrationOperatorUid(operatorHome: string): Promise<number
 }
 
 export async function openMigrationHome(path: string, operatorUid: number): Promise<FileHandle> {
-  const directory = await openWithoutLinks(path, DIRECTORY_FLAGS);
+  const directory = await openMigrationPath(path, DIRECTORY_FLAGS);
   try {
     if ((await directory.stat()).uid !== operatorUid) throw new ApplyRefused("the old PASEO_HOME must belong to the operator");
     return directory;
@@ -119,7 +106,7 @@ export async function openMigrationHome(path: string, operatorUid: number): Prom
 
 export async function readMigrationSecret(source: MigrationSecret): Promise<Buffer> {
   const uid = await migrationOperatorUid(source.operatorHome);
-  const input = await openWithoutLinks(source.path, READ_FLAGS);
+  const input = await openMigrationPath(source.path, READ_FLAGS);
   try {
     return await readFileBytes(input, MAX_SECRET_BYTES, [uid]);
   } finally {
