@@ -86,7 +86,7 @@ Check that on your host before you rely on it.
 
 ### Quick start
 
-You need Linux with systemd, Node.js 22 or later, and `paseo` on your `PATH`.
+You need Linux with systemd, Node.js 22 or later, and `paseo` and `flock` (from util-linux) on your `PATH`.
 
 ```bash
 git clone https://github.com/bearyjd/paseo-users.git

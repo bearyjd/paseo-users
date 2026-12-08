@@ -31,8 +31,8 @@ security boundaries for each approach.
    [systemd in disposable Ubuntu](12-separate-installs-plan.md#current-cli-with-systemd-in-disposable-ubuntu).
    Still to verify are a full host reboot, provider logins and agent turns with the current pins, native app
    connections, and migration of data that has been in real use.
-3. **Prepare the first configuration write.** Give the CLI and plugin one cross-process configuration lock.
-   Bind each preview to the configuration revision and reject stale confirmations. Enable writes only once
+3. **Prepare the first configuration write.** CLI edits now use the shared store's cross-process lock. Bind each
+   preview to the configuration revision and reject stale confirmations under that lock. Enable writes only once
    the backend can establish that the caller is the authenticated operator and distinguish that operator from
    same-UID agents. Keep service restarts separately confirmed and privileged work in the terminal.
 

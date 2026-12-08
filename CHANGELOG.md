@@ -15,6 +15,7 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
   service startup after a container restart, and revocation.
 
 ### Fixed
+- The CLI serializes configuration edits across processes so concurrent commands keep each other's changes.
 - The experimental identity kernel rechecks credentials at login commit. Password changes, resets, role changes,
   disabling and deleting an account revoke its sessions in the same transaction. Account deletion also notifies
   live-session subscribers.

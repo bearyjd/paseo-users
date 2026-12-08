@@ -44,7 +44,8 @@ not looked into.
   cross-process lock as the CLI, re-reads the configuration and rejects stale previews before writing.
 - **Shared configuration.** The CLI uses `server/people/` for config validation, storage, the provider catalog and
   isolation strategies. These modules use Node built-ins and `zod`. The planner, renderer and apply code live in
-  `tools/ctl`. The cross-process lock and revision-bound previews are planned. Any plugin process runner must
+  `tools/ctl`. CLI edits use `withConfigLock` in the shared store. Future People writes must use that same lock
+  around reading the revision, checking the preview and replacing the file. Revision-bound previews are planned. Any plugin process runner must
   keep command output out of the plugin log.
 
 ## 3. Phases
