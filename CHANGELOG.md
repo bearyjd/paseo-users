@@ -11,6 +11,8 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
   unavailable comparison without exposing the file contents.
 - The shared configuration store can bind a change to a configuration revision (SHA-256 of the file bytes) and
   refuse a stale confirmation under the configuration lock. No RPC uses it yet; People settings remains read-only.
+- A hostnames change can be previewed (before and after lists, bound to the configuration revision) and confirmed
+  only at that revision. The CLI `hostnames` command shares the validation. No RPC uses the preview yet.
 
 ### Changed
 - Documented a disposable Ubuntu systemd run of the current CLI covering separate provisioning, migration,

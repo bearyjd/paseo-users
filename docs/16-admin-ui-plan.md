@@ -46,7 +46,7 @@ not looked into.
   isolation strategies. These modules use Node built-ins and `zod`. The planner, renderer and apply code live in
   `tools/ctl`. CLI edits use `withConfigLock` in the shared store. Future People writes must use that same lock
   around reading the revision, checking the preview and replacing the file. `applyAtRevision` in the shared store does this: the revision is the SHA-256 of the file bytes, and a stale
-  confirmation is refused without writing (`test/ctl/config-revision.test.ts`). No RPC calls it yet. Any plugin process runner must
+  confirmation is refused without writing (`test/ctl/config-revision.test.ts`). No RPC calls it yet. `previewHostnameChange` and `confirmHostnameChange` (`server/people/hostname-change.ts`) are the first change built on it, and the CLI `hostnames` command uses the same validation. Any plugin process runner must
   keep command output out of the plugin log.
 
 ## 3. Phases
