@@ -84,6 +84,21 @@ Expect the registry to review file access and subprocess code. Service managemen
 - **Restart from the UI.** A shared person's service is in your user manager, so you can restart it from a shell. Whether
   plugin code can is **unverified**. If it can, allow it behind a confirmation, or keep it a copied command?
 
+- **Operator identity for writes.** Same-UID agents can already edit the 0600 config directly, so an RPC gives them
+  nothing new. The caller to exclude is one holding only a daemon password, pairing link or local credential. Options
+  considered:
+  - **A. Terminal commits.** The screen builds a revision-bound preview and shows a command to apply it. No new boundary.
+  - **B. Signed confirmation.** The operator signs the preview digest with a key held off the host; the plugin verifies
+    it against a public key in the config. Needs no core change. Anything running as the same user that can read the
+    private key can forge it, so keep the key off the host.
+  - **C. Core caller context plus per-RPC permission.** R2 exists only on the fork branch, and the local credential
+    still admits the operator. Needs core approval.
+  - **D. Passkey / WebAuthn.** Unverified in a plugin screen.
+  - **E. Agents under separate accounts** (`docs/02`, row 18). Large; does not cover the operator's own agents.
+
+  Proposed: ship A, then B. The write requirement then reads: the caller proves possession of an operator key that
+  is not derived from any daemon credential. **Pending owner confirmation.** Keep C and D as later upgrades.
+
 ## 5. Not verified
 
 - Native mobile rendering. The packaged Paseo 0.19.1 web app loaded and refreshed the People list with sample
