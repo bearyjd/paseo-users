@@ -1,7 +1,7 @@
 import type { AddPersonPreview } from "../../shared/people.js";
 import { previewSharedPersonFrom, type SharedPersonPreview } from "./add-person.js";
 import { ConfigError } from "./config.js";
-import { readSafeConfig } from "./safe-config.js";
+import { readSafeConfig, storedConfigValidates } from "./safe-config.js";
 import { UsageError, type HostEnv } from "./store.js";
 
 const MAX_ISSUES = 10;
@@ -27,6 +27,8 @@ export async function readAddPersonPreview(
 ): Promise<AddPersonPreview> {
   const read = await readSafeConfig(env);
   if (read.state !== "ready") return read;
+  // Issues about a config that is already invalid can carry paths and other people's details. Report none of them.
+  if (!storedConfigValidates(read.snapshot)) return { state: "unavailable" };
   try {
     const preview = previewSharedPersonFrom(read.snapshot, { name: input.name, hostnames: input.hostnames, acknowledge: input.acknowledgeSharedHistory });
     return { state: "ready", ...preview, command: addCommand(preview), enforcement: "none" };

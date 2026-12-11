@@ -1,6 +1,7 @@
 import { constants } from "node:fs";
 import { open, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
+import { parseConfig } from "./config.js";
 import { defaultConfigPath, snapshotFromBytes, type ConfigSnapshot, type HostEnv } from "./store.js";
 
 const MAX_CONFIG_BYTES = 1024 * 1024;
@@ -35,5 +36,15 @@ export async function readSafeConfig(env: HostEnv): Promise<SafeConfigRead> {
     return { state: "ready", snapshot: snapshotFromBytes(bytes.subarray(0, offset), "the configuration") };
   } catch (error) {
     return { state: (error as NodeJS.ErrnoException).code === "ENOENT" ? "unconfigured" : "unavailable" };
+  }
+}
+
+/** True when the stored configuration validates on its own. A preview of a change to one that does not says nothing about why. */
+export function storedConfigValidates(snapshot: ConfigSnapshot): boolean {
+  try {
+    parseConfig(snapshot.raw);
+    return true;
+  } catch {
+    return false;
   }
 }

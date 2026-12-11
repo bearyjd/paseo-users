@@ -1,7 +1,7 @@
 import type { HostnamesPreview } from "../../shared/people.js";
 import { ConfigError } from "./config.js";
 import { previewHostnameChangeFrom, type HostnameChangePreview } from "./hostname-change.js";
-import { readSafeConfig } from "./safe-config.js";
+import { readSafeConfig, storedConfigValidates } from "./safe-config.js";
 import { UsageError, type HostEnv } from "./store.js";
 
 /**
@@ -20,6 +20,8 @@ const MAX_ISSUE_CHARS = 400;
 export async function readHostnamesPreview(env: HostEnv, input: { person: string; hostnames: string[] }): Promise<HostnamesPreview> {
   const read = await readSafeConfig(env);
   if (read.state !== "ready") return read;
+  // Issues about a config that is already invalid can carry paths and other people's details. Report none of them.
+  if (!storedConfigValidates(read.snapshot)) return { state: "unavailable" };
   try {
     const preview = previewHostnameChangeFrom(read.snapshot, input.person, input.hostnames);
     return { state: "ready", ...preview, command: commitCommand(preview), enforcement: "none" };

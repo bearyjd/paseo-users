@@ -9,6 +9,15 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 - A daemon probe for `users.people.add.preview`. The plugin-load probes pass on Paseo 0.20.2 and 0.20.3 (17 checks each).
 - Threat model entry T25 for the preview commands.
 
+### Fixed
+- The preview RPCs no longer return validation messages about a stored configuration that is already invalid. Those
+  messages can include folder paths and other people's names. They return `unavailable`. Found by an independent review.
+- `add --shared --acknowledge-shared-history` no longer shifts an existing person's port when the acknowledgement is
+  what repairs an invalid stored configuration. The port check now compares against the repaired configuration and
+  refuses when it cannot compare at all.
+- The People screen ignores a preview response that arrives after the inputs changed, so an older result is never
+  shown under a newer selection.
+
 ### Changed
 - Development toolchain moved to TypeScript 7. TypeScript 7 ignores `tsconfig.json` when files are named on the command
   line, so `ctl:build` passes `--ignoreConfig`. Typecheck, both builds, the unit tests and the plugin-load probes pass on
