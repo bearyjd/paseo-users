@@ -15,11 +15,19 @@ export function resolvedPorts(raw: RawConfig): Map<string, number> | undefined {
 /**
  * Ports without an explicit value are assigned on every parse, in order, around the explicit ones. Adding a person with
  * an explicit port that an earlier person is auto-assigned would silently move that person (and their unit and health
- * check) while their daemon still holds the old port. Refused before anything is written.
+ * check) while their daemon still holds the old port. Refused before anything is written. `before` is the config as it
+ * stands once any acknowledgement has been added, so a stored config that only the acknowledgement repairs is still compared.
  */
 export function refuseMovedPorts(before: RawConfig, after: ResolvedConfig, added: string): void {
+  if ((before.people ?? []).length === 0) return; // nobody to keep in place
   const was = resolvedPorts(before);
-  if (!was) return;
+  if (!was) {
+    // Ports are assigned the same way in a config that does not validate, so the existing daemons may be on them. Fail closed.
+    throw new UsageError(
+      `cannot confirm that adding ${added} leaves the existing ports in place, because the stored configuration does not validate on its own. ` +
+        "Fix the stored configuration first.",
+    );
+  }
   const moved = after.people.filter((x) => was.has(x.name) && was.get(x.name) !== x.port);
   if (moved.length > 0) {
     throw new UsageError(
@@ -53,6 +61,7 @@ export function withSharedPerson(raw: RawConfig, input: SharedPersonInput): { ne
       return { ...x, acknowledge: [...(x.acknowledge ?? []), "shared-provider-history"] };
     });
   }
+  const existing = [...people];
   people.push({
     name: input.name,
     ...(input.port !== undefined ? { port: input.port } : {}),
@@ -62,7 +71,7 @@ export function withSharedPerson(raw: RawConfig, input: SharedPersonInput): { ne
   });
   const next: RawConfig = { ...raw, people };
   const resolved = parseConfig(next); // refuses (ConfigError) before anything is written
-  refuseMovedPorts(raw, resolved, input.name);
+  refuseMovedPorts({ ...raw, people: existing }, resolved, input.name);
   return { next, resolved, widened };
 }
 

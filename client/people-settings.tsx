@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRpc } from "@getpaseo/plugin/client";
 import { SettingsAction, SettingsCard, SettingsInput, SettingsRow, SettingsSection, SettingsSelect, SettingsSwitch, copyText } from "@getpaseo/plugin/client/ui";
 import { addPersonPreviewRpc, hostnamesPreviewRpc, peopleSummaryRpc, type AddPersonPreview, type HostnamesPreview, type PeopleSummary, type ServiceStatus, type ServiceWarning } from "../shared/people.js";
@@ -99,11 +99,18 @@ function HostnamesPreviewSection({ names }: { names: string[] }) {
   const [text, setText] = useState("");
   const [preview, setPreview] = useState<HostnamesPreview | "loading" | "error" | undefined>();
   const selected = names.includes(person) ? person : names[0] ?? "";
+  // Each request gets a number and any edit invalidates it, so a late response never replaces a newer screen.
+  const latest = useRef(0);
+  const clear = () => { latest.current += 1; setPreview(undefined); };
 
   const run = () => {
+    const mine = ++latest.current;
     setPreview("loading");
     const hostnames = text.split(",").map((entry) => entry.trim()).filter((entry) => entry !== "");
-    previewHostnames({ person: selected, hostnames }).then(setPreview, () => setPreview("error"));
+    previewHostnames({ person: selected, hostnames }).then(
+      (result) => { if (mine === latest.current) setPreview(result); },
+      () => { if (mine === latest.current) setPreview("error"); },
+    );
   };
 
   return (
@@ -113,14 +120,14 @@ function HostnamesPreviewSection({ names }: { names: string[] }) {
           label="Person"
           value={selected}
           options={names.map((name) => ({ label: name, value: name }))}
-          onValueChange={(value) => { setPerson(value); setPreview(undefined); }}
+          onValueChange={(value) => { setPerson(value); clear(); }}
         />
         <SettingsInput
           label="Hostnames"
           hint="Comma-separated. Leave empty to clear them."
           placeholder="ann.example.test,.proxy.example.test"
           initialValue={text}
-          onChangeText={(value) => { setText(value); setPreview(undefined); }}
+          onChangeText={(value) => { setText(value); clear(); }}
         />
         <SettingsAction
           label="Preview"
@@ -164,11 +171,17 @@ function AddPersonPreviewSection() {
   const [text, setText] = useState("");
   const [acknowledge, setAcknowledge] = useState(false);
   const [preview, setPreview] = useState<AddPersonPreview | "loading" | "error" | undefined>();
+  const latest = useRef(0);
+  const clear = () => { latest.current += 1; setPreview(undefined); };
 
   const run = () => {
+    const mine = ++latest.current;
     setPreview("loading");
     const hostnames = text.split(",").map((entry) => entry.trim()).filter((entry) => entry !== "");
-    previewAdd({ name: name.trim(), hostnames, acknowledgeSharedHistory: acknowledge }).then(setPreview, () => setPreview("error"));
+    previewAdd({ name: name.trim(), hostnames, acknowledgeSharedHistory: acknowledge }).then(
+      (result) => { if (mine === latest.current) setPreview(result); },
+      () => { if (mine === latest.current) setPreview("error"); },
+    );
   };
 
   return (
@@ -179,20 +192,20 @@ function AddPersonPreviewSection() {
           hint="Lower-case letters, digits, - and _, starting with a letter."
           placeholder="cy"
           initialValue={name}
-          onChangeText={(value) => { setName(value); setPreview(undefined); }}
+          onChangeText={(value) => { setName(value); clear(); }}
         />
         <SettingsInput
           label="Hostnames"
           hint="Optional, comma-separated."
           placeholder="cy.example.test"
           initialValue={text}
-          onChangeText={(value) => { setText(value); setPreview(undefined); }}
+          onChangeText={(value) => { setText(value); clear(); }}
         />
         <SettingsSwitch
           label="Accept shared provider history"
           hint="Shared people run as your Linux user and share its provider history and project folders. Turning this on adds the acknowledgement for every shared person."
           value={acknowledge}
-          onValueChange={(value) => { setAcknowledge(value); setPreview(undefined); }}
+          onValueChange={(value) => { setAcknowledge(value); clear(); }}
         />
         <SettingsAction
           label="Preview"
