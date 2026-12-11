@@ -4,32 +4,36 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-11
+
+Pre-release. On stock Paseo the plugin reports `enforcement: "none"`.
+
 ### Added
 - People settings shows shared systemd service states and flags pending reloads, unit overrides, and unexpected
   unit locations. Other accounts and unavailable user managers show unknown.
 - People settings compares a shared service’s installed unit file with the CLI plan and reports differences or an
   unavailable comparison without exposing the file contents.
-- The shared configuration store can bind a change to a configuration revision (SHA-256 of the file bytes) and
-  refuse a stale confirmation under the configuration lock. No RPC uses it yet; People settings remains read-only.
-- A hostnames change can be previewed (before and after lists, bound to the configuration revision) and confirmed
-  only at that revision. The CLI `hostnames` command shares the validation.
+- Hostnames changes can be previewed in People settings and committed from a terminal. The screen shows the before and
+  after lists and a command, `paseo-users hostnames <name> --set|--clear --expect-revision <sha256>`, with a Copy
+  button. The CLI refuses the command if the configuration changed since the preview. The plugin changes nothing.
 - Read-only `users.people.hostnames.preview` RPC. It takes a person and a hostnames list and returns the before and
-  after lists with the configuration revision, marked `enforcement: "none"`. It writes nothing, reads the config
-  with the same symlink, size and `.paseo` refusals as the People list, and reports an unknown person without
-  naming others. Nothing can confirm a change through it.
-- The preview also returns a terminal command. `paseo-users hostnames <name> --set|--clear --expect-revision <sha256>` is
-  refused when the configuration changed since the preview. People settings shows the command with a Copy button; the
-  plugin still changes nothing.
+  after lists, the configuration revision and the command, marked `enforcement: "none"`. It reads the config with the
+  same symlink, size and `.paseo` refusals as the People list and reports an unknown person without naming others.
 - Adding a shared person can be previewed the same way (`users.people.add.preview`): the port the person would get, any
   existing shared people who would also gain the shared-history acknowledgement, and a command, `paseo-users add <name>
   --shared [--acknowledge-shared-history] [--hostnames ...] --expect-revision <sha256>`. The CLI refuses it if the
   configuration changed first. The screen states what the acknowledgement accepts. The plugin changes nothing.
+- The shared configuration store can bind a change to a configuration revision (SHA-256 of the file bytes) and refuse a
+  stale confirmation under the configuration lock.
 
 ### Changed
 - Supported Paseo range is now `>=0.17.4 <0.21.0`. The installed 0.20.2 daemon refused to load the plugin under
   the old `<0.20.0` limit. With the widened range, plugin load, the stock-daemon blocker probes and the two-daemon
-  probes pass on 0.20.2 and 0.20.3 (16 checks each). Not checked on 0.20: web app rendering, separate-account installs, provider
-  logins and the core-branch probe.
+  probes pass on 0.20.2 and 0.20.3 (16 checks each). The People screen, with diagnostics and both previews, rendered and
+  worked in the 0.20.2 web app at desktop and phone widths, using synthetic data. Not checked on 0.20: native apps,
+  separate-account installs, provider logins and the core-branch probe.
+- The registry screenshot shows the current People screen with service diagnostics and a hostnames preview, using
+  synthetic accounts.
 - Documented a disposable Ubuntu systemd run of the current CLI covering separate provisioning, migration,
   service startup after a container restart, and revocation.
 
@@ -157,7 +161,8 @@ core code has been changed in this repository. See `docs/07-roadmap.md` and `doc
 - Plugin entry with a read-only `users.status.get` RPC reporting `enforcement: "none"`.
 - Disposable-daemon probes confirming upstream blockers and plugin load.
 
-[Unreleased]: https://github.com/bearyjd/paseo-users/compare/v0.3.0...main
+[Unreleased]: https://github.com/bearyjd/paseo-users/compare/v0.4.0...main
+[0.4.0]: https://github.com/bearyjd/paseo-users/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/bearyjd/paseo-users/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/bearyjd/paseo-users/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/bearyjd/paseo-users/compare/v0.2.0...v0.2.1
