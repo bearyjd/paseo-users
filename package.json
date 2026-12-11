@@ -42,7 +42,7 @@
   },
   "devDependencies": {
     "@getpaseo/plugin": "0.19.1",
-    "@types/node": "^22.10.0",
+    "@types/node": "^26.0.0",
     "@types/react": "^19.3.3",
     "@types/ws": "^8.18.2",
     "typescript": "^7.0.2",
