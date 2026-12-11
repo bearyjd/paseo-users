@@ -9,6 +9,11 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 - A daemon probe for `users.people.add.preview`. The plugin-load probes pass on Paseo 0.20.2 and 0.20.3 (17 checks each).
 - Threat model entry T25 for the preview commands.
 
+### Changed
+- Development toolchain moved to TypeScript 7. TypeScript 7 ignores `tsconfig.json` when files are named on the command
+  line, so `ctl:build` passes `--ignoreConfig`. Typecheck, both builds, the unit tests and the plugin-load probes pass on
+  Paseo 0.20.2. This is a development dependency only.
+
 ## [0.4.0] - 2026-12-11
 
 Pre-release. On stock Paseo the plugin reports `enforcement: "none"`.
