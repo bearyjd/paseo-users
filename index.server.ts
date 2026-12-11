@@ -2,7 +2,8 @@ import { homedir } from "node:os";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { querySystemctl } from "./server/people/service-diagnostics.js";
 import { readPeopleSummary } from "./server/people/summary.js";
-import { peopleSummaryRpc } from "./shared/people.js";
+import { readHostnamesPreview } from "./server/people/hostnames-preview.js";
+import { hostnamesPreviewRpc, peopleSummaryRpc } from "./shared/people.js";
 import { readStatus } from "./server/status.js";
 import { statusRpc } from "./shared/status.js";
 
@@ -20,5 +21,9 @@ export default function contribute(server: PluginServerContext) {
     home: process.env.HOME ?? homedir(),
     xdgConfigHome: process.env.XDG_CONFIG_HOME,
   }, process.platform === "linux" ? querySystemctl : undefined).finally(() => { pending = undefined; }));
+  server.handle(hostnamesPreviewRpc, (input) => readHostnamesPreview({
+    home: process.env.HOME ?? homedir(),
+    xdgConfigHome: process.env.XDG_CONFIG_HOME,
+  }, input));
   return () => {};
 }
