@@ -3,5 +3,5 @@
   "name": "Paseo Users",
   "description": "View configured people and shared service status in a read-only settings screen with no access enforcement.",
   "media": ["assets/people-settings.png"],
-  "requirements": { "paseo": ">=0.17.4 <0.20.0" }
+  "requirements": { "paseo": ">=0.17.4 <0.21.0" }
 }
