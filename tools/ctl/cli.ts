@@ -12,6 +12,7 @@ import { passphraseProblem } from "./passphrase.js";
 import { personStepFilter, planForPerson, planHost, planMigrate, planRevoke, type Plan } from "./plan.js";
 import { renderPlan, type RenderOptions, type RenderResult } from "./render.js";
 import { secretSourceRel, shellQuote, stepArgv } from "./shell.js";
+import { withHostnames } from "../../server/people/hostname-change.js";
 import { defaultConfigPath, ensurePrivateDir, readRawConfig, stateDir, UsageError, withConfigLock, writeRawConfig, type HostEnv } from "../../server/people/store.js";
 
 /** Read-only command runner that captures stdout. Used by `list` only. */
@@ -664,15 +665,8 @@ async function cmdHostnames(args: string[], io: CliIo): Promise<number> {
     }
 
     const list = set !== undefined ? parseHostnameList("--set", set) : [];
-    const next: RawConfig = {
-      ...raw,
-      people: people.map((x) => {
-        if (x.name !== name) return x;
-        const { hostnames: _previous, ...rest } = x;
-        return list.length > 0 ? { ...rest, hostnames: list } : rest;
-      }),
-    };
-    const resolved = parseConfig(next); // refuses (ConfigError) before anything is written
+    const next = withHostnames(raw, name, list); // refuses (ConfigError) before anything is written
+    const resolved = parseConfig(next);
     await writeRawConfig(store.file, next, store.ownDir);
     const person = resolved.people.find((x) => x.name === name);
     io.stdout(
