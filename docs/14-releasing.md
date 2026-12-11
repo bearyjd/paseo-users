@@ -23,7 +23,7 @@ describe it as secure multi-tenancy. `OVERVIEW.md` says the same, and the regist
   unit properties and returns status and warning labels. It also reads the expected shared service unit file
   for comparison, with link and size checks. Include the subprocess and file access in the next registry review.
 - No lockfile concern: the plugin has no `dependencies` and no manifest `build`. Paseo provides `zod`.
-- The People screen needs a current English screenshot with sample accounts for its registry listing.
+- The People screen needs a current English screenshot with sample accounts for its registry listing. `assets/people-settings.png` was refreshed on 2026-12-11 from the Paseo 0.20.2 web app with synthetic people, light theme: People with service diagnostics and a hostnames preview.
 - No written rule rejects a plugin that enforces nothing. The stated expectation is approval for "useful, legitimate
   plugins", so a reviewer may still question it.
 
