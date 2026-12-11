@@ -9,7 +9,7 @@ security boundaries for each approach.
 
 - **Stock Paseo plugin.** The registry publishes v0.3.0. Settings → Plugins → Paseo Users shows the people
   in the default CLI configuration, their mode and configured port. Refresh reads that configuration again.
-  Service status in v0.3.0 is unknown and `users.status.get` reports `enforcement: "none"`. The unreleased
+  Service status in v0.3.0 is unknown and `users.status.get` reports `enforcement: "none"`. The 0.4.0 (prepared, not yet tagged or listed)
   [People diagnostics](16-admin-ui-plan.md) report shared service state and differences from the CLI plan.
 - **One daemon per person.** The CLI plans and applies shared or separate daemons and supports migration
   from shared to separate. People in shared mode use the same Linux account and provider logins. Separate
@@ -26,7 +26,7 @@ security boundaries for each approach.
 
 1. **Finish security hardening.** Provisioning and migration safeguards, credential and session transitions,
    password-work bounds, audit retention, and exact provider CLI versions with tarball integrity verification
-   are in [Unreleased](../CHANGELOG.md#unreleased). npm still resolves dependencies at install time.
+   are in [0.4.0](../CHANGELOG.md#040---2026-12-11). npm still resolves dependencies at install time.
 2. **Finish separate-mode verification.** Fresh provisioning, migration, restart and revocation passed with
    [systemd in disposable Ubuntu](12-separate-installs-plan.md#current-cli-with-systemd-in-disposable-ubuntu).
    Still to verify are a full host reboot, provider logins and agent turns with the current pins, native app
