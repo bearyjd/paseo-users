@@ -4,30 +4,14 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
-### Added
-- A test feeds hostile input to both preview RPCs and checks that any returned command contains no shell syntax.
-- A daemon probe for `users.people.add.preview`. The plugin-load probes pass on Paseo 0.20.2 and 0.20.3 (17 checks each).
-- Threat model entry T25 for the preview commands.
-
-### Fixed
-- The preview RPCs no longer return validation messages about a stored configuration that is already invalid. Those
-  messages can include folder paths and other people's names. They return `unavailable`. Found by an independent review.
-- `add --shared --acknowledge-shared-history` no longer shifts an existing person's port when the acknowledgement is
-  what repairs an invalid stored configuration. The port check now compares against the repaired configuration and
-  refuses when it cannot compare at all.
-- The People screen ignores a preview response that arrives after the inputs changed, so an older result is never
-  shown under a newer selection.
-
-### Changed
-- Development toolchain moved to TypeScript 7. TypeScript 7 ignores `tsconfig.json` when files are named on the command
-  line, so `ctl:build` passes `--ignoreConfig`. Typecheck, both builds, the unit tests and the plugin-load probes pass on
-  Paseo 0.20.2. This is a development dependency only.
-
 ## [0.4.0] - 2026-12-11
 
 Pre-release. On stock Paseo the plugin reports `enforcement: "none"`.
 
 ### Added
+- A test feeds hostile input to both preview RPCs and checks that any returned command contains no shell syntax.
+- Daemon probes for both preview RPCs. The plugin-load probes pass on Paseo 0.20.2 and 0.20.3 (17 checks each).
+- Threat model entry T25 for the preview commands.
 - People settings shows shared systemd service states and flags pending reloads, unit overrides, and unexpected
   unit locations. Other accounts and unavailable user managers show unknown.
 - People settings compares a shared service’s installed unit file with the CLI plan and reports differences or an
@@ -46,6 +30,9 @@ Pre-release. On stock Paseo the plugin reports `enforcement: "none"`.
   stale confirmation under the configuration lock.
 
 ### Changed
+- Development toolchain moved to TypeScript 7. TypeScript 7 ignores `tsconfig.json` when files are named on the command
+  line, so `ctl:build` passes `--ignoreConfig`. Typecheck, both builds, the unit tests and the plugin-load probes pass on
+  Paseo 0.20.2. This is a development dependency only.
 - Supported Paseo range is now `>=0.17.4 <0.21.0`. The installed 0.20.2 daemon refused to load the plugin under
   the old `<0.20.0` limit. With the widened range, plugin load, the stock-daemon blocker probes and the two-daemon
   probes pass on 0.20.2 and 0.20.3 (16 checks each). The People screen, with diagnostics and both previews, rendered and
@@ -57,6 +44,9 @@ Pre-release. On stock Paseo the plugin reports `enforcement: "none"`.
   service startup after a container restart, and revocation.
 
 ### Fixed
+- `add --shared --acknowledge-shared-history` no longer shifts an existing person's port when the acknowledgement is
+  what repairs an invalid stored configuration. The port check now compares against the repaired configuration and
+  refuses when it cannot compare at all.
 - The CLI serializes configuration edits across processes so concurrent commands keep each other's changes.
 - The experimental identity kernel rechecks credentials at login commit. Password changes, resets, role changes,
   disabling and deleting an account revoke its sessions in the same transaction. Account deletion also notifies
