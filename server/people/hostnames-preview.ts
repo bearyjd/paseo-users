@@ -1,8 +1,17 @@
 import type { HostnamesPreview } from "../../shared/people.js";
 import { ConfigError } from "./config.js";
-import { previewHostnameChangeFrom } from "./hostname-change.js";
+import { previewHostnameChangeFrom, type HostnameChangePreview } from "./hostname-change.js";
 import { readSafeConfig } from "./safe-config.js";
 import { UsageError, type HostEnv } from "./store.js";
+
+/**
+ * The command that commits a preview from the operator's terminal. Safe to paste: the person name matches PERSON_NAME,
+ * the hostnames passed config validation (lower-case labels, dots and hyphens) and the revision is hex.
+ */
+export function commitCommand(preview: HostnameChangePreview): string {
+  const change = preview.after.length > 0 ? `--set ${preview.after.join(",")}` : "--clear";
+  return `paseo-users hostnames ${preview.person} ${change} --expect-revision ${preview.revision}`;
+}
 
 const MAX_ISSUES = 10;
 const MAX_ISSUE_CHARS = 400;
@@ -13,7 +22,7 @@ export async function readHostnamesPreview(env: HostEnv, input: { person: string
   if (read.state !== "ready") return read;
   try {
     const preview = previewHostnameChangeFrom(read.snapshot, input.person, input.hostnames);
-    return { state: "ready", ...preview, enforcement: "none" };
+    return { state: "ready", ...preview, command: commitCommand(preview), enforcement: "none" };
   } catch (error) {
     if (error instanceof ConfigError) {
       return { state: "invalid", issues: error.issues.slice(0, MAX_ISSUES).map((issue) => issue.slice(0, MAX_ISSUE_CHARS)) };

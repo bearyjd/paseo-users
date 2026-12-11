@@ -36,6 +36,8 @@ const hostnamesPreviewSchema = z.discriminatedUnion("state", [
     person: z.string(),
     before: z.array(z.string()),
     after: z.array(z.string()),
+    /** The terminal command that applies this change only while the configuration is still at `revision`. */
+    command: z.string(),
     /** Always "none": this RPC cannot apply a change. */
     enforcement: z.literal("none"),
   }),

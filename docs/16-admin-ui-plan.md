@@ -96,8 +96,14 @@ Expect the registry to review file access and subprocess code. Service managemen
   - **D. Passkey / WebAuthn.** Unverified in a plugin screen.
   - **E. Agents under separate accounts** (`docs/02`, row 18). Large; does not cover the operator's own agents.
 
-  Proposed: ship A, then B. The write requirement then reads: the caller proves possession of an operator key that
-  is not derived from any daemon credential. **Pending owner confirmation.** Keep C and D as later upgrades.
+  **Decision (owner, 2026-12-11): A.** The screen previews and the terminal commits; the plugin writes nothing. B is
+  deferred, so enabling any write from the UI still needs a new decision. If B is chosen later, the write requirement
+  reads: the caller proves possession of an operator key that is not derived from any daemon credential. Keep C and D
+  as later upgrades.
+  Built for A: the preview RPC returns a `command`, `paseo-users hostnames <name> --set <list>|--clear
+  --expect-revision <sha256>`, and the CLI refuses it unless the configuration is still at that revision
+  (`test/ctl/hostnames-commit.test.ts`). The People screen shows the command with a Copy button. Verified: unit tests,
+  typecheck and build, and the plugin-load probe on Paseo 0.20.2. **Not verified:** how the new section renders.
 
 ## 5. Not verified
 

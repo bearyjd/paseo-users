@@ -13,7 +13,7 @@ import { personStepFilter, planForPerson, planHost, planMigrate, planRevoke, typ
 import { renderPlan, type RenderOptions, type RenderResult } from "./render.js";
 import { secretSourceRel, shellQuote, stepArgv } from "./shell.js";
 import { withHostnames } from "../../server/people/hostname-change.js";
-import { defaultConfigPath, ensurePrivateDir, readRawConfig, stateDir, UsageError, withConfigLock, writeRawConfig, type HostEnv } from "../../server/people/store.js";
+import { defaultConfigPath, ensurePrivateDir, readConfigSnapshot, readRawConfig, stateDir, UsageError, withConfigLock, writeRawConfig, type HostEnv } from "../../server/people/store.js";
 
 /** Read-only command runner that captures stdout. Used by `list` only. */
 export interface QueryRunner {
@@ -51,10 +51,11 @@ Setup and people (these change only the stored config, never the host):
        for every separate person and may be left out after the first. Providers: claude, codex, opencode.
        The person logs in to each provider by hand: the plan cannot do it. UNVERIFIED on a real host.
   remove <name>
-  hostnames <name> [--set <host,host,...> | --clear]
+  hostnames <name> [--set <host,host,...> | --clear] [--expect-revision <sha256>]
        the public hostnames a person's daemon is reached by through a proxy or tunnel (PASEO_HOSTNAMES). Without
        --set or --clear it shows them. Changes the stored config only; it prints what is left to do, including the
-       restart, which this tool never does for you. add also takes --hostnames <host,host,...>.
+       restart, which this tool never does for you. add also takes --hostnames <host,host,...>. With --expect-revision the
+       change is refused unless the configuration is still the revision a preview showed.
   list [--json]                people, mode, port and whether the daemon is running (read-only)
 
 Plan and render (the stored config is used; pass --config <file> to use another):
@@ -645,15 +646,22 @@ function parseHostnameList(flag: string, text: string): string[] {
  * `enable --now` leaves a running daemon alone, so the restart is printed for you to run.
  */
 async function cmdHostnames(args: string[], io: CliIo): Promise<number> {
-  const p = parseFlags(args, ["--set", "--config"], ["--clear"]);
+  const p = parseFlags(args, ["--set", "--config", "--expect-revision"], ["--clear"]);
   const name = p.positional[0];
-  if (!name || p.positional.length > 1) throw new UsageError("usage: hostnames <name> [--set <host,host,...> | --clear]");
+  if (!name || p.positional.length > 1) throw new UsageError("usage: hostnames <name> [--set <host,host,...> | --clear] [--expect-revision <sha256>]");
   const set = p.value("--set");
   const clear = p.bools.has("--clear");
   if (set !== undefined && clear) throw new UsageError("--set and --clear exclude each other: choose one");
+  const expected = p.value("--expect-revision");
+  if (expected !== undefined && (set === undefined && !clear)) throw new UsageError("--expect-revision only applies with --set or --clear");
+  if (expected !== undefined && !/^[0-9a-f]{64}$/.test(expected)) throw new UsageError("--expect-revision needs the 64-character revision a preview showed");
   const store = storeFor(io, p);
   const run = async (): Promise<number> => {
-    const raw = await readRawConfig(store.file);
+    const snapshot = await readConfigSnapshot(store.file);
+    const raw = snapshot.raw;
+    if (expected !== undefined && snapshot.revision !== expected) {
+      throw new UsageError("the configuration changed since the preview: review it again before confirming");
+    }
     const people = raw.people ?? [];
     const current = people.find((x) => x.name === name);
     if (!current) throw new UsageError(`unknown person "${name}" (known: ${people.map((x) => x.name).join(", ")})`);

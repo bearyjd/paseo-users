@@ -30,6 +30,7 @@ describe("users.people.hostnames.preview", () => {
         person: "ann",
         before: ["old.example.test"],
         after: ["new.example.test"],
+        command: `paseo-users hostnames ann --set new.example.test --expect-revision ${(await readConfigSnapshot(file)).revision}`,
         enforcement: "none",
       });
       expect(await readFile(file, "utf8")).toBe(before);
