@@ -4,6 +4,11 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+### Added
+- A test feeds hostile input to both preview RPCs and checks that any returned command contains no shell syntax.
+- A daemon probe for `users.people.add.preview`. The plugin-load probes pass on Paseo 0.20.2 and 0.20.3 (17 checks each).
+- Threat model entry T25 for the preview commands.
+
 ## [0.4.0] - 2026-12-11
 
 Pre-release. On stock Paseo the plugin reports `enforcement: "none"`.

@@ -71,9 +71,22 @@ describe.skipIf(!enabled)("plugin loads in a real daemon", () => {
     }
   });
 
+  it("previews adding a shared person as unconfigured in a fresh daemon and rejects a port or extra input", async () => {
+    const operator = await connect(harness, { password: harness.password, clientId: "add-preview-operator" });
+    try {
+      const call = (input: unknown) => operator.request({ type: "plugin.rpc.invoke.request", pluginId: "paseo-users", method: "users.people.add.preview", input });
+      expect(await call({ name: "cy", hostnames: [], acknowledgeSharedHistory: true })).toMatchObject({
+        type: "plugin.rpc.invoke.response", payload: { output: { state: "unconfigured" } },
+      });
+      expect((await call({ name: "cy", hostnames: [], acknowledgeSharedHistory: true, port: 7000 })).type).not.toBe("plugin.rpc.invoke.response");
+    } finally {
+      operator.close();
+    }
+  });
+
   it("a non-operator session cannot call the plugin's RPCs", async () => {
     const dev = await connect(harness, { password: harness.password, clientId: "dev", sessionPermissions: ["workspace.read", "workspace.write"] });
-    for (const method of ["users.status.get", "users.people.list", "users.people.hostnames.preview"]) {
+    for (const method of ["users.status.get", "users.people.list", "users.people.hostnames.preview", "users.people.add.preview"]) {
       const r = await dev.request({ type: "plugin.rpc.invoke.request", pluginId: "paseo-users", method, input: {} });
       expect(r).toMatchObject({ type: "rpc_error", payload: { code: "access_denied" } });
     }
