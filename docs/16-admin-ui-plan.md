@@ -103,7 +103,7 @@ Expect the registry to review file access and subprocess code. Service managemen
   Built for A: the preview RPC returns a `command`, `paseo-users hostnames <name> --set <list>|--clear
   --expect-revision <sha256>`, and the CLI refuses it unless the configuration is still at that revision
   (`test/ctl/hostnames-commit.test.ts`). The People screen shows the command with a Copy button. Verified: unit tests,
-  typecheck and build, and the plugin-load probe on Paseo 0.20.2. **Not verified:** how the new section renders.
+  typecheck and build, and the plugin-load probe on Paseo 0.20.2. Adding a shared person works the same way (`users.people.add.preview`, `add --expect-revision`, `test/ctl/add-person-preview.test.ts`); the preview names who else would gain the shared-history acknowledgement. **Not verified:** how the new sections render.
 
 ## 5. Not verified
 

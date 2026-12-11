@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useRpc } from "@getpaseo/plugin/client";
-import { SettingsAction, SettingsCard, SettingsInput, SettingsRow, SettingsSection, SettingsSelect, copyText } from "@getpaseo/plugin/client/ui";
-import { hostnamesPreviewRpc, peopleSummaryRpc, type HostnamesPreview, type PeopleSummary, type ServiceStatus, type ServiceWarning } from "../shared/people.js";
+import { SettingsAction, SettingsCard, SettingsInput, SettingsRow, SettingsSection, SettingsSelect, SettingsSwitch, copyText } from "@getpaseo/plugin/client/ui";
+import { addPersonPreviewRpc, hostnamesPreviewRpc, peopleSummaryRpc, type AddPersonPreview, type HostnamesPreview, type PeopleSummary, type ServiceStatus, type ServiceWarning } from "../shared/people.js";
 
 const modeLabels = {
   shared: "Shared mode",
@@ -72,6 +72,7 @@ export function PeopleSettings() {
       {result.state === "ready" && result.people.length > 0 && (
         <HostnamesPreviewSection names={result.people.map((person) => person.name)} />
       )}
+      {result.state === "ready" && <AddPersonPreviewSection />}
       <SettingsCard>
         <SettingsAction
           label="CLI configuration"
@@ -147,6 +148,80 @@ function HostnamesPreviewSection({ names }: { names: string[] }) {
           <SettingsAction
             label="Run in a terminal"
             hint={`${preview.command}. It is refused if the configuration changes first. Restart the person's daemon afterwards.`}
+            actionLabel="Copy"
+            onPress={() => { void copyText(preview.command); }}
+          />
+        </SettingsCard>
+      )}
+    </SettingsSection>
+  );
+}
+
+/** Previews adding a shared person and shows the terminal command that does it. Nothing here changes the configuration. */
+function AddPersonPreviewSection() {
+  const previewAdd = useRpc(addPersonPreviewRpc);
+  const [name, setName] = useState("");
+  const [text, setText] = useState("");
+  const [acknowledge, setAcknowledge] = useState(false);
+  const [preview, setPreview] = useState<AddPersonPreview | "loading" | "error" | undefined>();
+
+  const run = () => {
+    setPreview("loading");
+    const hostnames = text.split(",").map((entry) => entry.trim()).filter((entry) => entry !== "");
+    previewAdd({ name: name.trim(), hostnames, acknowledgeSharedHistory: acknowledge }).then(setPreview, () => setPreview("error"));
+  };
+
+  return (
+    <SettingsSection title="Preview adding a shared person" testID="paseo-users-add-preview">
+      <SettingsCard>
+        <SettingsInput
+          label="Name"
+          hint="Lower-case letters, digits, - and _, starting with a letter."
+          placeholder="cy"
+          initialValue={name}
+          onChangeText={(value) => { setName(value); setPreview(undefined); }}
+        />
+        <SettingsInput
+          label="Hostnames"
+          hint="Optional, comma-separated."
+          placeholder="cy.example.test"
+          initialValue={text}
+          onChangeText={(value) => { setText(value); setPreview(undefined); }}
+        />
+        <SettingsSwitch
+          label="Accept shared provider history"
+          hint="Shared people run as your Linux user and share its provider history and project folders. Turning this on adds the acknowledgement for every shared person."
+          value={acknowledge}
+          onValueChange={(value) => { setAcknowledge(value); setPreview(undefined); }}
+        />
+        <SettingsAction
+          label="Preview"
+          hint="This screen changes nothing. It shows a command to run in a terminal."
+          actionLabel="Preview"
+          disabled={preview === "loading" || name.trim() === ""}
+          onPress={run}
+        />
+      </SettingsCard>
+      {preview === "error" && (
+        <SettingsCard><SettingsRow label="Couldn’t preview" hint="Check your connection and daemon management permission, then try again." /></SettingsCard>
+      )}
+      {typeof preview === "object" && preview.state === "invalid" && (
+        <SettingsCard>
+          {preview.issues.map((issue) => <SettingsRow key={issue} label="Not valid" hint={issue} />)}
+        </SettingsCard>
+      )}
+      {typeof preview === "object" && (preview.state === "unconfigured" || preview.state === "unavailable") && (
+        <SettingsCard><SettingsRow label="No preview" hint={previewIssues[preview.state]} /></SettingsCard>
+      )}
+      {typeof preview === "object" && preview.state === "ready" && (
+        <SettingsCard>
+          <SettingsRow label={`${preview.name} would get port ${preview.port}`} hint={preview.hostnames.length > 0 ? `Hostnames: ${preview.hostnames.join(", ")}` : "No hostnames"} />
+          {preview.widened.length > 0 && (
+            <SettingsRow label="Also acknowledged" hint={`The shared-history acknowledgement would be added for: ${preview.widened.join(", ")}`} />
+          )}
+          <SettingsAction
+            label="Run in a terminal"
+            hint={`${preview.command}. It is refused if the configuration changes first. It changes the configuration only; plan, render and apply are separate steps.`}
             actionLabel="Copy"
             onPress={() => { void copyText(preview.command); }}
           />

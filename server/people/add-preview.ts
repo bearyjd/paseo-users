@@ -1,0 +1,37 @@
+import type { AddPersonPreview } from "../../shared/people.js";
+import { previewSharedPersonFrom, type SharedPersonPreview } from "./add-person.js";
+import { ConfigError } from "./config.js";
+import { readSafeConfig } from "./safe-config.js";
+import { UsageError, type HostEnv } from "./store.js";
+
+const MAX_ISSUES = 10;
+const MAX_ISSUE_CHARS = 400;
+
+/**
+ * The command that commits a preview from the operator's terminal. Safe to paste: the name matches PERSON_NAME, the
+ * hostnames passed config validation (lower-case labels, dots and hyphens) and the revision is hex.
+ */
+export function addCommand(preview: SharedPersonPreview): string {
+  return [
+    "paseo-users add", preview.name, "--shared",
+    ...(preview.acknowledge ? ["--acknowledge-shared-history"] : []),
+    ...(preview.hostnames.length > 0 ? ["--hostnames", preview.hostnames.join(",")] : []),
+    "--expect-revision", preview.revision,
+  ].join(" ");
+}
+
+/** Read-only preview of adding a shared person to the default CLI configuration. Never writes and returns no paths. */
+export async function readAddPersonPreview(
+  env: HostEnv,
+  input: { name: string; hostnames: string[]; acknowledgeSharedHistory: boolean },
+): Promise<AddPersonPreview> {
+  const read = await readSafeConfig(env);
+  if (read.state !== "ready") return read;
+  try {
+    const preview = previewSharedPersonFrom(read.snapshot, { name: input.name, hostnames: input.hostnames, acknowledge: input.acknowledgeSharedHistory });
+    return { state: "ready", ...preview, command: addCommand(preview), enforcement: "none" };
+  } catch (error) {
+    const issues = error instanceof ConfigError ? error.issues : error instanceof UsageError ? [error.message] : undefined;
+    return issues ? { state: "invalid", issues: issues.slice(0, MAX_ISSUES).map((issue) => issue.slice(0, MAX_ISSUE_CHARS)) } : { state: "unavailable" };
+  }
+}

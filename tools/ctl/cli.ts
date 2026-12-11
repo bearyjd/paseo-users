@@ -12,6 +12,7 @@ import { passphraseProblem } from "./passphrase.js";
 import { personStepFilter, planForPerson, planHost, planMigrate, planRevoke, type Plan } from "./plan.js";
 import { renderPlan, type RenderOptions, type RenderResult } from "./render.js";
 import { secretSourceRel, shellQuote, stepArgv } from "./shell.js";
+import { isSameUser, refuseMovedPorts, resolvedPorts, withSharedPerson } from "../../server/people/add-person.js";
 import { withHostnames } from "../../server/people/hostname-change.js";
 import { defaultConfigPath, ensurePrivateDir, readConfigSnapshot, readRawConfig, stateDir, UsageError, withConfigLock, writeRawConfig, type HostEnv } from "../../server/people/store.js";
 
@@ -42,7 +43,7 @@ const USAGE = `paseo-users (formerly paseo-ctl): plan and render one Paseo daemo
 Setup and people (these change only the stored config, never the host):
   init [--from <config.json>] [--listen <addr>] [--port <n>] [--existing <name>:<port>]...
        [--paseo-binary <abs>] [--path <PATH>] [--web-ui] [--force]
-  add <name> --shared [--port <n>] [--acknowledge-shared-history] [--hostnames <host,host,...>] [--workspace-root <abs>]
+  add <name> --shared [--port <n>] [--acknowledge-shared-history] [--hostnames <host,host,...>] [--workspace-root <abs>] [--expect-revision <sha256>]
   workspace <name> --root <abs> | --clear
        give a same-user person a project folder of their own (or take it away). Layout only, not access control:
        every same-user daemon runs as your Linux user. UNVERIFIED on a real host.
@@ -319,15 +320,6 @@ function replacedNames(before: RawConfig, after: RawConfig): string[] {
   return (before.people ?? []).filter((x) => now.get(x.name) !== personKind(x)).map((x) => x.name);
 }
 
-/** Resolved port of every person in a stored config, or undefined when it does not parse (nobody to keep in place). */
-function resolvedPorts(raw: RawConfig): Map<string, number> | undefined {
-  try {
-    return new Map(parseConfig(raw).people.map((x) => [x.name, x.port]));
-  } catch {
-    return undefined;
-  }
-}
-
 const APPLY_FLAGS = ["--yes", "--i-understand-this-changes-the-host"];
 const hasApplyFlags = (p: Parsed) => APPLY_FLAGS.every((f) => p.bools.has(f));
 const REFUSAL = "refusing: apply changes the host. Pass --yes and --i-understand-this-changes-the-host after reading apply.sh.\n";
@@ -434,8 +426,6 @@ function requirePerson(config: ResolvedConfig, name: string | undefined): string
   return name;
 }
 
-const isSameUser = (p: { isolation?: string | undefined }) => (p.isolation ?? "same-user") === "same-user";
-
 // ---------------------------------------------------------------- commands that only edit the stored config
 
 async function cmdInit(args: string[], io: CliIo): Promise<number> {
@@ -499,27 +489,10 @@ async function cmdInit(args: string[], io: CliIo): Promise<number> {
   }, { createDirectory: true });
 }
 
-/**
- * Ports without an explicit value are assigned on every parse, in order, around the explicit ones. Adding a person with
- * an explicit port that an earlier person is auto-assigned would silently move that person (and their unit and health
- * check) while their daemon still holds the old port. Refused before anything is written.
- */
-function refuseMovedPorts(before: RawConfig, after: ResolvedConfig, added: string): void {
-  const was = resolvedPorts(before);
-  if (!was) return;
-  const moved = after.people.filter((x) => was.has(x.name) && was.get(x.name) !== x.port);
-  if (moved.length > 0) {
-    throw new UsageError(
-      `adding ${added} would move the port of ${moved.map((x) => `${x.name} (${was.get(x.name)} -> ${x.port})`).join(", ")}, ` +
-        "whose daemon may be running there. Choose another --port, or give them an explicit port in the config first.",
-    );
-  }
-}
-
 const SEPARATE_ONLY_FLAGS = ["--unix-account", "--providers", "--paseo-version"];
 
 async function cmdAdd(args: string[], io: CliIo): Promise<number> {
-  const p = parseFlags(args, ["--port", "--config", "--hostnames", "--workspace-root", ...SEPARATE_ONLY_FLAGS], ["--shared", "--separate", "--acknowledge-shared-history"]);
+  const p = parseFlags(args, ["--port", "--config", "--hostnames", "--workspace-root", "--expect-revision", ...SEPARATE_ONLY_FLAGS], ["--shared", "--separate", "--acknowledge-shared-history"]);
   const name = p.positional[0];
   const usage = "usage: add <name> --shared [--port <n>] [--acknowledge-shared-history] [--hostnames <host,host,...>] [--workspace-root <abs>]\n   or: add <name> --separate --unix-account <acct> --providers <id,id,...> [--paseo-version <x.y.z>] [--port <n>] [--hostnames <host,host,...>]";
   if (!name || p.positional.length > 1) throw new UsageError(usage);
@@ -537,9 +510,16 @@ async function cmdAdd(args: string[], io: CliIo): Promise<number> {
   } else if (p.values.has("--workspace-root")) {
     throw new UsageError("--workspace-root is only valid with --shared (a separate person has an account home of their own)");
   }
+  const expected = p.value("--expect-revision");
+  if (expected !== undefined && separate) throw new UsageError("--expect-revision is only valid with --shared");
+  if (expected !== undefined && !/^[0-9a-f]{64}$/.test(expected)) throw new UsageError("--expect-revision needs the 64-character revision a preview showed");
   const store = storeFor(io, p);
   return withConfigLock(store.file, async () => {
-    const raw = await readRawConfig(store.file);
+    const snapshot = await readConfigSnapshot(store.file);
+    const raw = snapshot.raw;
+    if (expected !== undefined && snapshot.revision !== expected) {
+      throw new UsageError("the configuration changed since the preview: review it again before confirming");
+    }
     const portText = p.value("--port");
     const port = portText === undefined ? undefined : Number(portText);
     if (port !== undefined && !Number.isInteger(port)) throw new UsageError("--port must be a whole number");
@@ -550,27 +530,14 @@ async function cmdAdd(args: string[], io: CliIo): Promise<number> {
     if (separate) return addSeparate(p, name, port, hostnames, store, raw, io);
 
     const ack = p.bools.has("--acknowledge-shared-history");
-    let people = [...(raw.people ?? [])];
-    const widened: string[] = [];
-    if (ack) {
-      // The operator accepts the trade-off for the whole shared set: people who gain a neighbour now are covered too.
-      people = people.map((x) => {
-        if (!isSameUser(x) || (x.acknowledge ?? []).includes("shared-provider-history")) return x;
-        widened.push(x.name);
-        return { ...x, acknowledge: [...(x.acknowledge ?? []), "shared-provider-history"] };
-      });
-    }
     const workspaceRoot = p.value("--workspace-root");
-    people.push({
+    const { next, widened, resolved } = withSharedPerson(raw, {
       name,
+      acknowledge: ack,
       ...(port !== undefined ? { port } : {}),
       ...(hostnames ? { hostnames } : {}),
-      ...(ack ? { acknowledge: ["shared-provider-history"] } : {}),
       ...(workspaceRoot !== undefined ? { workspaceRoot } : {}),
     });
-    const next: RawConfig = { ...raw, people };
-    const resolved = parseConfig(next); // refuses (ConfigError) before anything is written
-    refuseMovedPorts(raw, resolved, name);
     await writeRawConfig(store.file, next, store.ownDir);
     await forgetStagedSecrets(io, store, [name]);
     const added = resolved.people.find((x) => x.name === name);
