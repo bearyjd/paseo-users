@@ -51,7 +51,7 @@ Planned, with no dates:
 
 ## Setup
 
-- Paseo 0.17.4 up to, but not including, 0.21. Plugin loading was checked on 0.17.4, 0.18.2, 0.19.1 and 0.20.2.
+- Paseo 0.17.4 up to, but not including, 0.21. Plugin loading was checked on 0.17.4, 0.18.2, 0.19.1, 0.20.2 and 0.20.3.
 - Node.js 22 or later. Paseo 0.19 itself needs 22.16 or later.
 - The plugin needs no settings, accounts, tokens or external tools.
 - Tested on Linux only. The command line tool needs systemd and is built from a clone of the repository (see `docs/13-cli.md`).
