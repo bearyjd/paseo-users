@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/bearyjd/paseo-users/actions/workflows/ci.yml/badge.svg)](https://github.com/bearyjd/paseo-users/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/bearyjd/paseo-users?include_prereleases)](https://github.com/bearyjd/paseo-users/releases)
-[![Paseo](https://img.shields.io/badge/Paseo-0.17.4%20to%200.19-informational)](paseo-plugin.json)
+[![Paseo](https://img.shields.io/badge/Paseo-0.17.4%20to%200.20-informational)](paseo-plugin.json)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 Share one machine running [Paseo](https://paseo.sh) without sharing everything in it. Self-hosted, with no cloud or

@@ -19,6 +19,10 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
   naming others. Nothing can confirm a change through it.
 
 ### Changed
+- Supported Paseo range is now `>=0.17.4 <0.21.0`. The installed 0.20.2 daemon refused to load the plugin under
+  the old `<0.20.0` limit. With the widened range, plugin load, the stock-daemon blocker probes and the two-daemon
+  probes pass on 0.20.2 (16 checks). Not checked on 0.20: web app rendering, separate-account installs, provider
+  logins and the core-branch probe.
 - Documented a disposable Ubuntu systemd run of the current CLI covering separate provisioning, migration,
   service startup after a container restart, and revocation.
 
