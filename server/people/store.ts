@@ -98,11 +98,16 @@ export async function readConfigSnapshot(path: string): Promise<ConfigSnapshot> 
     }
     throw e;
   }
+  return snapshotFromBytes(bytes, path);
+}
+
+/** Parse file bytes into a snapshot. `label` names the source in the error; it is never file content. */
+export function snapshotFromBytes(bytes: Buffer, label: string): ConfigSnapshot {
   let raw: RawConfig;
   try {
     raw = JSON.parse(bytes.toString("utf8")) as RawConfig;
   } catch {
-    throw new UsageError(`${path} is not valid JSON`);
+    throw new UsageError(`${label} is not valid JSON`);
   }
   return { raw, revision: createHash("sha256").update(bytes).digest("hex") };
 }

@@ -26,3 +26,32 @@ export const peopleSummaryRpc = defineRpc({
   input: z.strictObject({}),
   output: peopleSummarySchema,
 });
+
+const MAX_HOSTNAMES = 16;
+const hostnamesPreviewSchema = z.discriminatedUnion("state", [
+  z.object({
+    state: z.literal("ready"),
+    /** Opaque configuration revision this preview was built from. */
+    revision: z.string().regex(/^[0-9a-f]{64}$/),
+    person: z.string(),
+    before: z.array(z.string()),
+    after: z.array(z.string()),
+    /** Always "none": this RPC cannot apply a change. */
+    enforcement: z.literal("none"),
+  }),
+  z.object({ state: z.literal("unconfigured") }),
+  z.object({ state: z.literal("unavailable") }),
+  z.object({ state: z.literal("unknown-person") }),
+  z.object({ state: z.literal("invalid"), issues: z.array(z.string()) }),
+]);
+
+export type HostnamesPreview = z.infer<typeof hostnamesPreviewSchema>;
+/** Read-only: describes what setting a person's hostnames would do. It writes nothing and cannot be confirmed here. */
+export const hostnamesPreviewRpc = defineRpc({
+  name: "users.people.hostnames.preview",
+  input: z.strictObject({
+    person: z.string().min(1).max(64),
+    hostnames: z.array(z.string().max(253)).max(MAX_HOSTNAMES),
+  }),
+  output: hostnamesPreviewSchema,
+});

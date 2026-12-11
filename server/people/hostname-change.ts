@@ -1,5 +1,5 @@
 import { parseConfig, type RawConfig } from "./config.js";
-import { UsageError, applyAtRevision, readConfigSnapshot } from "./store.js";
+import { UsageError, applyAtRevision, readConfigSnapshot, type ConfigSnapshot } from "./store.js";
 
 /** What a hostnames change would do. Holds names only: no paths, secrets or file contents. */
 export interface HostnameChangePreview {
@@ -31,12 +31,16 @@ export function withHostnames(raw: RawConfig, person: string, hostnames: readonl
   return next;
 }
 
-/** Read the configuration and describe the change without writing. */
-export async function previewHostnameChange(path: string, person: string, hostnames: readonly string[]): Promise<HostnameChangePreview> {
-  const { raw, revision } = await readConfigSnapshot(path);
+/** Describe the change against a snapshot already read. Writes nothing. */
+export function previewHostnameChangeFrom({ raw, revision }: ConfigSnapshot, person: string, hostnames: readonly string[]): HostnameChangePreview {
   const next = withHostnames(raw, person, hostnames);
   const find = (c: RawConfig) => c.people?.find((x) => x.name === person)?.hostnames ?? [];
   return { revision, person, before: [...find(raw)], after: [...find(next)] };
+}
+
+/** Read the configuration and describe the change without writing. */
+export async function previewHostnameChange(path: string, person: string, hostnames: readonly string[]): Promise<HostnameChangePreview> {
+  return previewHostnameChangeFrom(await readConfigSnapshot(path), person, hostnames);
 }
 
 /**

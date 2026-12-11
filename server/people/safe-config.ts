@@ -1,0 +1,39 @@
+import { constants } from "node:fs";
+import { open, realpath } from "node:fs/promises";
+import { resolve } from "node:path";
+import { defaultConfigPath, snapshotFromBytes, type ConfigSnapshot, type HostEnv } from "./store.js";
+
+const MAX_CONFIG_BYTES = 1024 * 1024;
+
+export type SafeConfigRead =
+  | { state: "ready"; snapshot: ConfigSnapshot }
+  | { state: "unconfigured" }
+  | { state: "unavailable" };
+
+/**
+ * Read the default CLI configuration for a plugin RPC. Refuses `.paseo` paths and symlinks, never blocks on a FIFO,
+ * and caps the size. The result carries no path and no error text.
+ */
+export async function readSafeConfig(env: HostEnv): Promise<SafeConfigRead> {
+  try {
+    const path = resolve(defaultConfigPath(env));
+    if (path.split("/").includes(".paseo") || (await realpath(path)) !== path) return { state: "unavailable" };
+    const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    const bytes = Buffer.alloc(MAX_CONFIG_BYTES + 1);
+    let offset = 0;
+    try {
+      if (!(await file.stat()).isFile()) return { state: "unavailable" };
+      while (offset < bytes.length) {
+        const { bytesRead } = await file.read(bytes, offset, bytes.length - offset, offset);
+        if (bytesRead === 0) break;
+        offset += bytesRead;
+      }
+    } finally {
+      await file.close();
+    }
+    if (offset > MAX_CONFIG_BYTES) return { state: "unavailable" };
+    return { state: "ready", snapshot: snapshotFromBytes(bytes.subarray(0, offset), "the configuration") };
+  } catch (error) {
+    return { state: (error as NodeJS.ErrnoException).code === "ENOENT" ? "unconfigured" : "unavailable" };
+  }
+}
