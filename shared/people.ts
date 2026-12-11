@@ -57,3 +57,36 @@ export const hostnamesPreviewRpc = defineRpc({
   }),
   output: hostnamesPreviewSchema,
 });
+
+const addPersonPreviewSchema = z.discriminatedUnion("state", [
+  z.object({
+    state: z.literal("ready"),
+    revision: z.string().regex(/^[0-9a-f]{64}$/),
+    name: z.string(),
+    /** The port the new person would get. */
+    port: z.number().int().min(1024).max(65535),
+    hostnames: z.array(z.string()),
+    acknowledge: z.boolean(),
+    /** Existing shared people who would also gain the shared-history acknowledgement. */
+    widened: z.array(z.string()),
+    /** The terminal command that applies this change only while the configuration is still at `revision`. */
+    command: z.string(),
+    /** Always "none": this RPC cannot apply a change. */
+    enforcement: z.literal("none"),
+  }),
+  z.object({ state: z.literal("unconfigured") }),
+  z.object({ state: z.literal("unavailable") }),
+  z.object({ state: z.literal("invalid"), issues: z.array(z.string()) }),
+]);
+
+export type AddPersonPreview = z.infer<typeof addPersonPreviewSchema>;
+/** Read-only: describes what adding a shared person would do, including the port. It writes nothing and cannot be confirmed here. */
+export const addPersonPreviewRpc = defineRpc({
+  name: "users.people.add.preview",
+  input: z.strictObject({
+    name: z.string().min(1).max(64),
+    hostnames: z.array(z.string().max(253)).max(MAX_HOSTNAMES),
+    acknowledgeSharedHistory: z.boolean(),
+  }),
+  output: addPersonPreviewSchema,
+});

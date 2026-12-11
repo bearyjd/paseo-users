@@ -20,6 +20,10 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 - The preview also returns a terminal command. `paseo-users hostnames <name> --set|--clear --expect-revision <sha256>` is
   refused when the configuration changed since the preview. People settings shows the command with a Copy button; the
   plugin still changes nothing.
+- Adding a shared person can be previewed the same way (`users.people.add.preview`): the port the person would get, any
+  existing shared people who would also gain the shared-history acknowledgement, and a command, `paseo-users add <name>
+  --shared [--acknowledge-shared-history] [--hostnames ...] --expect-revision <sha256>`. The CLI refuses it if the
+  configuration changed first. The screen states what the acknowledgement accepts. The plugin changes nothing.
 
 ### Changed
 - Supported Paseo range is now `>=0.17.4 <0.21.0`. The installed 0.20.2 daemon refused to load the plugin under
