@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useRpc } from "@getpaseo/plugin/client";
-import { SettingsAction, SettingsCard, SettingsRow, SettingsSection } from "@getpaseo/plugin/client/ui";
-import { peopleSummaryRpc, type PeopleSummary, type ServiceStatus, type ServiceWarning } from "../shared/people.js";
+import { SettingsAction, SettingsCard, SettingsInput, SettingsRow, SettingsSection, SettingsSelect, copyText } from "@getpaseo/plugin/client/ui";
+import { hostnamesPreviewRpc, peopleSummaryRpc, type HostnamesPreview, type PeopleSummary, type ServiceStatus, type ServiceWarning } from "../shared/people.js";
 
 const modeLabels = {
   shared: "Shared mode",
@@ -69,6 +69,9 @@ export function PeopleSettings() {
           />
         ))}
       </SettingsCard>
+      {result.state === "ready" && result.people.length > 0 && (
+        <HostnamesPreviewSection names={result.people.map((person) => person.name)} />
+      )}
       <SettingsCard>
         <SettingsAction
           label="CLI configuration"
@@ -78,6 +81,77 @@ export function PeopleSettings() {
           onPress={() => setRequest((previous) => previous + 1)}
         />
       </SettingsCard>
+    </SettingsSection>
+  );
+}
+
+const previewIssues: Record<"unconfigured" | "unavailable" | "unknown-person", string> = {
+  unconfigured: "No configuration to preview against.",
+  unavailable: "Configuration unavailable.",
+  "unknown-person": "That person is not in the configuration.",
+};
+
+/** Previews a hostnames change and shows the terminal command that applies it. Nothing here changes the configuration. */
+function HostnamesPreviewSection({ names }: { names: string[] }) {
+  const previewHostnames = useRpc(hostnamesPreviewRpc);
+  const [person, setPerson] = useState(names[0] ?? "");
+  const [text, setText] = useState("");
+  const [preview, setPreview] = useState<HostnamesPreview | "loading" | "error" | undefined>();
+  const selected = names.includes(person) ? person : names[0] ?? "";
+
+  const run = () => {
+    setPreview("loading");
+    const hostnames = text.split(",").map((entry) => entry.trim()).filter((entry) => entry !== "");
+    previewHostnames({ person: selected, hostnames }).then(setPreview, () => setPreview("error"));
+  };
+
+  return (
+    <SettingsSection title="Preview a hostnames change" testID="paseo-users-hostnames-preview">
+      <SettingsCard>
+        <SettingsSelect
+          label="Person"
+          value={selected}
+          options={names.map((name) => ({ label: name, value: name }))}
+          onValueChange={(value) => { setPerson(value); setPreview(undefined); }}
+        />
+        <SettingsInput
+          label="Hostnames"
+          hint="Comma-separated. Leave empty to clear them."
+          placeholder="ann.example.test,.proxy.example.test"
+          initialValue={text}
+          onChangeText={(value) => { setText(value); setPreview(undefined); }}
+        />
+        <SettingsAction
+          label="Preview"
+          hint="This screen changes nothing. It shows a command to run in a terminal."
+          actionLabel="Preview"
+          disabled={preview === "loading"}
+          onPress={run}
+        />
+      </SettingsCard>
+      {preview === "error" && (
+        <SettingsCard><SettingsRow label="Couldn’t preview" hint="Check your connection and daemon management permission, then try again." /></SettingsCard>
+      )}
+      {typeof preview === "object" && preview.state === "invalid" && (
+        <SettingsCard>
+          {preview.issues.map((issue) => <SettingsRow key={issue} label="Not valid" hint={issue} />)}
+        </SettingsCard>
+      )}
+      {typeof preview === "object" && preview.state in previewIssues && (
+        <SettingsCard><SettingsRow label="No preview" hint={previewIssues[preview.state as keyof typeof previewIssues]} /></SettingsCard>
+      )}
+      {typeof preview === "object" && preview.state === "ready" && (
+        <SettingsCard>
+          <SettingsRow label="Now" hint={preview.before.length > 0 ? preview.before.join(", ") : "None"} />
+          <SettingsRow label="After" hint={preview.after.length > 0 ? preview.after.join(", ") : "None"} />
+          <SettingsAction
+            label="Run in a terminal"
+            hint={`${preview.command}. It is refused if the configuration changes first. Restart the person's daemon afterwards.`}
+            actionLabel="Copy"
+            onPress={() => { void copyText(preview.command); }}
+          />
+        </SettingsCard>
+      )}
     </SettingsSection>
   );
 }

@@ -12,7 +12,7 @@ Paseo has one owner. Everyone who holds the daemon password is that owner, with 
 
 ## What the installed plugin does
 
-Its read-only calls report the plugin version and missing Paseo capabilities, and list people configured with the command line tool. Enforcement is `none`. Open People from Settings → Plugins → Paseo Users to view your default CLI configuration and refresh it after changes. On Linux, shared people can show their user service state, systemd warnings and differences between their installed unit file and the CLI plan. Other account modes show unknown. Installing it does not build or run the command line tool.
+Its read-only calls report the plugin version and missing Paseo capabilities, and list people configured with the command line tool. Enforcement is `none`. Open People from Settings → Plugins → Paseo Users to view your default CLI configuration and refresh it after changes. The same screen can preview a hostnames change and show a command to run in a terminal; the plugin does not make the change. On Linux, shared people can show their user service state, systemd warnings and differences between their installed unit file and the CLI plan. Other account modes show unknown. Installing it does not build or run the command line tool.
 
 ## Shared mode or separate mode
 

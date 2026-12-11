@@ -17,6 +17,9 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
   after lists with the configuration revision, marked `enforcement: "none"`. It writes nothing, reads the config
   with the same symlink, size and `.paseo` refusals as the People list, and reports an unknown person without
   naming others. Nothing can confirm a change through it.
+- The preview also returns a terminal command. `paseo-users hostnames <name> --set|--clear --expect-revision <sha256>` is
+  refused when the configuration changed since the preview. People settings shows the command with a Copy button; the
+  plugin still changes nothing.
 
 ### Changed
 - Supported Paseo range is now `>=0.17.4 <0.21.0`. The installed 0.20.2 daemon refused to load the plugin under
