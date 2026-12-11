@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -45,7 +46,7 @@ export async function startDisposableDaemon(cli: string, options: StartOptions =
   const port = await freePort();
   if (port === 6767 || port < 1024) throw new Error(`refusing unsafe probe port ${port}`);
   if (options.config) await writeFile(join(home, "config.json"), JSON.stringify(options.config), { mode: 0o600 });
-  const password = `probe-${Math.random().toString(36).slice(2)}-synthetic`;
+  const password = `probe-${randomBytes(9).toString("hex")}-synthetic`;
   if (options.prepare) {
     try {
       await options.prepare(home);
@@ -129,7 +130,8 @@ export async function connect(
     const message = frame.message as Json;
     if (message.type === "status" && message.payload?.status === "server_info") { serverInfo = message.payload; settle(); return; }
     const id = message.payload?.requestId;
-    if (typeof id === "string") waiters.get(id)?.(message);
+    const waiter = typeof id === "string" ? waiters.get(id) : undefined;
+    if (typeof waiter === "function") waiter(message);
   });
   ws.on("close", () => settle());
   ws.send(JSON.stringify({
