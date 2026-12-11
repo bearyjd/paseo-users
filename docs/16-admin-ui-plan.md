@@ -103,11 +103,15 @@ Expect the registry to review file access and subprocess code. Service managemen
   Built for A: the preview RPC returns a `command`, `paseo-users hostnames <name> --set <list>|--clear
   --expect-revision <sha256>`, and the CLI refuses it unless the configuration is still at that revision
   (`test/ctl/hostnames-commit.test.ts`). The People screen shows the command with a Copy button. Verified: unit tests,
-  typecheck and build, and the plugin-load probe on Paseo 0.20.2. Adding a shared person works the same way (`users.people.add.preview`, `add --expect-revision`, `test/ctl/add-person-preview.test.ts`); the preview names who else would gain the shared-history acknowledgement. **Not verified:** how the new sections render.
+  typecheck and build, and the plugin-load probe on Paseo 0.20.2. Adding a shared person works the same way (`users.people.add.preview`, `add --expect-revision`, `test/ctl/add-person-preview.test.ts`); the preview names who else would gain the shared-history acknowledgement. The new sections rendered and worked in the Paseo 0.20.2 web app (see section 5).
 
 ## 5. Not verified
 
-- Native mobile rendering. The packaged Paseo 0.19.1 web app loaded and refreshed the People list with sample
-  configuration at desktop and phone widths. `probes/plugin-load.probe.ts` checks the client bundle and read RPC.
+- Native mobile rendering. The packaged Paseo 0.20.2 web app (served by a disposable daemon, 2026-12-11) showed the
+  People list with service diagnostics and both preview sections, light theme, at 1600 px and 390 px widths. A hostnames
+  preview, an add-person preview and its invalid state returned the expected results and a Copy button. The service
+  states came from a synthetic `systemctl` stand-in plus unit files in a temporary home, not a real service manager.
+  The long command wraps at the hyphen of `--expect-revision` on a phone; Copy still copies the whole string. Earlier,
+  the packaged 0.19.1 web app loaded and refreshed the People list with sample configuration at desktop and phone widths. `probes/plugin-load.probe.ts` checks the client bundle and read RPC.
 - That the daemon user can restart another person's shared service from plugin code.
 - Everything in `docs/13` marked unverified for separate accounts.
