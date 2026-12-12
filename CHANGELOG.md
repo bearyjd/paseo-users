@@ -4,6 +4,14 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-12
+
+### Changed
+
+- Supported Paseo range is now `>=0.17.4 <0.22.0`. A 0.21.1 daemon refused to load 0.4.0 because of the old upper
+  bound. The unit tests, build and disposable-daemon probes pass on 0.21.1; the People screen has not yet been
+  checked on a phone or on 0.21.x.
+
 ### Documentation
 
 - Record the separate-install, migration, restart and revocation verification on Paseo 0.20.3 in `docs/12-separate-installs-plan.md`.
@@ -174,7 +182,8 @@ core code has been changed in this repository. See `docs/07-roadmap.md` and `doc
 - Plugin entry with a read-only `users.status.get` RPC reporting `enforcement: "none"`.
 - Disposable-daemon probes confirming upstream blockers and plugin load.
 
-[Unreleased]: https://github.com/bearyjd/paseo-users/compare/v0.4.0...main
+[Unreleased]: https://github.com/bearyjd/paseo-users/compare/v0.4.1...main
+[0.4.1]: https://github.com/bearyjd/paseo-users/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/bearyjd/paseo-users/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/bearyjd/paseo-users/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/bearyjd/paseo-users/compare/v0.2.1...v0.2.2
