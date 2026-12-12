@@ -106,7 +106,7 @@ function HostnamesPreviewSection({ names }: { names: string[] }) {
   const run = () => {
     const mine = ++latest.current;
     setPreview("loading");
-    const hostnames = text.split(",").map((entry) => entry.trim()).filter((entry) => entry !== "");
+    const hostnames = text.split(",").map((entry) => entry.trim().toLowerCase()).filter((entry) => entry !== "");
     previewHostnames({ person: selected, hostnames }).then(
       (result) => { if (mine === latest.current) setPreview(result); },
       () => { if (mine === latest.current) setPreview("error"); },
@@ -177,8 +177,8 @@ function AddPersonPreviewSection() {
   const run = () => {
     const mine = ++latest.current;
     setPreview("loading");
-    const hostnames = text.split(",").map((entry) => entry.trim()).filter((entry) => entry !== "");
-    previewAdd({ name: name.trim(), hostnames, acknowledgeSharedHistory: acknowledge }).then(
+    const hostnames = text.split(",").map((entry) => entry.trim().toLowerCase()).filter((entry) => entry !== "");
+    previewAdd({ name: name.trim().toLowerCase(), hostnames, acknowledgeSharedHistory: acknowledge }).then(
       (result) => { if (mine === latest.current) setPreview(result); },
       () => { if (mine === latest.current) setPreview("error"); },
     );

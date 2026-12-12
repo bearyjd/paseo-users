@@ -107,7 +107,12 @@ Expect the registry to review file access and subprocess code. Service managemen
 
 ## 5. Not verified
 
-- Native mobile rendering. The packaged Paseo 0.20.2 web app (served by a disposable daemon, 2026-12-11) showed the
+- Native mobile rendering is partly verified. On 2026-12-12 v0.4.1 ran in the Android app (a Pixel 10 Pro Fold, dark
+  theme) against a Paseo 0.21.1 daemon with two synthetic people. The People list, the hostnames preview and the
+  add-person preview rendered and fit the screen. Copy put the whole `paseo-users hostnames ...` command on the
+  clipboard (pasted and read back). The phone keyboard capitalised the typed name ("Cy"), which the name rule rejected;
+  the screen now lower-cases it. Not checked there: Copy for the add-person preview (same code path), the service
+  diagnostics (the synthetic units do not exist on that host), light theme and the iOS app. Earlier, the packaged Paseo 0.20.2 web app (served by a disposable daemon, 2026-12-11) showed the
   People list with service diagnostics and both preview sections, light theme, at 1600 px and 390 px widths. A hostnames
   preview, an add-person preview and its invalid state returned the expected results and a Copy button. The service
   states came from a synthetic `systemctl` stand-in plus unit files in a temporary home, not a real service manager.
