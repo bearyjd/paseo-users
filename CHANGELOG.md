@@ -4,6 +4,10 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+### Documentation
+
+- Record the separate-install, migration, restart and revocation verification on Paseo 0.20.3 in `docs/12-separate-installs-plan.md`.
+
 ## [0.4.0] - 2026-12-11
 
 Pre-release. On stock Paseo the plugin reports `enforcement: "none"`.

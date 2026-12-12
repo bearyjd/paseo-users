@@ -288,6 +288,12 @@ loopback ports. The container ran its own systemd and logind.
 - **Systemd startup.** Both daemons returned healthy after restarting the container. The old shared service stayed down.
 - **Revocation.** The CLI revoked both separate accounts, and neither daemon still answered its health check.
 
+On 2026-12-12, the 0.4.0 CLI (`8a99b1c`) repeated the same sequence in rootless Podman with Paseo 0.20.3: fresh
+separate apply, shared-to-separate migration (root phase re-run after the rendered plan was reviewed), restart of the
+container, and revocation of both accounts. Every step passed. After the migration, the files the old home held had
+byte-identical checksums in the new home; the daemon added only its own files. Both daemons answered health checks after
+the container restart, and neither answered after revocation. The synthetic accounts and container were removed.
+
 The test verified service startup after a container restart. A physical host reboot, provider sign-in and agent turns,
 native app connections, and migration of real-use state still need verification.
 
