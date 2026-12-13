@@ -4,6 +4,8 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-12
+
 ### Fixed
 
 - Project folders (`workspaceRoot`): the notice page and `docs/15-workspaces.md` now say Paseo does not put a person's projects in
@@ -189,7 +191,8 @@ core code has been changed in this repository. See `docs/07-roadmap.md` and `doc
 - Plugin entry with a read-only `users.status.get` RPC reporting `enforcement: "none"`.
 - Disposable-daemon probes confirming upstream blockers and plugin load.
 
-[Unreleased]: https://github.com/bearyjd/paseo-users/compare/v0.4.1...main
+[Unreleased]: https://github.com/bearyjd/paseo-users/compare/v0.4.2...main
+[0.4.2]: https://github.com/bearyjd/paseo-users/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/bearyjd/paseo-users/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/bearyjd/paseo-users/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/bearyjd/paseo-users/compare/v0.2.2...v0.3.0
