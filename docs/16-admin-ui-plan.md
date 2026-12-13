@@ -110,8 +110,7 @@ Expect the registry to review file access and subprocess code. Service managemen
   cannot write, and no RPC can set or change the operator key.
   What it does not stop: anything running as the same Linux user on the host can edit the 0600 config, including the
   public key. Keep the private key off the host: a key file on the host is readable by the same agents. Tests:
-  `test/ctl/signed-confirm.test.ts`, `test/ctl/operator-key-cli.test.ts`. UNVERIFIED on a phone and on a real host until
-  the 0.5.0 check is recorded in section 5.
+  `test/ctl/signed-confirm.test.ts`, `test/ctl/operator-key-cli.test.ts`. Verified on 2026-12-13: v0.5.0 on a Paseo 0.21.1 host and an Android phone, with a synthetic config and a throwaway key. The screen showed the sign command; a wrong signature was refused ("does not match"); the right one, signed with the key file, applied the change; pressing Apply again was refused as stale. Not verified: iOS, a real person's config, and signing from a separate machine (the key and CLI ran on the same host for the test).
 
   **Decision (owner, 2026-12-11): A.** The screen previews and the terminal commits; the plugin writes nothing. B was
   deferred then and built on 2026-12-13 (update above). The write requirement it meets: the caller proves possession of an operator key that is not derived from any daemon credential. Keep C and D

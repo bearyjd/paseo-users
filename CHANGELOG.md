@@ -4,6 +4,17 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-13
+
+### Fixed
+
+- `keygen --out <file>` no longer changes the mode of a folder that already exists. It tried to make the folder private, which
+  failed on `/tmp` and would have restricted a shared folder such as your home. Only the default folder is made private.
+
+### Verified
+
+- Signed confirmations on a phone (Android, Paseo 0.21.1): wrong signature refused, right one applied, replay refused.
+
 ## [0.5.0] - 2026-12-13
 
 ### Added

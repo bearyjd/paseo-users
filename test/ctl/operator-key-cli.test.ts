@@ -1,4 +1,4 @@
-import { chmod, readFile, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runConfirm } from "../../server/people/confirm-rpc.js";
@@ -31,6 +31,17 @@ describe("keygen", () => {
     const again = await s.run(["keygen", "--out", keyFile(s)]);
     expect(again.code).not.toBe(0);
     expect(await readFile(keyFile(s), "utf8")).toBe(before);
+  });
+});
+
+describe("keygen --out", () => {
+  it("does not change the mode of a folder that already exists", async () => {
+    const s = await sandbox();
+    const dir = join(s.root, "shared-dir");
+    await mkdir(dir, { mode: 0o755 });
+    await chmod(dir, 0o755);
+    expect((await s.run(["keygen", "--out", join(dir, "k.key")])).code).toBe(0);
+    expect(((await stat(dir)).mode & 0o777).toString(8)).toBe("755");
   });
 });
 
