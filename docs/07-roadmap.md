@@ -37,9 +37,7 @@ security boundaries for each approach.
    Still to verify are a full host reboot, provider logins and agent turns with the current pins, native app
    connections, and migration of data that has been in real use.
 3. **Prepare the first configuration write.** CLI edits now use the shared store's cross-process lock. The store can now reject a
-   stale confirmation under that lock (`applyAtRevision`); a read-only hostnames preview RPC and People screen section exist, and the terminal commits with `--expect-revision`. The owner chose terminal commits (option A in `docs/16`), so no write is enabled in the UI. Enable writes only once
-   the backend can establish that the caller is the authenticated operator and distinguish that operator from
-   same-UID agents. Keep service restarts separately confirmed and privileged work in the terminal.
+   stale confirmation under that lock (`applyAtRevision`); a read-only hostnames preview RPC and People screen section exist, and the terminal commits with `--expect-revision`. The owner chose terminal commits (option A in `docs/16`), then added signed confirmations (option B, built on 2026-12-13, unreleased): with an operator key set, the screen applies a change only with a signature made off the host. A same-UID agent can still edit the config, so this does not contain agents; option C (core caller context) would. Keep service restarts separately confirmed and privileged work in the terminal.
 
 ## Later for one daemon with individual accounts
 

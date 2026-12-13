@@ -1,5 +1,5 @@
 import { execFile, spawn } from "node:child_process";
-import { readFile, realpath, rm, stat } from "node:fs/promises";
+import { open, readFile, realpath, rm, stat } from "node:fs/promises";
 import { basename, dirname, join, relative, isAbsolute, resolve } from "node:path";
 import { applyPlan, ApplyRefused, checkFreshAccountHome, readMigrationSecret, type CommandRunner } from "./apply.js";
 import { ConfigError, parseConfig, PERSON_NAME, type RawConfig, type ResolvedConfig } from "../../server/people/config.js";
@@ -14,6 +14,8 @@ import { renderPlan, type RenderOptions, type RenderResult } from "./render.js";
 import { secretSourceRel, shellQuote, stepArgv } from "./shell.js";
 import { isSameUser, refuseMovedPorts, resolvedPorts, withSharedPerson } from "../../server/people/add-person.js";
 import { withHostnames } from "../../server/people/hostname-change.js";
+import { generateOperatorKey, isPublicKey, publicKeyOf, signRequest } from "../../server/people/operator-signature.js";
+import { describeRequest, parseSignArgs } from "../../server/people/sign-command.js";
 import { defaultConfigPath, ensurePrivateDir, readConfigSnapshot, readRawConfig, stateDir, UsageError, withConfigLock, writeRawConfig, type HostEnv } from "../../server/people/store.js";
 
 /** Read-only command runner that captures stdout. Used by `list` only. */
@@ -57,6 +59,13 @@ Setup and people (these change only the stored config, never the host):
        --set or --clear it shows them. Changes the stored config only; it prints what is left to do, including the
        restart, which this tool never does for you. add also takes --hostnames <host,host,...>. With --expect-revision the
        change is refused unless the configuration is still the revision a preview showed.
+  keygen [--out <file>]
+       make the operator's signing key. Run it on YOUR machine, not the Paseo host: the private key stays there.
+  operator-key [<public-key-hex> [--replace] | --clear]
+       show, set or remove the public key the People screen checks signatures against (terminal only)
+  sign <hostnames|add-shared> <name> ... [--key <file>] [--yes]
+       sign a change the People screen previewed (copy the command it shows). Run on YOUR machine; prints a signature
+       to paste back into the screen.
   list [--json]                people, mode, port and whether the daemon is running (read-only)
 
 Plan and render (the stored config is used; pass --config <file> to use another):
@@ -674,6 +683,110 @@ async function cmdHostnames(args: string[], io: CliIo): Promise<number> {
   return set === undefined && !clear ? run() : withConfigLock(store.file, run);
 }
 
+const OFF_HOST_WARNING =
+  "The private key must stay OFF the Paseo host. Anything running as your Linux user on that host can read a file you keep there, and could then sign for you. Run keygen and sign on your own machine.\n";
+
+/** Where `keygen` writes and `sign` reads the operator's private key by default. */
+const operatorKeyPath = (io: CliIo): string => join(dirname(defaultConfigPath(io.env ?? {})), "operator.key");
+
+/**
+ * `keygen [--out <file>]`: make the operator's Ed25519 key pair, to be run on YOUR machine, not the host. Writes the
+ * private key (0600, never overwriting) and prints the public key to store on the host with `operator-key`.
+ */
+async function cmdKeygen(args: string[], io: CliIo): Promise<number> {
+  const p = parseFlags(args, ["--out"], []);
+  if (p.positional.length > 0) throw new UsageError("usage: keygen [--out <file>]");
+  const out = resolve(p.value("--out") ?? operatorKeyPath(io));
+  const { privateKeyPem, publicKeyHex } = generateOperatorKey();
+  await ensurePrivateDir(dirname(out));
+  let file;
+  try {
+    file = await open(out, "wx", 0o600);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "EEXIST") throw new UsageError(`${out} already exists: choose another --out, or remove it yourself if you mean to replace the key`);
+    throw e;
+  }
+  try {
+    await file.writeFile(privateKeyPem);
+    await file.chmod(0o600);
+  } finally {
+    await file.close();
+  }
+  io.stdout(`Wrote the private key to ${out} (mode 0600). Do not copy it to the Paseo host.\n${OFF_HOST_WARNING}`);
+  io.stdout(`Public key: ${publicKeyHex}\nOn the Paseo host, store it with:\n  paseo-users operator-key ${publicKeyHex}\n`);
+  return 0;
+}
+
+/**
+ * `operator-key [<public-key-hex> [--replace] | --clear]`: show, set or remove the public key the People screen checks
+ * signatures against. Terminal only: no RPC can change it. Changing an existing key needs --replace.
+ */
+async function cmdOperatorKey(args: string[], io: CliIo): Promise<number> {
+  const p = parseFlags(args, ["--config"], ["--clear", "--replace"]);
+  const key = p.positional[0];
+  if (p.positional.length > 1 || (key !== undefined && p.bools.has("--clear"))) throw new UsageError("usage: operator-key [<public-key-hex> [--replace] | --clear]");
+  const store = storeFor(io, p);
+  if (key === undefined && !p.bools.has("--clear")) {
+    const have = (await readRawConfig(store.file)).operatorKey;
+    io.stdout(have ? `Operator key: ${have}\nChanges from the People screen are applied only when signed by the matching private key.\n` : "No operator key. The People screen can preview changes but cannot apply them; use the printed terminal command.\n");
+    return 0;
+  }
+  if (key !== undefined && !isPublicKey(key)) throw new UsageError("the operator key must be an Ed25519 public key: 64 lower-case hex characters, as printed by keygen");
+  return withConfigLock(store.file, async () => {
+    const raw = await readRawConfig(store.file);
+    const { operatorKey: previous, ...rest } = raw;
+    if (key !== undefined && previous !== undefined && previous !== key && !p.bools.has("--replace")) {
+      throw new UsageError("an operator key is already set: pass --replace to change it. Anyone who can sign with the old key can no longer apply changes.");
+    }
+    const next: RawConfig = key !== undefined ? { ...rest, operatorKey: key } : rest;
+    parseConfig(next); // refuses before anything is written
+    await writeRawConfig(store.file, next, store.ownDir);
+    io.stdout(key !== undefined ? `Operator key set. The host was not changed.\n` : "Operator key removed. The People screen can no longer apply changes. The host was not changed.\n");
+    return 0;
+  });
+}
+
+/**
+ * `sign <hostnames|add-shared> <name> ... [--key <file>] [--yes]`: sign a change the People screen previewed. Run on YOUR
+ * machine. It shows the change in words, asks, then prints the signature to paste into the screen.
+ */
+async function cmdSign(args: string[], io: CliIo): Promise<number> {
+  let keyFile: string | undefined;
+  let yes = false;
+  const rest: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i] as string;
+    if (a === "--key") {
+      if (keyFile !== undefined) throw new UsageError("--key was given more than once: give it once");
+      keyFile = args[++i];
+      if (keyFile === undefined) throw new UsageError("--key needs a value");
+    } else if (a === "--yes") yes = true;
+    else rest.push(a);
+  }
+  const request = parseSignArgs(rest);
+  const now = Math.floor(Date.now() / 1000);
+  if (request.expires <= now) throw new UsageError("this request has expired: preview the change again in the People screen");
+  const path = resolve(keyFile ?? operatorKeyPath(io));
+  const info = await stat(path).catch(() => undefined);
+  if (!info?.isFile()) throw new UsageError(`no private key at ${path}: run keygen on this machine, or pass --key <file>`);
+  if ((info.mode & 0o077) !== 0) throw new UsageError(`${path} is readable by other users: run chmod 600 on it first`);
+  const pem = await readFile(path, "utf8");
+  let publicKey: string;
+  try {
+    publicKey = publicKeyOf(pem);
+  } catch {
+    throw new UsageError(`${path} is not an Ed25519 private key`);
+  }
+  io.stdout(`You are about to approve:\n${describeRequest(request).map((l) => `  ${l}`).join("\n")}\nKey: ${publicKey.slice(0, 16)}…\n`);
+  if (!yes) {
+    io.stdout("Type yes to sign: ");
+    const answer = await io.readLine?.();
+    if (answer === undefined || answer.trim().toLowerCase() !== "yes") throw new UsageError("not signed");
+  }
+  io.stdout(`Signature (paste it into the People screen):\n${signRequest(pem, request)}\n`);
+  return 0;
+}
+
 const WORKSPACE_NOTE =
   "The project folder separates people's files by layout only. It is not access control: every same-user daemon runs as your Linux user, so an agent can still read another person's folder. Applying creates the folder, or changes an existing folder to mode 0700; its parent must be one you can write to. UNVERIFIED on a real host.\n";
 
@@ -1065,6 +1178,12 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
         return await cmdHostnames(rest, io);
       case "workspace":
         return await cmdWorkspace(rest, io);
+      case "keygen":
+        return await cmdKeygen(rest, io);
+      case "operator-key":
+        return await cmdOperatorKey(rest, io);
+      case "sign":
+        return await cmdSign(rest, io);
       case "list":
         return await cmdList(rest, io);
       case "plan":

@@ -1,6 +1,7 @@
 import type { HostnamesPreview } from "../../shared/people.js";
 import { ConfigError } from "./config.js";
 import { previewHostnameChangeFrom, type HostnameChangePreview } from "./hostname-change.js";
+import { challengeFor, type ChallengeOptions } from "./sign-challenge.js";
 import { readSafeConfig, storedConfigValidates } from "./safe-config.js";
 import { UsageError, type HostEnv } from "./store.js";
 
@@ -17,14 +18,15 @@ const MAX_ISSUES = 10;
 const MAX_ISSUE_CHARS = 400;
 
 /** Read-only preview of a hostnames change for the default CLI configuration. Never writes and returns no paths. */
-export async function readHostnamesPreview(env: HostEnv, input: { person: string; hostnames: string[] }): Promise<HostnamesPreview> {
+export async function readHostnamesPreview(env: HostEnv, input: { person: string; hostnames: string[] }, options?: ChallengeOptions): Promise<HostnamesPreview> {
   const read = await readSafeConfig(env);
   if (read.state !== "ready") return read;
   // Issues about a config that is already invalid can carry paths and other people's details. Report none of them.
   if (!storedConfigValidates(read.snapshot)) return { state: "unavailable" };
   try {
     const preview = previewHostnameChangeFrom(read.snapshot, input.person, input.hostnames);
-    return { state: "ready", ...preview, command: commitCommand(preview), enforcement: "none" };
+    const sign = challengeFor(read.snapshot.raw.operatorKey, preview.revision, { action: "hostnames", person: preview.person, hostnames: preview.after }, options);
+    return { state: "ready", ...preview, command: commitCommand(preview), ...(sign ? { sign } : {}), enforcement: "none" };
   } catch (error) {
     if (error instanceof ConfigError) {
       return { state: "invalid", issues: error.issues.slice(0, MAX_ISSUES).map((issue) => issue.slice(0, MAX_ISSUE_CHARS)) };

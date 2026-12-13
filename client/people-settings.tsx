@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRpc } from "@getpaseo/plugin/client";
 import { SettingsAction, SettingsCard, SettingsInput, SettingsRow, SettingsSection, SettingsSelect, SettingsSwitch, copyText } from "@getpaseo/plugin/client/ui";
-import { addPersonPreviewRpc, hostnamesPreviewRpc, peopleSummaryRpc, type AddPersonPreview, type HostnamesPreview, type PeopleSummary, type ServiceStatus, type ServiceWarning } from "../shared/people.js";
+import { addPersonConfirmRpc, addPersonPreviewRpc, hostnamesConfirmRpc, hostnamesPreviewRpc, peopleSummaryRpc, type AddPersonPreview, type ConfirmResult, type SignChallenge, type HostnamesPreview, type PeopleSummary, type ServiceStatus, type ServiceWarning } from "../shared/people.js";
 
 const modeLabels = {
   shared: "Shared mode",
@@ -92,9 +92,64 @@ const previewIssues: Record<"unconfigured" | "unavailable" | "unknown-person", s
   "unknown-person": "That person is not in the configuration.",
 };
 
+const refusalText: Record<string, string> = {
+  "no-key": "No operator key is set on the host.",
+  expired: "The signature request expired. Preview again and sign the new command.",
+  "bad-signature": "That signature does not match this change and the operator key.",
+  malformed: "That is not a signature. It is 128 lower-case hex characters.",
+  stale: "The configuration changed since the preview. Preview again.",
+  invalid: "The change is not valid.",
+  unconfigured: "There is no configuration yet.",
+  unavailable: "The configuration could not be read.",
+};
+
+/**
+ * Shown when an operator key is set: the command to sign the previewed change on the operator's own machine, and a field for
+ * the signature it prints. The host applies the change only if the signature verifies against the stored public key.
+ */
+function SignedApply({ sign, apply }: { sign: SignChallenge; apply: (signature: string) => Promise<ConfirmResult> }) {
+  const [signature, setSignature] = useState("");
+  const [state, setState] = useState<ConfirmResult | "loading" | "error" | undefined>();
+  const value = signature.trim().toLowerCase();
+  const submit = () => {
+    setState("loading");
+    apply(value).then(setState, () => setState("error"));
+  };
+  return (
+    <>
+      <SettingsAction
+        label="Sign on your own machine"
+        hint={`${sign.command}. Run it where your private key is, never on the Paseo host. It expires in a few minutes.`}
+        actionLabel="Copy"
+        onPress={() => { void copyText(sign.command); }}
+      />
+      <SettingsInput
+        label="Signature"
+        hint="Paste what the command printed."
+        placeholder="128 hex characters"
+        initialValue={signature}
+        onChangeText={(next) => { setSignature(next); setState(undefined); }}
+      />
+      <SettingsAction
+        label="Apply signed change"
+        hint="Changes the configuration only if the signature is valid. Restart the person's daemon afterwards."
+        actionLabel="Apply"
+        disabled={state === "loading" || !/^[0-9a-f]{128}$/.test(value)}
+        onPress={submit}
+      />
+      {state === "error" && <SettingsRow label="Couldn’t apply" hint="Check your connection and daemon management permission, then try again." />}
+      {typeof state === "object" && state.state === "applied" && <SettingsRow label="Applied" hint="The configuration was changed. Nothing else was touched." />}
+      {typeof state === "object" && state.state === "refused" && (
+        <SettingsRow label="Not applied" hint={[refusalText[state.reason] ?? "Refused.", ...(state.issues ?? [])].join(" ")} />
+      )}
+    </>
+  );
+}
+
 /** Previews a hostnames change and shows the terminal command that applies it. Nothing here changes the configuration. */
 function HostnamesPreviewSection({ names }: { names: string[] }) {
   const previewHostnames = useRpc(hostnamesPreviewRpc);
+  const confirmHostnames = useRpc(hostnamesConfirmRpc);
   const [person, setPerson] = useState(names[0] ?? "");
   const [text, setText] = useState("");
   const [preview, setPreview] = useState<HostnamesPreview | "loading" | "error" | undefined>();
@@ -131,7 +186,7 @@ function HostnamesPreviewSection({ names }: { names: string[] }) {
         />
         <SettingsAction
           label="Preview"
-          hint="This screen changes nothing. It shows a command to run in a terminal."
+          hint="Preview changes nothing. Applying needs your signature, or a command run in a terminal."
           actionLabel="Preview"
           disabled={preview === "loading"}
           onPress={run}
@@ -158,6 +213,13 @@ function HostnamesPreviewSection({ names }: { names: string[] }) {
             actionLabel="Copy"
             onPress={() => { void copyText(preview.command); }}
           />
+          {preview.sign && (
+            <SignedApply
+              key={preview.sign.nonce}
+              sign={preview.sign}
+              apply={(signature) => confirmHostnames({ person: preview.person, hostnames: preview.after, revision: preview.revision, expires: preview.sign!.expires, nonce: preview.sign!.nonce, signature })}
+            />
+          )}
         </SettingsCard>
       )}
     </SettingsSection>
@@ -167,6 +229,7 @@ function HostnamesPreviewSection({ names }: { names: string[] }) {
 /** Previews adding a shared person and shows the terminal command that does it. Nothing here changes the configuration. */
 function AddPersonPreviewSection() {
   const previewAdd = useRpc(addPersonPreviewRpc);
+  const confirmAdd = useRpc(addPersonConfirmRpc);
   const [name, setName] = useState("");
   const [text, setText] = useState("");
   const [acknowledge, setAcknowledge] = useState(false);
@@ -209,7 +272,7 @@ function AddPersonPreviewSection() {
         />
         <SettingsAction
           label="Preview"
-          hint="This screen changes nothing. It shows a command to run in a terminal."
+          hint="Preview changes nothing. Applying needs your signature, or a command run in a terminal."
           actionLabel="Preview"
           disabled={preview === "loading" || name.trim() === ""}
           onPress={run}
@@ -238,6 +301,13 @@ function AddPersonPreviewSection() {
             actionLabel="Copy"
             onPress={() => { void copyText(preview.command); }}
           />
+          {preview.sign && (
+            <SignedApply
+              key={preview.sign.nonce}
+              sign={preview.sign}
+              apply={(signature) => confirmAdd({ name: preview.name, hostnames: preview.hostnames, acknowledgeSharedHistory: preview.acknowledge, revision: preview.revision, expires: preview.sign!.expires, nonce: preview.sign!.nonce, signature })}
+            />
+          )}
         </SettingsCard>
       )}
     </SettingsSection>

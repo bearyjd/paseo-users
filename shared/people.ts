@@ -28,6 +28,17 @@ export const peopleSummaryRpc = defineRpc({
 });
 
 const MAX_HOSTNAMES = 16;
+
+/**
+ * Present only when an operator key is configured. `command` is what the operator runs on their own machine to sign this
+ * exact change; the signature it prints is what the confirm RPC takes.
+ */
+const signRequestSchema = z.object({
+  expires: z.number().int().positive(),
+  nonce: z.string().regex(/^[0-9a-f]{32}$/),
+  command: z.string(),
+});
+export type SignChallenge = z.infer<typeof signRequestSchema>;
 const hostnamesPreviewSchema = z.discriminatedUnion("state", [
   z.object({
     state: z.literal("ready"),
@@ -38,6 +49,7 @@ const hostnamesPreviewSchema = z.discriminatedUnion("state", [
     after: z.array(z.string()),
     /** The terminal command that applies this change only while the configuration is still at `revision`. */
     command: z.string(),
+    sign: signRequestSchema.optional(),
     /** Always "none": this RPC cannot apply a change. */
     enforcement: z.literal("none"),
   }),
@@ -71,6 +83,7 @@ const addPersonPreviewSchema = z.discriminatedUnion("state", [
     widened: z.array(z.string()),
     /** The terminal command that applies this change only while the configuration is still at `revision`. */
     command: z.string(),
+    sign: signRequestSchema.optional(),
     /** Always "none": this RPC cannot apply a change. */
     enforcement: z.literal("none"),
   }),
@@ -89,4 +102,47 @@ export const addPersonPreviewRpc = defineRpc({
     acknowledgeSharedHistory: z.boolean(),
   }),
   output: addPersonPreviewSchema,
+});
+
+const refusalReason = z.enum(["no-key", "expired", "bad-signature", "malformed", "stale", "invalid", "unconfigured", "unavailable"]);
+const confirmOutputSchema = z.discriminatedUnion("state", [
+  z.object({
+    state: z.literal("applied"),
+    /** The configuration revision after the write. */
+    revision: z.string().regex(/^[0-9a-f]{64}$/),
+    /** This RPC writes only with a valid operator signature, checked against the key stored in the configuration. */
+    enforcement: z.literal("operator-signature"),
+  }),
+  z.object({ state: z.literal("refused"), reason: refusalReason, issues: z.array(z.string()).optional() }),
+]);
+export type ConfirmResult = z.infer<typeof confirmOutputSchema>;
+
+const signedFields = {
+  revision: z.string().regex(/^[0-9a-f]{64}$/),
+  expires: z.number().int().positive(),
+  nonce: z.string().regex(/^[0-9a-f]{32}$/),
+  signature: z.string().regex(/^[0-9a-f]{128}$/),
+};
+
+/** Applies a hostnames change the operator signed. Refuses without a valid signature; writes nothing on any refusal. */
+export const hostnamesConfirmRpc = defineRpc({
+  name: "users.people.hostnames.confirm",
+  input: z.strictObject({
+    person: z.string().min(1).max(64),
+    hostnames: z.array(z.string().max(253)).max(MAX_HOSTNAMES),
+    ...signedFields,
+  }),
+  output: confirmOutputSchema,
+});
+
+/** Applies adding a shared person that the operator signed. Refuses without a valid signature; writes nothing on any refusal. */
+export const addPersonConfirmRpc = defineRpc({
+  name: "users.people.add.confirm",
+  input: z.strictObject({
+    name: z.string().min(1).max(64),
+    hostnames: z.array(z.string().max(253)).max(MAX_HOSTNAMES),
+    acknowledgeSharedHistory: z.boolean(),
+    ...signedFields,
+  }),
+  output: confirmOutputSchema,
 });

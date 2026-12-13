@@ -96,9 +96,25 @@ Expect the registry to review file access and subprocess code. Service managemen
   - **D. Passkey / WebAuthn.** Unverified in a plugin screen.
   - **E. Agents under separate accounts** (`docs/02`, row 18). Large; does not cover the operator's own agents.
 
-  **Decision (owner, 2026-12-11): A.** The screen previews and the terminal commits; the plugin writes nothing. B is
-  deferred, so enabling any write from the UI still needs a new decision. If B is chosen later, the write requirement
-  reads: the caller proves possession of an operator key that is not derived from any daemon credential. Keep C and D
+  **Update (owner, 2026-12-13): B is built, on top of A.** With an operator key set, the People screen can apply a
+  previewed change. The terminal commit (A) stays and needs no key.
+  How it works: `keygen` (on your own machine) makes an Ed25519 pair and keeps the private key in a 0600 file.
+  `operator-key <hex>` (on the host) stores only the public key in the config. A preview then carries a `sign` command.
+  You run it on your machine; it shows the change in words, asks, and prints a signature. You paste the signature into the
+  screen, which calls `users.people.hostnames.confirm` or `users.people.add.confirm`. The plugin rebuilds the exact
+  message from the validated request (action, config revision, person, hostnames, acknowledgement, expiry, nonce),
+  verifies it against the key from the same read of the config, inside the configuration lock, and only then writes. The
+  change is refused if the configuration moved (revision), the request expired (300 s; more than 3600 s ahead is refused),
+  or the signature does not match. A signature cannot be replayed: applying it changes the revision.
+  What it stops: a caller holding only a daemon password, pairing link or local credential. They can still preview, but
+  cannot write, and no RPC can set or change the operator key.
+  What it does not stop: anything running as the same Linux user on the host can edit the 0600 config, including the
+  public key. Keep the private key off the host: a key file on the host is readable by the same agents. Tests:
+  `test/ctl/signed-confirm.test.ts`, `test/ctl/operator-key-cli.test.ts`. UNVERIFIED on a phone and on a real host until
+  the 0.5.0 check is recorded in section 5.
+
+  **Decision (owner, 2026-12-11): A.** The screen previews and the terminal commits; the plugin writes nothing. B was
+  deferred then and built on 2026-12-13 (update above). The write requirement it meets: the caller proves possession of an operator key that is not derived from any daemon credential. Keep C and D
   as later upgrades.
   Built for A: the preview RPC returns a `command`, `paseo-users hostnames <name> --set <list>|--clear
   --expect-revision <sha256>`, and the CLI refuses it unless the configuration is still at that revision

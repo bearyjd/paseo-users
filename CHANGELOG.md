@@ -4,6 +4,15 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+### Added
+
+- Signed confirmations. Set an operator key and the People screen can apply a previewed hostnames change or a new shared
+  person, when you paste a signature made on your own machine. New CLI commands: `keygen`, `operator-key`, `sign`. New RPCs:
+  `users.people.hostnames.confirm` and `users.people.add.confirm`, which report `enforcement: "operator-signature"` and refuse
+  without a valid signature. The terminal commit still works without a key. This stops a caller holding only a daemon
+  credential; it does not stop an agent running as your Linux user, so keep the private key off the host
+  (`docs/04-threat-model.md` T26, `docs/16-admin-ui-plan.md` section 4).
+
 ## [0.4.2] - 2026-12-12
 
 ### Fixed

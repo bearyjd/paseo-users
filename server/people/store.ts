@@ -13,6 +13,14 @@ export class UsageError extends Error {
   }
 }
 
+/** The configuration is no longer at the revision a preview was built from. A UsageError, so the CLI still exits 2. */
+export class StaleConfigError extends UsageError {
+  constructor() {
+    super("the configuration changed since the preview: review it again before confirming");
+    this.name = "StaleConfigError";
+  }
+}
+
 /** The pieces of the process environment the tool needs, resolved once by the wiring code and passed down. */
 export interface HostEnv {
   home?: string;
@@ -130,7 +138,7 @@ export async function applyAtRevision(
   return withConfigLock(path, async () => {
     const current = await readConfigSnapshot(path);
     if (current.revision !== expectedRevision) {
-      throw new UsageError("the configuration changed since the preview: review it again before confirming");
+      throw new StaleConfigError();
     }
     await writeRawConfig(path, await change(current.raw), ownDir);
     return (await readConfigSnapshot(path)).revision;
