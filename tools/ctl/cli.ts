@@ -1,5 +1,5 @@
 import { execFile, spawn } from "node:child_process";
-import { open, readFile, realpath, rm, stat } from "node:fs/promises";
+import { mkdir, open, readFile, realpath, rm, stat } from "node:fs/promises";
 import { basename, dirname, join, relative, isAbsolute, resolve } from "node:path";
 import { applyPlan, ApplyRefused, checkFreshAccountHome, readMigrationSecret, type CommandRunner } from "./apply.js";
 import { ConfigError, parseConfig, PERSON_NAME, type RawConfig, type ResolvedConfig } from "../../server/people/config.js";
@@ -698,7 +698,9 @@ async function cmdKeygen(args: string[], io: CliIo): Promise<number> {
   if (p.positional.length > 0) throw new UsageError("usage: keygen [--out <file>]");
   const out = resolve(p.value("--out") ?? operatorKeyPath(io));
   const { privateKeyPem, publicKeyHex } = generateOperatorKey();
-  await ensurePrivateDir(dirname(out));
+  // The default folder is ours, so it is made private. A folder you chose with --out may be shared (/tmp, your home): leave its mode alone.
+  if (p.value("--out") === undefined) await ensurePrivateDir(dirname(out));
+  else await mkdir(dirname(out), { recursive: true, mode: 0o700 });
   let file;
   try {
     file = await open(out, "wx", 0o600);
