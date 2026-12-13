@@ -7,10 +7,13 @@ security boundaries for each approach.
 
 ## Available now
 
-- **Stock Paseo plugin.** The registry publishes v0.3.0. Settings → Plugins → Paseo Users shows the people
-  in the default CLI configuration, their mode and configured port. Refresh reads that configuration again.
-  Service status in v0.3.0 is unknown and `users.status.get` reports `enforcement: "none"`. The 0.4.0 (prepared, not yet tagged or listed)
-  [People diagnostics](16-admin-ui-plan.md) report shared service state and differences from the CLI plan.
+- **Stock Paseo plugin.** The registry lists v0.4.2 (review
+  [#5536](https://github.com/getpaseo/plugins/pull/5536), 2026-12-13), supporting Paseo `>=0.17.4 <0.22.0`.
+  Settings → Plugins → Paseo Users shows the people in the default CLI configuration, their mode and configured port,
+  [service diagnostics](16-admin-ui-plan.md) for shared daemons (state and differences from the CLI plan), and two
+  read-only previews (a hostnames change and adding a shared person) that return a terminal command. Refresh reads
+  the configuration again. `users.status.get` reports `enforcement: "none"`: on stock Paseo the plugin enforces
+  nothing. It ran on the Android app against a 0.21.1 daemon (see [16](16-admin-ui-plan.md#5-not-verified)).
 - **One daemon per person.** The CLI plans and applies shared or separate daemons and supports migration
   from shared to separate. People in shared mode use the same Linux account and provider logins. Separate
   mode uses a different Linux account, installs and provider logins. The default plan keeps host changes
@@ -26,9 +29,11 @@ security boundaries for each approach.
 
 1. **Finish security hardening.** Provisioning and migration safeguards, credential and session transitions,
    password-work bounds, audit retention, and exact provider CLI versions with tarball integrity verification
-   are in [0.4.0](../CHANGELOG.md#040---2026-12-11). npm still resolves dependencies at install time.
+   are in [0.4.0](../CHANGELOG.md#040---2026-12-11), released and listed. npm still resolves dependencies at install time.
 2. **Finish separate-mode verification.** Fresh provisioning, migration, restart and revocation passed with
-   [systemd in disposable Ubuntu](12-separate-installs-plan.md#current-cli-with-systemd-in-disposable-ubuntu).
+   [systemd in disposable Ubuntu](12-separate-installs-plan.md#current-cli-with-systemd-in-disposable-ubuntu)
+   on Paseo 0.19.1 and again on 0.20.3. Shared mode with synthetic people also came up, passed health checks and was
+   revoked on a real host (2026-12-13).
    Still to verify are a full host reboot, provider logins and agent turns with the current pins, native app
    connections, and migration of data that has been in real use.
 3. **Prepare the first configuration write.** CLI edits now use the shared store's cross-process lock. The store can now reject a
