@@ -130,6 +130,12 @@ export const ConfigSchema = z
     allowDefaultPort: z.boolean().default(false),
     /** Informational: daemons that already run. Used only for port collision checks. Never managed. */
     existingDaemons: z.array(z.object({ name: z.string().min(1), port }).strict()).default([]),
+    /**
+     * The operator's Ed25519 public key (32 bytes, lower-case hex). When set, the People screen can apply a change that
+     * carries a signature from the matching private key, which must be kept off this host. The key is only ever set or
+     * replaced from the terminal (`paseo-users operator-key`).
+     */
+    operatorKey: z.string().regex(/^[0-9a-f]{64}$/, "operatorKey must be an Ed25519 public key: 32 bytes as 64 lower-case hex characters").optional(),
     people: z.array(PersonSchema).min(1),
   })
   .strict();

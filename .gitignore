@@ -12,3 +12,6 @@ dist/
 id_*
 users-data/
 paseo-home/
+
+# graft's local graph cache — regenerable, not committed (run `graft build`).
+/graft/

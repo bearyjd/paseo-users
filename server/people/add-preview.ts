@@ -1,6 +1,7 @@
 import type { AddPersonPreview } from "../../shared/people.js";
 import { previewSharedPersonFrom, type SharedPersonPreview } from "./add-person.js";
 import { ConfigError } from "./config.js";
+import { challengeFor, type ChallengeOptions } from "./sign-challenge.js";
 import { readSafeConfig, storedConfigValidates } from "./safe-config.js";
 import { UsageError, type HostEnv } from "./store.js";
 
@@ -24,6 +25,7 @@ export function addCommand(preview: SharedPersonPreview): string {
 export async function readAddPersonPreview(
   env: HostEnv,
   input: { name: string; hostnames: string[]; acknowledgeSharedHistory: boolean },
+  options?: ChallengeOptions,
 ): Promise<AddPersonPreview> {
   const read = await readSafeConfig(env);
   if (read.state !== "ready") return read;
@@ -31,7 +33,8 @@ export async function readAddPersonPreview(
   if (!storedConfigValidates(read.snapshot)) return { state: "unavailable" };
   try {
     const preview = previewSharedPersonFrom(read.snapshot, { name: input.name, hostnames: input.hostnames, acknowledge: input.acknowledgeSharedHistory });
-    return { state: "ready", ...preview, command: addCommand(preview), enforcement: "none" };
+    const sign = challengeFor(read.snapshot.raw.operatorKey, preview.revision, { action: "add-shared", name: preview.name, hostnames: preview.hostnames, acknowledge: preview.acknowledge }, options);
+    return { state: "ready", ...preview, command: addCommand(preview), ...(sign ? { sign } : {}), enforcement: "none" };
   } catch (error) {
     const issues = error instanceof ConfigError ? error.issues : error instanceof UsageError ? [error.message] : undefined;
     return issues ? { state: "invalid", issues: issues.slice(0, MAX_ISSUES).map((issue) => issue.slice(0, MAX_ISSUE_CHARS)) } : { state: "unavailable" };
