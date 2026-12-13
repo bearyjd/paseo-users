@@ -767,10 +767,18 @@ async function cmdSign(args: string[], io: CliIo): Promise<number> {
   const now = Math.floor(Date.now() / 1000);
   if (request.expires <= now) throw new UsageError("this request has expired: preview the change again in the People screen");
   const path = resolve(keyFile ?? operatorKeyPath(io));
-  const info = await stat(path).catch(() => undefined);
-  if (!info?.isFile()) throw new UsageError(`no private key at ${path}: run keygen on this machine, or pass --key <file>`);
-  if ((info.mode & 0o077) !== 0) throw new UsageError(`${path} is readable by other users: run chmod 600 on it first`);
-  const pem = await readFile(path, "utf8");
+  // Open once and check the handle that is read, so the file cannot change between the check and the read.
+  const handle = await open(path, "r").catch(() => undefined);
+  if (!handle) throw new UsageError(`no private key at ${path}: run keygen on this machine, or pass --key <file>`);
+  let pem: string;
+  try {
+    const info = await handle.stat();
+    if (!info.isFile()) throw new UsageError(`no private key at ${path}: run keygen on this machine, or pass --key <file>`);
+    if ((info.mode & 0o077) !== 0) throw new UsageError(`${path} is readable by other users: run chmod 600 on it first`);
+    pem = await handle.readFile("utf8");
+  } finally {
+    await handle.close();
+  }
   let publicKey: string;
   try {
     publicKey = publicKeyOf(pem);
