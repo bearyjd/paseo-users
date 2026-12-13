@@ -4,6 +4,13 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-13
+
+### Changed
+
+- `OVERVIEW.md` and the manifest description now say what the plugin does: it can apply signed changes to the configuration file, so
+  it is no longer "read-only", and the supported Paseo range and tested versions are current. No code change.
+
 ## [0.5.1] - 2026-12-13
 
 ### Fixed
