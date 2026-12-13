@@ -14,7 +14,7 @@ So a "separate workspace" under one user is one of three different things. Pick 
 
 | Level | What it gives | What it stops | Status |
 | --- | --- | --- | --- |
-| 1. Folder per person | Each person has their own project folder, created 0700, used as the daemon's working directory | Mix-ups and tidiness. Nothing else | **Built** |
+| 1. Folder per person | Each person has their own project folder, created 0700, set as the daemon's working directory (Paseo does not use that setting, see below) | Mix-ups and tidiness. Nothing else | **Built** |
 | 2. Daemon-enforced paths (core R4) | A scoped person's file, project and terminal calls must resolve inside their registered workspace; `project.add` limited to allowed roots | The Paseo UI and API wandering into someone else's folder | Plan below. **Needs your approval** (changes Paseo core) |
 | 3. Per-agent sandbox | Each agent sees only its own folder | An agent that runs `cat` on another folder | Research. Unverified, and may not be possible under one user |
 
@@ -51,9 +51,19 @@ restart a running daemon: run `systemctl --user restart paseo-<name>.service` af
   cannot open the old folder (yours, mode 0700). After the move, copy the files into the new account (needs root).
   Projects already added in Paseo still point at the old path.
 
-**Not verified:** that Paseo uses the daemon's working directory for anything. I have not
-checked whether new projects or agents default to it, or even tested that systemd starts the daemon there. Until you check, tell each person to add projects from their folder.
-Paseo does not stop anyone adding another path (probe: `docs/01`, the file calls take any absolute `cwd`).
+**Checked on 2026-12-12, on a disposable daemon:**
+
+- The rendered unit contains `WorkingDirectory=<folder>` and `systemd-analyze --user verify` accepts it.
+- A daemon started from the folder runs with that folder as its working directory. I started it directly, not under
+  systemd, so systemd honouring the line on a real host is still untested here.
+- **Paseo does not use the daemon's working directory to place projects.** Every `process.cwd()` use I found in the
+  installed Paseo bundle is a CLI default, such as `paseo run`, terminal, script and import. Those use the directory of
+  whoever runs `paseo`, not the daemon's. I found none on the daemon side, but the search was a read of the bundle and
+  not exhaustive, and I did not test whether the app defaults new projects there.
+
+So the folder is created and kept private-by-mode, but nothing steers a person's projects into it. Each person has to add
+their projects from their own folder. Paseo does not stop anyone adding another path (probe: `docs/01`, the file calls
+take any absolute `cwd`). Only level 2 would enforce that.
 
 ## Level 2: plan (needs your approval)
 

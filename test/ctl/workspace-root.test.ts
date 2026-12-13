@@ -169,6 +169,7 @@ describe("notice", () => {
     const page = renderNotice({ name: "ann", isolation: "same-user", workspaceRoot: "/srv/work/ann" });
     expect(page).toMatch(/folder of their own/);
     expect(page).toMatch(/not a lock/);
+    expect(page).toMatch(/does not put your projects there by itself/);
     expect(page).not.toContain("/srv/work/ann");
   });
 
