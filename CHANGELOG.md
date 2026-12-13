@@ -4,6 +4,8 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-13
+
 ### Added
 
 - Signed confirmations. Set an operator key and the People screen can apply a previewed hostnames change or a new shared
