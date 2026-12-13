@@ -8,6 +8,9 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ### Fixed
 
+- Project folders (`workspaceRoot`): the notice page and `docs/15-workspaces.md` now say Paseo does not put a person's projects in
+  their folder by itself. The daemon's working directory is set, but the installed Paseo uses it for nothing that places projects
+  (checked on a disposable daemon; not exhaustive). People add their projects from their folder themselves.
 - The People screen lower-cases the name and hostnames you type in the preview sections before it asks for a preview. Phone keyboards capitalise the first letter, which made `cy` arrive as `Cy` and fail the name rule. Found on an Android phone with Paseo 0.21.1.
 
 ## [0.4.1] - 2026-12-12
