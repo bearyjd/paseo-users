@@ -39,8 +39,8 @@ export function renderNotice(person: Pick<PlanPerson, "name" | "isolation" | "in
       ...(person.workspaceRoot !== undefined
         ? [
             "",
-            "Your project files have a folder of their own, kept apart from other people's. Add your projects from that folder. It keeps things",
-            "tidy and easy to find. It is not a lock: the same computer account owns every folder, so an agent that goes looking can open another one.",
+            "Your project files have a folder of their own, kept apart from other people's. Paseo does not put your projects there by itself: add them from",
+            "that folder yourself. It keeps things tidy and easy to find. It is not a lock: the same computer account owns every folder, so an agent that goes looking can open another one.",
           ]
         : []),
       "",
