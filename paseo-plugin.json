@@ -1,7 +1,7 @@
 {
   "id": "paseo-users",
   "name": "Paseo Users",
-  "description": "View configured people and shared service status in a read-only settings screen with no access enforcement.",
+  "description": "View configured people and shared service status, and apply signed configuration changes. It enforces no access between people.",
   "media": ["assets/people-settings.png"],
   "requirements": { "paseo": ">=0.17.4 <0.22.0" }
 }
