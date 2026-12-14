@@ -8,12 +8,15 @@ security boundaries for each approach.
 ## Available now
 
 - **Stock Paseo plugin.** The registry lists v0.4.2 (review
-  [#5536](https://github.com/getpaseo/plugins/pull/5536), 2026-12-13), supporting Paseo `>=0.17.4 <0.22.0`.
+  [#5536](https://github.com/getpaseo/plugins/pull/5536), 2026-12-13), supporting Paseo `>=0.17.4 <0.22.0`. v0.5.2 is
+  released and submitted ([review #5583](https://github.com/getpaseo/plugins/pull/5583), open); it adds signed changes.
   Settings → Plugins → Paseo Users shows the people in the default CLI configuration, their mode and configured port,
   [service diagnostics](16-admin-ui-plan.md) for shared daemons (state and differences from the CLI plan), and two
-  read-only previews (a hostnames change and adding a shared person) that return a terminal command. Refresh reads
-  the configuration again. `users.status.get` reports `enforcement: "none"`: on stock Paseo the plugin enforces
-  nothing. It ran on the Android app against a 0.21.1 daemon (see [16](16-admin-ui-plan.md#5-not-verified)).
+  previews (a hostnames change and adding a shared person) that return a terminal command. With an operator key set
+  (v0.5.0 and later), the screen can apply either change when you paste a signature made off the host; the
+  confirm RPCs report `enforcement: "operator-signature"`. Refresh reads the configuration again.
+  `users.status.get` still reports `enforcement: "none"`: on stock Paseo the plugin enforces no access between
+  people. It ran on the Android app against a 0.21.1 daemon (see [16](16-admin-ui-plan.md#5-not-verified)).
 - **One daemon per person.** The CLI plans and applies shared or separate daemons and supports migration
   from shared to separate. People in shared mode use the same Linux account and provider logins. Separate
   mode uses a different Linux account, installs and provider logins. The default plan keeps host changes
@@ -37,7 +40,7 @@ security boundaries for each approach.
    Still to verify are a full host reboot, provider logins and agent turns with the current pins, native app
    connections, and migration of data that has been in real use.
 3. **Prepare the first configuration write.** CLI edits now use the shared store's cross-process lock. The store can now reject a
-   stale confirmation under that lock (`applyAtRevision`); a read-only hostnames preview RPC and People screen section exist, and the terminal commits with `--expect-revision`. The owner chose terminal commits (option A in `docs/16`), then added signed confirmations (option B, built on 2026-12-13, unreleased): with an operator key set, the screen applies a change only with a signature made off the host. A same-UID agent can still edit the config, so this does not contain agents; option C (core caller context) would. Keep service restarts separately confirmed and privileged work in the terminal.
+   stale confirmation under that lock (`applyAtRevision`); a read-only hostnames preview RPC and People screen section exist, and the terminal commits with `--expect-revision`. The owner chose terminal commits (option A in `docs/16`), then added signed confirmations (option B, released in 0.5.0 and checked on a phone on 2026-12-13): with an operator key set, the screen applies a change only with a signature made off the host. A same-UID agent can still edit the config, so this does not contain agents; option C (core caller context) would. More actions can be made signable the same way; restarts and root steps stay in the terminal. Keep service restarts separately confirmed and privileged work in the terminal.
 
 ## Later for one daemon with individual accounts
 
