@@ -28,6 +28,8 @@ With the command line tool you choose a mode for each person.
 | Setup | Mostly without root | Needs root, creates an account and installs software |
 | Tried on a real host | Limited | With test accounts only |
 
+Shared mode also has a sandboxed option: the person runs as your Linux user, but the rest of your home is hidden from their agents. It needs root, shares the network, shares no provider login, and was tried once on one host. See [docs/15](docs/15-workspaces.md#level-3-the-sandbox).
+
 ## What is protected and what is not
 
 Tested on throwaway daemons: one person's daemon password does not open another person's daemon, and each daemon keeps its own project list.

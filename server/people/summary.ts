@@ -19,7 +19,7 @@ export async function readPeopleSummary(env: HostEnv, query?: QuerySystemctl): P
       state: "ready",
       people: config.people.map((person) => ({
         name: person.name,
-        mode: person.install === "separate" ? "separate" : person.isolation === "same-user" ? "shared" : "unix-account",
+        mode: person.install === "separate" ? "separate" : person.isolation === "same-user" ? "shared" : person.isolation === "same-user-sandbox" ? "sandboxed" : "unix-account",
         port: person.port,
         ...(diagnostics?.get(unitName(person.name)) ?? { serviceStatus: "unknown" }),
       })),

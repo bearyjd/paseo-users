@@ -5,6 +5,7 @@ import { sharedLayout } from "../../server/people/isolation/same-user.js";
 import { accountLayout } from "../../server/people/isolation/unix-account.js";
 import { defaultRegistry } from "../../server/people/isolation/registry.js";
 import type { IsolationRegistry, Step } from "../../server/people/isolation/index.js";
+import { SYSTEM_UNIT_DIR, unitName } from "../../server/people/isolation/shared.js";
 
 export interface PlanPerson {
   name: string;
@@ -63,6 +64,26 @@ function warningsFor(people: Person[], ctx: ResolvedConfig): string[] {
   const w: string[] = [];
   const same = people.filter((p) => p.isolation === "same-user");
   const unix = people.filter((p) => p.isolation === "unix-account");
+  const boxed = people.filter((p) => p.isolation === "same-user-sandbox");
+  if (boxed.length > 0) {
+    const names = boxed.map((p) => p.name).join(", ");
+    w.push(
+      `sandboxed people (${names}) run as ${ctx.operatorAccount ?? "your account"} from a root-installed systemd system unit that hides the rest of ` +
+        "your home from their agents. It does not hide files outside /home that your account can read, and the network is shared: any service " +
+        "on this machine that asks for no password is reachable from their agents. Tried once on one host (docs/15)",
+    );
+    w.push(
+      `your provider logins are hidden from sandboxed people (${names}): each signs in themselves, or you give their daemon an API key. ` +
+        "Nothing is copied from you",
+    );
+    if (same.length > 0 || ctx.existingDaemons.length > 0) {
+      w.push(
+        "unsandboxed same-user daemons (and any existingDaemons run by your account) can read the sandboxed people's folders: the sandbox " +
+          "protects your files from them, not theirs from you or from other unsandboxed daemons",
+      );
+    }
+    w.push("applying a sandboxed person installs a systemd system unit: it needs root and systemd 257 or later (PrivatePIDs)");
+  }
   if (same.length > 1) {
     w.push(
       "same-user isolation is not OS isolation: these daemons run as one Linux user, so each daemon's agents can read " +
@@ -99,7 +120,7 @@ function warningsFor(people: Person[], ctx: ResolvedConfig): string[] {
         "no login or credential is copied from you or from anyone else",
     );
   }
-  if (same.length + unix.length > 0) {
+  if (same.length + unix.length + boxed.length > 0) {
     w.push("daemon passwords are stored in plaintext in 0600 EnvironmentFiles (paseo daemon set-password has no documented non-interactive input)");
   }
   if (["0.0.0.0", "::", "[::]"].includes(ctx.listenAddress)) {
@@ -353,7 +374,15 @@ export function planMigrate(ctx: ResolvedConfig, name: string, registry: Isolati
   // The account and installs are the slice 2 steps, minus a fresh PASEO_HOME (the transfer creates it) and
   // minus a rendered password (the existing one is carried across instead).
   const fresh = strategy.plan(person, ctx).filter((s) => s.id !== `${n}.paseo-home` && s.id !== `${n}.secret-env`);
-  const steps: Step[] = [stop, guard, ...preflight];
+  // The source is assumed to be a user unit. A person who was sandboxed runs from a SYSTEM unit, which "stop" does not
+  // touch, so moving them would copy data from under a live daemon. Refused until that unit is gone (revoke, then remove it).
+  const noSandboxUnit = root({
+    id: `${n}.guard-no-sandbox-unit`,
+    description: `Refuse to continue if ${n} still has a sandboxed system unit: run "paseo-users revoke ${n}" as they were configured, then remove that unit`,
+    kind: "command",
+    command: ["test", "!", "-e", `${SYSTEM_UNIT_DIR}/${unitName(n)}`],
+  });
+  const steps: Step[] = [stop, guard, noSandboxUnit, ...preflight];
   for (const s of fresh) {
     steps.push(s);
     if (s.id === `${n}.account-home`) steps.push(transfer);

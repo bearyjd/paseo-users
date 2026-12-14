@@ -1,6 +1,6 @@
 import { posix } from "node:path";
 import { z } from "zod";
-import { DEFAULT_ISOLATION, defaultRegistry } from "./isolation/registry.js";
+import { DEFAULT_ISOLATION, SANDBOX_ISOLATION, defaultRegistry } from "./isolation/registry.js";
 import type { IsolationRegistry } from "./isolation/index.js";
 import { PROVIDER_IDS } from "./providers.js";
 
@@ -96,6 +96,12 @@ const PersonSchema = z
      * directory. Keeps people's files apart by layout. It is NOT access control: every daemon runs as the same Linux user.
      */
     workspaceRoot: absPath("workspaceRoot").optional(),
+    /**
+     * "same-user-sandbox" only. Extra directories under your home that this person's daemon and agents may READ (never
+     * write): where the paseo install and provider CLIs live. Everything else in your home is hidden from them.
+     * Whatever you list here is readable by their agents.
+     */
+    readOnlyPaths: z.array(absPath("readOnlyPaths")).optional(),
   })
   .strict();
 
@@ -122,6 +128,8 @@ export const ConfigSchema = z
      * (claude, codex, git). Copy it from your existing daemon's unit. Not applied to unix-account units.
      */
     environmentPath: z.string().regex(ENV_PATH, "environmentPath must be absolute directories separated by ':' (or start with %h), with no spaces, quotes, other '%' or empty entries").optional(),
+    /** The Linux account your daemons run as. Needed only for "same-user-sandbox" people, whose unit is installed by root. */
+    operatorAccount: z.string().regex(UNIX_NAME, "operatorAccount must be a portable POSIX user name").optional(),
     /** Parent of unix-account homes. */
     unixAccountHomeBase: absPath("unixAccountHomeBase").default("/home"),
     /** Serve the bundled web UI from each daemon (PASEO_WEB_UI_ENABLED). The page is public to whoever reaches the port; the API still needs the daemon password. */
@@ -154,8 +162,10 @@ export interface Person {
   providers: string[];
   /** Extra Host header names the daemon accepts (PASEO_HOSTNAMES). Empty means Paseo's defaults only. */
   hostnames: string[];
-  /** Same-user only: this person's own project folder (layout, not access control). */
+  /** Same-user only: this person's own project folder (layout, not access control; in the sandbox it is the one writable folder). */
   workspaceRoot?: string;
+  /** "same-user-sandbox" only: directories under your home their daemon may read. Empty otherwise. */
+  readOnlyPaths: string[];
 }
 
 export interface ResolvedConfig {
@@ -164,6 +174,8 @@ export interface ResolvedConfig {
   paseoBinary: string;
   homeBase: string;
   environmentPath?: string;
+  /** The account the sandboxed daemons run as. Present only when set. */
+  operatorAccount?: string;
   /** Present only when at least one person is separate. */
   paseoVersion?: string;
   unixAccountHomeBase: string;
@@ -256,6 +268,7 @@ export function parseConfig(raw: unknown, registry: IsolationRegistry = defaultR
       providers: separate ? [...(p.providers ?? [])] : [],
       hostnames: [...(p.hostnames ?? [])],
       ...(p.workspaceRoot !== undefined ? { workspaceRoot: p.workspaceRoot } : {}),
+      readOnlyPaths: [...(p.readOnlyPaths ?? [])],
     };
   });
   for (const p of people) {
@@ -268,6 +281,7 @@ export function parseConfig(raw: unknown, registry: IsolationRegistry = defaultR
     paseoBinary: c.paseoBinary,
     homeBase,
     ...(c.environmentPath ? { environmentPath: c.environmentPath } : {}),
+    ...(c.operatorAccount !== undefined ? { operatorAccount: c.operatorAccount } : {}),
     ...(c.paseoVersion !== undefined && c.people.some((p) => p.install === "separate") ? { paseoVersion: c.paseoVersion } : {}),
     unixAccountHomeBase: c.unixAccountHomeBase,
     webUi: c.webUi,
@@ -284,8 +298,8 @@ export function parseConfig(raw: unknown, registry: IsolationRegistry = defaultR
         issues.push(`${p.name}: unknown acknowledge value "${a}" (known: ${ACKNOWLEDGEMENTS.join(", ")})`);
       }
     }
-    // A separate person has their own Linux user, so they share no provider history with anyone. Everyone else counts.
-    const hasNeighbour = c.people.some((o) => o !== p && o.install !== "separate") || c.existingDaemons.length > 0;
+    // A separate or sandboxed person keeps provider history out of the shared home, so they share none with anyone. Others count.
+    const hasNeighbour = c.people.some((o) => o !== p && o.install !== "separate" && o.isolation !== SANDBOX_ISOLATION) || c.existingDaemons.length > 0;
     if (p.isolation === DEFAULT_ISOLATION && hasNeighbour && !(p.acknowledge ?? []).includes("shared-provider-history")) {
       issues.push(
         `${p.name}: same-user people share the Linux user's provider session history and project directories with the other ` +
@@ -376,8 +390,8 @@ export function parseConfig(raw: unknown, registry: IsolationRegistry = defaultR
   const rooted = people.filter((p) => p.workspaceRoot !== undefined);
   for (const p of rooted) {
     const root = p.workspaceRoot as string;
-    if (p.isolation !== DEFAULT_ISOLATION) {
-      issues.push(`${p.name}: workspaceRoot is only valid with isolation "${DEFAULT_ISOLATION}" (a unix-account person has a home of their own)`);
+    if (p.isolation !== DEFAULT_ISOLATION && p.isolation !== SANDBOX_ISOLATION) {
+      issues.push(`${p.name}: workspaceRoot is only valid with isolation "${DEFAULT_ISOLATION}" or "${SANDBOX_ISOLATION}" (a unix-account person has a home of their own)`);
       continue;
     }
     if (isInside(root, c.userHome)) issues.push(`${p.name}: workspaceRoot ${root} is, or contains, your home ${c.userHome}`);
@@ -413,8 +427,72 @@ export function parseConfig(raw: unknown, registry: IsolationRegistry = defaultR
     }
   }
 
+  issues.push(...sandboxIssues(ctx, { defaultHome, homeBase, homes }));
+
   if (issues.length > 0) throw new ConfigError(issues);
   return ctx;
+}
+
+/**
+ * Paths under your home that a sandboxed person's agents may never be handed, even read-only. The list is a best effort: it
+ * names the usual places for keys and provider logins. Whatever you do list in readOnlyPaths is readable by their agents.
+ */
+const NEVER_READABLE = [".ssh", ".gnupg", ".claude", ".claude.json", ".codex", ".config", ".aws", ".kube", ".docker", ".netrc", ".npmrc", ".paseo", ".bash_history", ".local/share/opencode"];
+/** Directories that hold many things, some of them logins: a read-only path may be inside them but must not be, or contain, them. */
+const NEVER_WHOLE = [".local/share"];
+
+/** Rules for "same-user-sandbox" people. Everything wrong is an error: the sandbox is only worth having if it is whole. */
+function sandboxIssues(ctx: ResolvedConfig, layout: { defaultHome: string; homeBase: string; homes: string[] }): string[] {
+  const issues: string[] = [];
+  const boxed = ctx.people.filter((p) => p.isolation === SANDBOX_ISOLATION);
+  for (const p of ctx.people) {
+    if (p.isolation !== SANDBOX_ISOLATION && p.readOnlyPaths.length > 0) {
+      issues.push(`${p.name}: readOnlyPaths is only valid with isolation "${SANDBOX_ISOLATION}"`);
+    }
+  }
+  if (boxed.length === 0) {
+    if (ctx.operatorAccount !== undefined) issues.push(`operatorAccount is only used by "${SANDBOX_ISOLATION}" people, but nobody has that isolation`);
+    return issues;
+  }
+  if (ctx.operatorAccount === undefined) {
+    issues.push(`operatorAccount is required for "${SANDBOX_ISOLATION}" people (the Linux account your daemons run as)`);
+  } else if (ctx.operatorAccount === "root") {
+    issues.push("operatorAccount must not be root");
+  }
+  // systemd hides /home, /root and /run/user (ProtectHome=tmpfs). A home anywhere else would stay visible.
+  if (!isInside("/home", ctx.userHome) || ctx.userHome === "/home") {
+    issues.push(`userHome ${ctx.userHome} must be a directory under /home for "${SANDBOX_ISOLATION}": the sandbox hides /home, and a home elsewhere would stay readable`);
+  }
+  for (const p of boxed) {
+    const root = p.workspaceRoot;
+    if (root === undefined) {
+      issues.push(`${p.name}: "${SANDBOX_ISOLATION}" requires workspaceRoot: it is the one folder their agents may write`);
+    } else if (root === ctx.userHome || !isInside(ctx.userHome, root)) {
+      issues.push(`${p.name}: workspaceRoot ${root} must be inside your home ${ctx.userHome} for "${SANDBOX_ISOLATION}": a folder elsewhere is not hidden from the other people's sandboxes`);
+    }
+    for (const ro of p.readOnlyPaths) {
+      if (ro === ctx.userHome || !isInside(ctx.userHome, ro)) {
+        issues.push(`${p.name}: readOnlyPaths entry ${ro} must be inside your home ${ctx.userHome} (anything outside it is already readable)`);
+        continue;
+      }
+      for (const never of NEVER_READABLE) {
+        const full = posix.join(ctx.userHome, never);
+        if (isInside(full, ro) || isInside(ro, full)) issues.push(`${p.name}: readOnlyPaths entry ${ro} is, contains or is inside ${full}, where keys or provider logins live; list a narrower path`);
+      }
+      for (const whole of NEVER_WHOLE) {
+        const full = posix.join(ctx.userHome, whole);
+        if (isInside(ro, full)) issues.push(`${p.name}: readOnlyPaths entry ${ro} is or contains ${full}, which holds provider logins; list a narrower path`);
+      }
+      for (const [label, other] of [["the default ~/.paseo", layout.defaultHome], ["homeBase", layout.homeBase], ...layout.homes.map((h) => ["a PASEO_HOME", h] as const), ...ctx.people.flatMap((o) => (o.workspaceRoot ? [["a project folder", o.workspaceRoot] as const] : []))] as const) {
+        if (isInside(ro, other) || isInside(other, ro)) issues.push(`${p.name}: readOnlyPaths entry ${ro} equals, contains or is inside ${label} ${other}`);
+      }
+    }
+    const bin = ctx.paseoBinary;
+    if (isInside(ctx.userHome, bin) && !p.readOnlyPaths.some((ro) => isInside(ro, bin))) {
+      issues.push(`${p.name}: paseoBinary ${bin} is in your home, which the sandbox hides: add the directory that holds the paseo install to readOnlyPaths (for example its npm prefix)`);
+    }
+  }
+  return issues;
 }
 
 /**
@@ -437,6 +515,7 @@ export function revalidateResolved(ctx: ResolvedConfig, registry: IsolationRegis
       homeBase: ctx.homeBase,
       ...(ctx.paseoVersion !== undefined ? { paseoVersion: ctx.paseoVersion } : {}),
       ...(ctx.environmentPath !== undefined ? { environmentPath: ctx.environmentPath } : {}),
+      ...(ctx.operatorAccount !== undefined ? { operatorAccount: ctx.operatorAccount } : {}),
       unixAccountHomeBase: ctx.unixAccountHomeBase,
       webUi: ctx.webUi,
       allowAllInterfaces: ctx.allowAllInterfaces,
@@ -449,6 +528,7 @@ export function revalidateResolved(ctx: ResolvedConfig, registry: IsolationRegis
         ...(p.unixAccount !== undefined ? { unixAccount: p.unixAccount } : {}),
         ...(p.install !== undefined ? { install: p.install } : {}),
         ...(p.workspaceRoot !== undefined ? { workspaceRoot: p.workspaceRoot } : {}),
+        ...((p.readOnlyPaths ?? []).length > 0 ? { readOnlyPaths: p.readOnlyPaths } : {}),
         // A resolved person always has a list; a non-separate one with entries is the error parseConfig reports.
         ...(p.install === "separate" || p.providers.length > 0 ? { providers: p.providers } : {}),
         // A hand-built person may lack the list; validate what is there, as parseConfig would.

@@ -12,7 +12,7 @@ import { passphraseProblem } from "./passphrase.js";
 import { personStepFilter, planForPerson, planHost, planMigrate, planRevoke, type Plan } from "./plan.js";
 import { renderPlan, type RenderOptions, type RenderResult } from "./render.js";
 import { secretSourceRel, shellQuote, stepArgv } from "./shell.js";
-import { isSameUser, refuseMovedPorts, resolvedPorts, withSharedPerson } from "../../server/people/add-person.js";
+import { isSameUser, refuseMovedPorts, resolvedPorts, withSandboxedPerson, withSharedPerson } from "../../server/people/add-person.js";
 import { withHostnames } from "../../server/people/hostname-change.js";
 import { generateOperatorKey, isPublicKey, publicKeyOf, signRequest } from "../../server/people/operator-signature.js";
 import { describeRequest, parseSignArgs } from "../../server/people/sign-command.js";
@@ -49,6 +49,10 @@ Setup and people (these change only the stored config, never the host):
   workspace <name> --root <abs> | --clear
        give a same-user person a project folder of their own (or take it away). Layout only, not access control:
        every same-user daemon runs as your Linux user. UNVERIFIED on a real host.
+  add <name> --sandboxed --workspace-root <abs> [--operator-account <acct>] [--read-only-path <abs>]... [--port <n>] [--hostnames <host,host,...>]
+       same Linux user, but the daemon is a root-installed system unit that hides the rest of your home from their agents.
+       --operator-account is your own account, needed the first time. --read-only-path lists what their agents may read
+       (the paseo install, provider CLIs). They sign in to providers themselves. UNVERIFIED on a real host (docs/15).
   add <name> --separate --unix-account <acct> --providers <id,id,...> [--paseo-version <x.y.z>] [--port <n>] [--hostnames <host,host,...>]
        own computer account and own installs. --paseo-version is exact (no range, no "latest"); it is stored once
        for every separate person and may be left out after the first. Providers: claude, codex, opencode.
@@ -500,16 +504,27 @@ async function cmdInit(args: string[], io: CliIo): Promise<number> {
 
 const SEPARATE_ONLY_FLAGS = ["--unix-account", "--providers", "--paseo-version"];
 
+const SANDBOX_NOTE =
+  "The sandbox hides the rest of your home from this person's agents. It does not hide files outside /home that your account can read, it does not protect their files from you or from an unsandboxed same-user daemon, and it shares none of your provider logins: they sign in themselves. UNVERIFIED on a real host beyond one disposable-daemon check (docs/15).\n";
+
 async function cmdAdd(args: string[], io: CliIo): Promise<number> {
-  const p = parseFlags(args, ["--port", "--config", "--hostnames", "--workspace-root", "--expect-revision", ...SEPARATE_ONLY_FLAGS], ["--shared", "--separate", "--acknowledge-shared-history"]);
+  const p = parseFlags(args, ["--port", "--config", "--hostnames", "--workspace-root", "--expect-revision", "--operator-account", "--read-only-path", ...SEPARATE_ONLY_FLAGS], ["--shared", "--separate", "--sandboxed", "--acknowledge-shared-history"], ["--read-only-path"]);
   const name = p.positional[0];
   const usage = "usage: add <name> --shared [--port <n>] [--acknowledge-shared-history] [--hostnames <host,host,...>] [--workspace-root <abs>]\n   or: add <name> --separate --unix-account <acct> --providers <id,id,...> [--paseo-version <x.y.z>] [--port <n>] [--hostnames <host,host,...>]";
   if (!name || p.positional.length > 1) throw new UsageError(usage);
   const shared = p.bools.has("--shared");
   const separate = p.bools.has("--separate");
-  if (shared && separate) throw new UsageError("--shared and --separate exclude each other: choose one");
-  if (!shared && !separate) {
-    throw new UsageError("choose how this person runs: --shared (same Linux user) or --separate (own account and own installs)");
+  const sandboxed = p.bools.has("--sandboxed");
+  if ([shared, separate, sandboxed].filter(Boolean).length > 1) throw new UsageError("--shared, --separate and --sandboxed exclude each other: choose one");
+  if (!shared && !separate && !sandboxed) {
+    throw new UsageError("choose how this person runs: --shared (same Linux user), --sandboxed (same Linux user, rest of your home hidden) or --separate (own account and own installs)");
+  }
+  if (!sandboxed) {
+    for (const f of ["--operator-account", "--read-only-path"]) if (p.values.has(f)) throw new UsageError(`${f} is only valid with --sandboxed`);
+  } else {
+    for (const f of SEPARATE_ONLY_FLAGS) if (p.values.has(f)) throw new UsageError(`${f} is only valid with --separate`);
+    if (p.bools.has("--acknowledge-shared-history")) throw new UsageError("--acknowledge-shared-history is only valid with --shared (a sandboxed person's agents cannot see the shared history)");
+    if (!p.values.has("--workspace-root")) throw new UsageError("--sandboxed needs --workspace-root <abs>: the one folder their agents may write");
   }
   if (!separate) {
     // Fail closed: a flag that only means something for a separate person is refused, never silently ignored.
@@ -537,6 +552,24 @@ async function cmdAdd(args: string[], io: CliIo): Promise<number> {
     const hostnames = hostnamesText === undefined ? undefined : parseHostnameList("--hostnames", hostnamesText);
 
     if (separate) return addSeparate(p, name, port, hostnames, store, raw, io);
+
+    if (sandboxed) {
+      const operatorAccount = p.value("--operator-account");
+      const { next, resolved } = withSandboxedPerson(raw, {
+        name,
+        workspaceRoot: p.value("--workspace-root") as string,
+        readOnlyPaths: p.values.get("--read-only-path") ?? [],
+        ...(operatorAccount !== undefined ? { operatorAccount } : {}),
+        ...(port !== undefined ? { port } : {}),
+        ...(hostnames ? { hostnames } : {}),
+      });
+      await writeRawConfig(store.file, next, store.ownDir);
+      await forgetStagedSecrets(io, store, [name]);
+      const added = resolved.people.find((x) => x.name === name);
+      io.stdout(`Added ${name} (sandboxed: same Linux user, rest of your home hidden) on port ${added?.port}. The host was not changed.\n${SANDBOX_NOTE}`);
+      io.stdout(`Applying installs a systemd SYSTEM unit, so it needs root and systemd 257 or later. Next: paseo-users plan ${name}   then   paseo-users render   then read apply.sh. Run apply as yourself first, then as root.\n`);
+      return 0;
+    }
 
     const ack = p.bools.has("--acknowledge-shared-history");
     const workspaceRoot = p.value("--workspace-root");
@@ -660,7 +693,11 @@ async function cmdHostnames(args: string[], io: CliIo): Promise<number> {
     );
     const unit = `paseo-${name}.service`;
     const reconnect = `Apps connected to ${name}'s daemon drop and reconnect when it restarts.`;
-    if (person && person.isolation === "same-user") {
+    if (person && person.isolation === "same-user-sandbox") {
+      io.stdout(
+        `Next: paseo-users render, apply ${name} (as yourself, then as root), then restart it: sudo systemctl restart ${unit}\n` + `${reconnect}\n`,
+      );
+    } else if (person && person.isolation === "same-user") {
       io.stdout(
         `Next: paseo-users render, then: paseo-users apply ${name} --yes --i-understand-this-changes-the-host\n` +
           `That reinstalls the unit but does NOT restart a daemon that is already running, so it will not see the change yet. Restart it yourself: systemctl --user restart ${unit}\n` +
@@ -826,11 +863,17 @@ async function cmdWorkspace(args: string[], io: CliIo): Promise<number> {
     if (clear) {
       io.stdout(`Removed the project folder from ${name}'s config. The host is NOT changed: the folder and its files stay where they are.\n`);
     } else {
-      io.stdout(`Set ${name}'s project folder. The host was not changed.\n${WORKSPACE_NOTE}`);
+      io.stdout(`Set ${name}'s project folder. The host was not changed.\n${after?.isolation === "same-user-sandbox" ? SANDBOX_NOTE : WORKSPACE_NOTE}`);
       io.stdout(`Projects ${name} already added elsewhere are not moved.\n`);
     }
     // Only --clear can reach someone who is no longer same-user (the config refuses a folder for them). apply would then
     // be a fresh separate install beside the old shared daemon.
+    if (after?.isolation === "same-user-sandbox") {
+      io.stdout(
+        `Next: paseo-users render, read apply.sh, then apply ${name} (as yourself, then as root) and restart it: sudo systemctl restart paseo-${name}.service\n`,
+      );
+      return 0;
+    }
     if (after?.isolation !== "same-user") {
       io.stdout(
         after?.install === "separate"
@@ -923,7 +966,17 @@ async function cmdList(args: string[], io: CliIo): Promise<number> {
           state = "unknown";
         }
       }
-      rows.push({ name: person.name, isolation: person.isolation, mode: person.install === "separate" ? "separate" : person.isolation === "same-user" ? "shared" : person.isolation, port: person.port, state });
+      if (person.isolation === "same-user-sandbox" && io.query) {
+        // A sandboxed daemon is a system unit: asking is read-only and needs no root.
+        try {
+          const r = await io.query.query(["systemctl", "is-active", `paseo-${person.name}.service`]);
+          const text = r.stdout.trim();
+          if (KNOWN_STATES.has(text)) state = text;
+        } catch {
+          state = "unknown";
+        }
+      }
+      rows.push({ name: person.name, isolation: person.isolation, mode: person.install === "separate" ? "separate" : person.isolation === "same-user" ? "shared" : person.isolation === "same-user-sandbox" ? "sandboxed" : person.isolation, port: person.port, state });
     }
   }
   if (p.bools.has("--json")) {
@@ -1166,7 +1219,9 @@ async function cmdPassword(args: string[], io: CliIo): Promise<number> {
     io.stdout(`     (or: paseo-users apply ${name} --yes --i-understand-this-changes-the-host, which also re-runs ${name}'s other steps)\n`);
   }
   io.stdout(
-    person?.isolation === "same-user"
+    person?.isolation === "same-user-sandbox"
+      ? `  2. restart the daemon so it reads the new password: sudo systemctl restart paseo-${name}.service\n`
+      : person?.isolation === "same-user"
       ? `  2. restart the daemon so it reads the new password: systemctl --user restart paseo-${name}.service\n`
       : `  2. restart ${name}'s daemon in their account's systemd user manager (see docs/11-daemon-per-person-runbook.md)\n`,
   );

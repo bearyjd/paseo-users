@@ -1,4 +1,5 @@
 import { parseConfig, type RawConfig, type ResolvedConfig } from "./config.js";
+import { SANDBOX_ISOLATION } from "./isolation/registry.js";
 import { UsageError, type ConfigSnapshot } from "./store.js";
 
 export const isSameUser = (p: { isolation?: string | undefined }) => (p.isolation ?? "same-user") === "same-user";
@@ -90,4 +91,49 @@ export function previewSharedPersonFrom({ raw, revision }: ConfigSnapshot, input
   const added = resolved.people.find((x) => x.name === input.name);
   if (!added) throw new UsageError("the person could not be resolved");
   return { revision, name: input.name, port: added.port, hostnames: [...(input.hostnames ?? [])], acknowledge: input.acknowledge, widened };
+}
+
+export interface SandboxedPersonInput {
+  name: string;
+  /** The Linux account the daemons run as. Stored once for everyone; a different value is refused. */
+  operatorAccount?: string;
+  workspaceRoot: string;
+  readOnlyPaths: readonly string[];
+  port?: number;
+  hostnames?: readonly string[];
+}
+
+/**
+ * The configuration with a sandboxed same-user person added. Pure, like withSharedPerson: the whole result is validated and
+ * no port moves before anything could be written. No shared-history acknowledgement: their agents cannot see the provider
+ * history the acknowledgement is about.
+ */
+export function withSandboxedPerson(raw: RawConfig, input: SandboxedPersonInput): { next: RawConfig; resolved: ResolvedConfig } {
+  const stored = raw.operatorAccount;
+  if (stored !== undefined && input.operatorAccount !== undefined && stored !== input.operatorAccount) {
+    throw new UsageError(`operatorAccount is already ${stored}; every sandboxed person runs as the same account. Edit the config file to change it for everyone.`);
+  }
+  const operatorAccount = stored ?? input.operatorAccount;
+  if (operatorAccount === undefined) {
+    throw new UsageError("--operator-account <account> is required the first time: the sandboxed daemon runs as your own Linux account, and nothing here guesses its name");
+  }
+  const existing = [...(raw.people ?? [])];
+  const next: RawConfig = {
+    ...raw,
+    operatorAccount,
+    people: [
+      ...existing,
+      {
+        name: input.name,
+        isolation: SANDBOX_ISOLATION,
+        workspaceRoot: input.workspaceRoot,
+        ...(input.readOnlyPaths.length > 0 ? { readOnlyPaths: [...input.readOnlyPaths] } : {}),
+        ...(input.port !== undefined ? { port: input.port } : {}),
+        ...(input.hostnames ? { hostnames: [...input.hostnames] } : {}),
+      },
+    ],
+  };
+  const resolved = parseConfig(next);
+  refuseMovedPorts({ ...raw, people: existing }, resolved, input.name);
+  return { next, resolved };
 }

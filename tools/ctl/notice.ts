@@ -11,6 +11,7 @@ import { getProvider } from "../../server/people/providers.js";
 export function renderNotice(person: Pick<PlanPerson, "name" | "isolation" | "install" | "providers" | "workspaceRoot">): string {
   const { name } = person;
   const shared = person.isolation === "same-user";
+  const boxed = person.isolation === "same-user-sandbox";
   const separate = person.install === "separate";
   const providers = person.providers ?? [];
   if (separate) {
@@ -43,6 +44,19 @@ export function renderNotice(person: Pick<PlanPerson, "name" | "isolation" | "in
             "that folder yourself. It keeps things tidy and easy to find. It is not a lock: the same computer account owns every folder, so an agent that goes looking can open another one.",
           ]
         : []),
+      "",
+    );
+  } else if (boxed) {
+    lines.push(
+      "## What is separate, and what is not",
+      "",
+      "Your Paseo runs on the same computer account as the owner's, inside a sandbox. That means:",
+      "",
+      "- Your agents can see your own Paseo data and your own project folder, and only those. The rest of the owner's home folder is hidden from them.",
+      "- Your agents cannot see other processes on the machine or the owner's session.",
+      "- LLM accounts are not shared: the owner's logins are hidden from you. Sign in to each provider yourself, or use your own key.",
+      "- The owner can read your files, because the sandbox only protects the owner's files from you. Files outside the home folder that the account can read are not hidden.",
+      "- This was tried once on a test setup. Ask the owner what has been checked on this machine.",
       "",
     );
   } else if (separate) {
