@@ -39,9 +39,44 @@ export const sharedLayout = (p: Person, ctx: ResolvedConfig) => ({
  * Provider CLIs keep using the user's own home, so LLM logins are shared (UNVERIFIED per provider).
  */
 /** Every directory from the top (not "/") down to the path itself. */
-function pathComponents(path: string): string[] {
+export function pathComponents(path: string): string[] {
   const parts = path.split("/").filter(Boolean);
   return parts.map((_, i) => `/${parts.slice(0, i + 1).join("/")}`);
+}
+
+/** Why a same-user project folder is layout only. Written into the plan so it is read before apply. */
+const SAME_USER_ROOT_NOTE =
+  "Layout only: every daemon runs as your Linux user, so this does not stop another person's agents from reading it.";
+
+/**
+ * The steps that make a person's project folder: a guard for every symbolic link on the way, then the folder itself (0700).
+ * The config checks compare paths as text, and install -d follows a link and re-modes its target. One argv each, no shell;
+ * test ! -L also passes for a component that does not exist yet. The home rules compare text too, so a home reached through
+ * a link would let its real path slip past them.
+ */
+export function workspaceRootSteps(n: string, ctx: ResolvedConfig, root: string, note: string): Step[] {
+  return [
+    ...pathComponents(ctx.userHome)
+      .filter((dir) => !pathComponents(root).includes(dir))
+      .map((dir, i) => ({
+        id: `${n}.guard-workspace-home-${i + 1}`,
+        description: `Refuse to continue if ${dir}, part of your home, is a symbolic link: set userHome in the config to the real path`,
+        kind: "command" as const,
+        command: ["test", "!", "-L", dir],
+      })),
+    ...pathComponents(root).map((dir, i) => ({
+      id: `${n}.guard-workspace-root-${i + 1}`,
+      description: `Refuse to continue if ${dir} is a symbolic link: ${n}'s project folder would really be somewhere else`,
+      kind: "command" as const,
+      command: ["test", "!", "-L", dir],
+    })),
+    {
+      id: `${n}.workspace-root`,
+      description: `Create ${n}'s project folder ${root} (0700). If it already exists, its mode is changed to 0700. ${note}`,
+      kind: "dir" as const,
+      dir: { path: root, mode: "0700" },
+    },
+  ];
 }
 
 export const sameUser: IsolationStrategy = {
@@ -78,35 +113,7 @@ export const sameUser: IsolationStrategy = {
         kind: "file",
         file: { path: envFile(person, ctx), mode: "0600", secretRef: n },
       },
-      ...(root
-        ? [
-            // The config checks compare paths as text, and install -d follows a link and re-modes its target. One argv
-            // each, no shell; test ! -L also passes for a component that does not exist yet.
-            // The home rules compare text, so a home reached through a link would let its real path slip past them.
-            ...pathComponents(ctx.userHome)
-              .filter((dir) => !pathComponents(root).includes(dir))
-              .map((dir, i) => ({
-                id: `${n}.guard-workspace-home-${i + 1}`,
-                description: `Refuse to continue if ${dir}, part of your home, is a symbolic link: set userHome in the config to the real path`,
-                kind: "command" as const,
-                command: ["test", "!", "-L", dir],
-              })),
-            ...pathComponents(root).map((dir, i) => ({
-              id: `${n}.guard-workspace-root-${i + 1}`,
-              description: `Refuse to continue if ${dir} is a symbolic link: ${n}'s project folder would really be somewhere else`,
-              kind: "command" as const,
-              command: ["test", "!", "-L", dir],
-            })),
-            {
-              id: `${n}.workspace-root`,
-              description:
-                `Create ${n}'s project folder ${root} (0700). If it already exists, its mode is changed to 0700. Layout only: every daemon ` +
-                "runs as your Linux user, so this does not stop another person's agents from reading it.",
-              kind: "dir" as const,
-              dir: { path: root, mode: "0700" },
-            },
-          ]
-        : []),
+      ...(root ? workspaceRootSteps(n, ctx, root, SAME_USER_ROOT_NOTE) : []),
       {
         id: "same-user.unit-dir",
         description: `Create the systemd user unit directory ${sharedUnitDir(ctx.userHome)}`,

@@ -1,10 +1,11 @@
 # 15 — Separate file workspaces for same-user people
 
 You want each person to have their own file workspace even though every daemon runs as one Linux user.
-This page says what is built, what it does not do, and the plan for the stronger options.
+This page says what is built, what it does not do, and what is only a plan.
 
-Status: level 1 is implemented and unit tested (`test/ctl/workspace-root.test.ts`, fake runner, temp directories).
-**Nothing here has been run against a real host.** Levels 2 and 3 are plans only. No Paseo core code has been changed.
+Status: level 1 (a folder each) is implemented and unit tested (`test/ctl/workspace-root.test.ts`). It has not been run on
+a real host. Level 3 (a sandbox around each person's daemon) is implemented, unit tested (`test/ctl/sandbox.test.ts`) and
+was tried once on one real host with two throwaway people. Level 2 is a plan only. No Paseo core code has been changed.
 
 ## The limit
 
@@ -16,7 +17,7 @@ So a "separate workspace" under one user is one of three different things. Pick 
 | --- | --- | --- | --- |
 | 1. Folder per person | Each person has their own project folder, created 0700, set as the daemon's working directory (Paseo does not use that setting, see below) | Mix-ups and tidiness. Nothing else | **Built** |
 | 2. Daemon-enforced paths (core R4) | A scoped person's file, project and terminal calls must resolve inside their registered workspace; `project.add` limited to allowed roots | The Paseo UI and API wandering into someone else's folder | Plan below. **Needs your approval** (changes Paseo core) |
-| 3. Per-agent sandbox | Each agent sees only its own folder | An agent that runs `cat` on another folder | Research. Unverified, and may not be possible under one user |
+| 3. Sandbox per person | The person's daemon and agents see their own folders; the rest of your home is hidden | Their agents running `cat` on your files or another sandboxed person's | **Built**, needs root. Tried once on one host |
 
 For a person you do not trust with your files, use `add <name> --separate`. That is a different Linux account, the only option here designed to hold against that person's own agents. One disposable-account host trial checked file permissions in both directions. See [verification](12-separate-installs-plan.md#6-verification).
 
@@ -82,23 +83,86 @@ It does not stop an agent that reads files with its own tools. It also needs dev
 (`07-roadmap.md`). In the per-person-daemon mode there is one principal per daemon, so level 2 only matters for the
 single-daemon mode.
 
-## Level 3: sandbox, research first
+## Level 3: the sandbox
 
-Only this stops an agent reading another person's folder under one Linux user. Two ideas, neither tried here:
+The person's daemon runs as your Linux user, but from a **system** unit that root installs. Inside it, the rest of your
+home does not exist. Use it when you want someone on your account without their agents reading your files.
 
-- **systemd unit directives** (`InaccessiblePaths=` the other people's folders, or `TemporaryFileSystem=`). Cheap and part
-  of the unit the planner already writes. Whether they work in a user manager depends on unprivileged user namespaces,
-  which some distributions restrict (on one host the existing `PrivateTmp=yes` line had no effect, `docs/11`). **Reasoned, not
-  tested:** an agent can usually ask the user's systemd manager to start a process outside the restriction, so this may
-  not hold against a determined agent.
-- **A container or bubblewrap per agent**, with only that person's folder mounted. Stronger, but Paseo launches the provider
-  CLIs, and I have not found how to put them in a sandbox without a change in Paseo or each provider.
+```bash
+paseo-users add bob --sandboxed --workspace-root "$HOME/work/bob" --operator-account "$(id -un)" \
+  --read-only-path "$HOME/.local/npm"       # wherever paseo and the provider CLIs live in your home
+paseo-users render                          # read apply.sh first
+paseo-users apply bob --yes --i-understand-this-changes-the-host        # as yourself
+sudo env HOME="$HOME" PATH="$PATH" paseo-users apply bob --yes --i-understand-this-changes-the-host   # as root
+```
 
-Before building either, the question to answer is whether a sandboxed daemon can still reach the provider logins in your
-home, since sharing those is the point of same-user mode.
+The second apply keeps your `HOME` so root finds your config and rendered plan. It runs a program from your account as
+root, so anything that can change that program can become root. Sandboxed people cannot; your unsandboxed agents can.
+
+You need systemd 257 or later, `/usr/bin/setpriv`, a home under `/home`, and a group with the same name as your account.
+
+### What the unit does
+
+- Starts as root only long enough for `setpriv` to become your account **with no extra groups**. Plain `User=` keeps them,
+  and a group such as `lxd` or `docker` can be as good as root.
+- Hides `/home`, `/root`, `/run/user` (`ProtectHome=tmpfs`), the rest of `/run` except DNS, `/var/snap` and the LXD, Incus
+  and Docker state folders. It gets its own `/tmp` and `/dev/shm`.
+- Sees only its own processes (`PrivatePIDs=yes`), and the filesystem is read-only apart from three folders: its
+  `PASEO_HOME`, a private `HOME` (`<homeBase>/.home-<name>`) and the project folder.
+- Adds back, read-only, the folders you name with `--read-only-path`. Whatever you list is readable by their agents. Paths
+  that usually hold keys or logins (`.ssh`, `.claude`, `.codex`, `.config`, ...) are refused.
+- Reads its daemon password from `/etc/paseo-users/<name>.env` (root, 0600).
+
+### What it does not do
+
+- **The network is shared.** Any service on the machine that asks for no password is reachable from their agents.
+- Files outside `/home` that your account can read stay readable.
+- It protects your files from them, not theirs from you, and not from your unsandboxed daemons.
+- It is not a boundary against kernel bugs or against root.
+- It covers only people you add as sandboxed. Changing an existing same-user person is not automated, and history they
+  already left in your provider folders stays there.
+
+### Why not a user unit
+
+On the host tried (systemd 259, Linux 7.0), directives such as `ProtectHome=` and `InaccessiblePaths=` in a **user** unit
+were accepted and did nothing, and `TemporaryFileSystem=` failed to start the unit. Restricted unprivileged user
+namespaces are the likely cause (not proven). Do not trust a sandbox line in a user unit without looking from inside it.
+
+### What was checked
+
+One run on one host, 2026-12-14: two sandboxed people added with the CLI, real Paseo daemons (0.21.1), probes run from
+inside the unit's namespaces. The probes are not part of this repo.
+
+| Check | Result |
+| --- | --- |
+| Both daemons answer health | Yes |
+| Daemon identity | Your uid, no supplementary groups, no effective capabilities |
+| A test file in your home, `~/.claude`, `~/.ssh`, the other person's folder and `PASEO_HOME` | Not readable |
+| Your user manager socket, LXD, Tailscale and system bus sockets | Not there |
+| Writing shell start files or the Paseo install | Refused |
+| Its own project folder and private `HOME` | Writable |
+| `claude` 2.1.346 and `codex-cli` 0.177.0 | Start; not signed in; write to the private `HOME` |
+| Other daemons' health endpoints on loopback | Reachable (shared network, expected) |
+
+Not checked: a provider sign-in or an agent turn inside the sandbox, OpenCode, the web UI, a reboot, revoke and migrate on
+a host, any other distribution.
+
+## Provider logins in the sandbox
+
+Your logins are hidden on purpose, so each person signs in from their own Paseo. Sharing yours by mounting it in is not
+built, because Claude and Codex keep credentials in the same folder as your conversation history.
+
+What was tried with stand-in files on the same host: a single credential file mounted writable takes an in-place write but
+not a save by rename; a folder holding only the credential takes both; a symbolic link gets replaced and the real file is
+never updated. So sharing needs the credential in a folder of its own, which neither CLI was found to offer.
+
+Two untried options share usage without sharing files: an API key, or a `claude setup-token` token, in the person's env
+file. Their agents can read whatever you put there. The planner writes neither, and applying again replaces that file.
+Check your provider's terms before letting another person use your subscription.
 
 ## Decisions for you
 
-1. Is level 1 enough, because everyone is trusted with the files? Then you are done once you set folders.
-2. Do you approve level 2 (a core change on your fork)? Say so and I will do it on the branch, with probes.
-3. For anyone who must not read your files, use `--separate`.
+1. Everyone trusted with the files? Level 1 is enough.
+2. Want their agents kept out of your files on one account? Use `--sandboxed`, and run the checks in the plan.
+3. Do you approve level 2 (a core change on your fork)? It keeps the Paseo screens inside each person's folder.
+4. For the strongest option here, use `--separate`.

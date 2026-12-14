@@ -64,6 +64,7 @@ Podman) is one new file plus one line in `registry.ts`. The planner does not cha
   List it under `existingDaemons`; the planner warns.
 - Revoking a person stops their daemon and rotates their password. It cannot undo what their agents could already read.
 - A person can have a project folder of their own (`workspaceRoot`, [15](15-workspaces.md)). It separates files by layout. It does not stop another person's agents reading it.
+- To hide your files from one person's agents on the same account, add them as sandboxed ([15](15-workspaces.md#level-3-the-sandbox)). It needs root and shares the network.
 
 **Shared provider history (measured).** Because all `same-user` daemons use one Linux user's home, provider-native session
 history is shared too. A second daemon's `fetch_recent_provider_sessions` returned 20 recent sessions (the default page

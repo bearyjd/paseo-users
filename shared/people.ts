@@ -8,7 +8,7 @@ export type ServiceWarning = z.infer<typeof serviceWarningSchema>;
 
 const personSummarySchema = z.object({
   name: z.string(),
-  mode: z.enum(["shared", "unix-account", "separate"]),
+  mode: z.enum(["shared", "unix-account", "separate", "sandboxed"]),
   port: z.number().int().min(1024).max(65535),
   serviceStatus: serviceStatusSchema,
   serviceWarnings: z.array(serviceWarningSchema).optional(),

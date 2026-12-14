@@ -4,6 +4,12 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+### Added
+
+- `paseo-users add <name> --sandboxed`: a person who runs as your Linux user, from a system unit that hides the rest of
+  your home from their agents. Needs root and systemd 257 or later. The network is shared and no provider login is.
+  Tried once on one host with throwaway people (`docs/15-workspaces.md`).
+
 ## [0.5.2] - 2026-12-13
 
 ### Changed

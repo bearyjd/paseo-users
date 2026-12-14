@@ -7,6 +7,7 @@ const modeLabels = {
   shared: "Shared mode",
   "unix-account": "Unix account",
   separate: "Separate install",
+  sandboxed: "Sandboxed",
 };
 
 const statusLabels: Record<ServiceStatus, string> = {
