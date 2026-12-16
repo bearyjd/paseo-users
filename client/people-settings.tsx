@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRpc } from "@getpaseo/plugin/client";
 import { SettingsAction, SettingsCard, SettingsInput, SettingsRow, SettingsSection, SettingsSelect, SettingsSwitch, copyText } from "@getpaseo/plugin/client/ui";
-import { addPersonConfirmRpc, addPersonPreviewRpc, hostnamesConfirmRpc, hostnamesPreviewRpc, peopleSummaryRpc, type AddPersonPreview, type ConfirmResult, type SignChallenge, type HostnamesPreview, type PeopleSummary, type ServiceStatus, type ServiceWarning } from "../shared/people.js";
+import { addPersonConfirmRpc, addPersonPreviewRpc, hostnamesConfirmRpc, hostnamesPreviewRpc, passwordConfirmRpc, passwordPreviewRpc, peopleSummaryRpc, type AddPersonPreview, type ConfirmResult, type PasswordPreview, type SignChallenge, type HostnamesPreview, type PeopleSummary, type ServiceStatus, type ServiceWarning } from "../shared/people.js";
 
 const modeLabels = {
   shared: "Shared mode",
@@ -74,6 +74,9 @@ export function PeopleSettings() {
         <HostnamesPreviewSection names={result.people.map((person) => person.name)} />
       )}
       {result.state === "ready" && <AddPersonPreviewSection />}
+      {result.state === "ready" && result.people.some((person) => person.mode === "shared") && (
+        <PasswordSection names={result.people.filter((person) => person.mode === "shared").map((person) => person.name)} />
+      )}
       <SettingsCard>
         <SettingsAction
           label="CLI configuration"
@@ -87,7 +90,8 @@ export function PeopleSettings() {
   );
 }
 
-const previewIssues: Record<"unconfigured" | "unavailable" | "unknown-person", string> = {
+const previewIssues: Record<"unconfigured" | "unavailable" | "unknown-person" | "unsupported", string> = {
+  unsupported: "Only a shared person with a password file in the usual place can be changed here.",
   unconfigured: "No configuration to preview against.",
   unavailable: "Configuration unavailable.",
   "unknown-person": "That person is not in the configuration.",
@@ -108,9 +112,12 @@ const refusalText: Record<string, string> = {
  * Shown when an operator key is set: the command to sign the previewed change on the operator's own machine, and a field for
  * the signature it prints. The host applies the change only if the signature verifies against the stored public key.
  */
-function SignedApply({ sign, apply }: { sign: SignChallenge; apply: (signature: string) => Promise<ConfirmResult> }) {
+type ApplyResult = { state: "applied" } | { state: "refused"; reason: string; issues?: string[] };
+interface ApplyWording { signLabel?: string; applyLabel?: string; applyHint?: string; applied?: string }
+
+function SignedApply({ sign, apply, wording = {} }: { sign: SignChallenge; apply: (signature: string) => Promise<ApplyResult>; wording?: ApplyWording }) {
   const [signature, setSignature] = useState("");
-  const [state, setState] = useState<ConfirmResult | "loading" | "error" | undefined>();
+  const [state, setState] = useState<ApplyResult | "loading" | "error" | undefined>();
   const value = signature.trim().toLowerCase();
   const submit = () => {
     setState("loading");
@@ -119,7 +126,7 @@ function SignedApply({ sign, apply }: { sign: SignChallenge; apply: (signature: 
   return (
     <>
       <SettingsAction
-        label="Sign on your own machine"
+        label={wording.signLabel ?? "Sign on your own machine"}
         hint={`${sign.command}. Run it where your private key is, never on the Paseo host. It expires in a few minutes.`}
         actionLabel="Copy"
         onPress={() => { void copyText(sign.command); }}
@@ -132,14 +139,14 @@ function SignedApply({ sign, apply }: { sign: SignChallenge; apply: (signature: 
         onChangeText={(next) => { setSignature(next); setState(undefined); }}
       />
       <SettingsAction
-        label="Apply signed change"
-        hint="Changes the configuration only if the signature is valid. Restart the person's daemon afterwards."
+        label={wording.applyLabel ?? "Apply signed change"}
+        hint={wording.applyHint ?? "Changes the configuration only if the signature is valid. Restart the person's daemon afterwards."}
         actionLabel="Apply"
         disabled={state === "loading" || !/^[0-9a-f]{128}$/.test(value)}
         onPress={submit}
       />
       {state === "error" && <SettingsRow label="Couldn’t apply" hint="Check your connection and daemon management permission, then try again." />}
-      {typeof state === "object" && state.state === "applied" && <SettingsRow label="Applied" hint="The configuration was changed. Nothing else was touched." />}
+      {typeof state === "object" && state.state === "applied" && <SettingsRow label="Applied" hint={wording.applied ?? "The configuration was changed. Nothing else was touched."} />}
       {typeof state === "object" && state.state === "refused" && (
         <SettingsRow label="Not applied" hint={[refusalText[state.reason] ?? "Refused.", ...(state.issues ?? [])].join(" ")} />
       )}
@@ -313,4 +320,91 @@ function AddPersonPreviewSection() {
       )}
     </SettingsSection>
   );
+}
+
+const passwordWording: Record<"rotate" | "rollback" | "keep", ApplyWording> = {
+  rotate: {
+    signLabel: "Sign the rotation on your own machine",
+    applyLabel: "Rotate the password",
+    applyHint: "Writes a new random password to their password file on the host and keeps the old file as a backup. The screen never shows it: read it from the file. The running daemon keeps the old one until you restart it.",
+    applied: "A new password is in their password file on the host (the file named after them in your people folder, default ~/.paseo-people). Restart their daemon to load it. Until then the old password still works. Then keep or roll back.",
+  },
+  rollback: {
+    signLabel: "Sign the roll back on your own machine",
+    applyLabel: "Roll back",
+    applyHint: "Puts the old password file back and removes the new one. Restart their daemon afterwards if it already loaded the new password.",
+    applied: "The old password file is back. Restart their daemon if it had loaded the new one.",
+  },
+  keep: {
+    signLabel: "Sign keeping the new password on your own machine",
+    applyLabel: "Keep the new password",
+    applyHint: "Deletes the backup of the old password. After this you cannot roll back.",
+    applied: "The backup was deleted. The new password is the only one.",
+  },
+};
+
+/** Rotate, keep or roll back a shared person's daemon password. Always signed: without an operator key the screen only previews. */
+function PasswordSection({ names }: { names: string[] }) {
+  const previewPassword = useRpc(passwordPreviewRpc);
+  const confirmPassword = useRpc(passwordConfirmRpc);
+  const [person, setPerson] = useState(names[0] ?? "");
+  const [preview, setPreview] = useState<PasswordPreview | "loading" | "error" | undefined>();
+  const selected = names.includes(person) ? person : names[0] ?? "";
+  const latest = useRef(0);
+  const clear = () => { latest.current += 1; setPreview(undefined); };
+  const run = () => {
+    const mine = ++latest.current;
+    setPreview("loading");
+    previewPassword({ person: selected }).then(
+      (result) => { if (mine === latest.current) setPreview(result); },
+      () => { if (mine === latest.current) setPreview("error"); },
+    );
+  };
+  const actions = [["rotate", "password-rotate"], ["rollback", "password-rollback"], ["keep", "password-keep"]] as const;
+
+  return (
+    <SettingsSection title="Rotate a shared person's password" testID="paseo-users-password">
+      <SettingsCard>
+        <SettingsSelect label="Person" value={selected} options={names.map((name) => ({ label: name, value: name }))} onValueChange={(value) => { setPerson(value); clear(); }} />
+        <SettingsAction
+          label="Check"
+          hint="Checking changes nothing. Changing the password needs your signature."
+          actionLabel="Check"
+          disabled={preview === "loading"}
+          onPress={run}
+        />
+      </SettingsCard>
+      {preview === "error" && <SettingsCard><SettingsRow label="Couldn’t check" hint="Check your connection and daemon management permission, then try again." /></SettingsCard>}
+      {typeof preview === "object" && preview.state !== "ready" && (
+        <SettingsCard><SettingsRow label="Nothing to change" hint={previewIssues[preview.state]} /></SettingsCard>
+      )}
+      {typeof preview === "object" && preview.state === "ready" && (
+        <SettingsCard>
+          <SettingsRow
+            label={preview.hasBackup ? "A rotation is waiting" : "No rotation in progress"}
+            hint={preview.hasBackup ? "Restart their daemon to load the new password, check it works, then keep it. If it does not work, roll back." : "Rotating keeps a backup of the old password until you keep or roll back."}
+          />
+          {!preview.sign && <SettingsRow label="No operator key" hint="Set one on the host with `paseo-users operator-key` to change passwords from this screen, or use `paseo-users password` in a terminal." />}
+          {actions.map(([key, action]) => {
+            const challenge = preview.sign?.[key];
+            return challenge ? (
+              <SignedApply
+                key={challenge.nonce}
+                sign={challenge}
+                wording={passwordWording[key]}
+                apply={(signature) => confirmPassword({ person: preview.person, action, state: stateOf(challenge.command), revision: preview.revision, expires: challenge.expires, nonce: challenge.nonce, signature })}
+              />
+            ) : null;
+          })}
+          <SettingsRow label="After a change" hint="Press Check again. A used signature never works twice." />
+        </SettingsCard>
+      )}
+    </SettingsSection>
+  );
+}
+
+/** The `--state` word of a sign command the host built. The host validated it as 64 hex characters before issuing it. */
+function stateOf(command: string): string {
+  const words = command.split(" ");
+  return words[words.indexOf("--state") + 1] ?? "";
 }

@@ -23,10 +23,20 @@ export const PUBLIC_KEY_HEX = /^[0-9a-f]{64}$/;
 export const SIGNATURE_HEX = /^[0-9a-f]{128}$/;
 const REVISION_HEX = /^[0-9a-f]{64}$/;
 const NONCE_HEX = /^[0-9a-f]{32}$/;
+const STATE_HEX = /^[0-9a-f]{64}$/;
 /** What the operator is asked to approve. */
 export type SignedChange =
   | { action: "hostnames"; person: string; hostnames: string[] }
-  | { action: "add-shared"; name: string; hostnames: string[]; acknowledge: boolean };
+  | { action: "add-shared"; name: string; hostnames: string[]; acknowledge: boolean }
+  /**
+   * Rotate, roll back or keep a shared person's daemon password. `state` is a non-secret fingerprint of the password
+   * file's identity (not its content), so a signature stops working once the file has changed.
+   */
+  | { action: PasswordAction; person: string; state: string };
+
+export const PASSWORD_ACTIONS = ["password-rotate", "password-rollback", "password-keep"] as const;
+export type PasswordAction = (typeof PASSWORD_ACTIONS)[number];
+export const isPasswordAction = (action: string): action is PasswordAction => (PASSWORD_ACTIONS as readonly string[]).includes(action);
 
 export interface SignRequest {
   /** The configuration revision the change was previewed against. */
@@ -64,6 +74,9 @@ export function checkSignRequest(request: SignRequest): void {
   } else if (c.action === "add-shared") {
     if (!PERSON_NAME.test(c.name)) throw new SignatureError("malformed", "name is not a valid name");
     checkHostnames(c.hostnames);
+  } else if (isPasswordAction(c.action)) {
+    if (!PERSON_NAME.test(c.person)) throw new SignatureError("malformed", "person is not a valid name");
+    if (!STATE_HEX.test(c.state)) throw new SignatureError("malformed", "state is not a SHA-256 hex digest");
   } else {
     throw new SignatureError("malformed", "unknown action");
   }
@@ -79,7 +92,9 @@ export function signingMessage(request: SignRequest): Buffer {
     `revision: ${request.revision}`,
     ...(c.action === "hostnames"
       ? [`person: ${c.person}`, `hostnames: ${c.hostnames.join(",")}`]
-      : [`name: ${c.name}`, `hostnames: ${c.hostnames.join(",")}`, `acknowledge-shared-history: ${c.acknowledge ? "yes" : "no"}`]),
+      : c.action === "add-shared"
+        ? [`name: ${c.name}`, `hostnames: ${c.hostnames.join(",")}`, `acknowledge-shared-history: ${c.acknowledge ? "yes" : "no"}`]
+        : [`person: ${c.person}`, `password-state: ${c.state}`]),
     `expires: ${request.expires}`,
     `nonce: ${request.nonce}`,
   ];
