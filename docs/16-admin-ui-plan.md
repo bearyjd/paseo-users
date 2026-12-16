@@ -63,7 +63,7 @@ not looked into.
    environment files and the daemon's running environment are outside the file comparison. Showing the person's
    notice is planned. A "test the public URL" button is optional; it needs a configured URL (the config holds hostnames only),
    sends no credential and makes an outbound request.
-3. **Partly built: operator-level changes for shared people.** Built and signed: hostnames, adding a shared person, and passphrase rotation (see section 4, "Passphrase rotation"). Not built: restart from the screen. Original plan:, each showing what it will do and asking you to confirm: add a shared
+3. **Partly built: operator-level changes for shared people.** Built and signed: hostnames, adding a shared person, and passphrase rotation (see section 4, "Passphrase rotation"). Not built: restart from the screen. The original plan was, each showing what it will do and asking you to confirm: add a shared
    person, hostnames, set or rotate a passphrase with backup and rollback. Depends on the decision in section 2. A restart
    is always its own confirmation, never a side effect of another. The plugin never runs privileged steps, and refuses to
    change anything if its process is root. Unless you asked to change a password, it stops when the staged one differs from the installed one. Project folders
@@ -117,8 +117,8 @@ Expect the registry to review file access and subprocess code. Service managemen
   waits. Each action is its own signature (`sign password-rotate|password-rollback|password-keep`) bound to the configuration
   revision and to a `password-state` fingerprint of the password file and its backup (inode, mtime, size, never content), because
   a rotation does not change the configuration and a revision alone would not stop a replay. The host generates 24 random
-  bytes, writes `<homeBase>/<name>.env` by temp file and rename, and keeps the old file as a hard-linked `<name>.env.bak`
-  until you keep or roll back. Nothing secret crosses the app connection: the screen says where to read the password and
+  bytes, writes `<homeBase>/<name>.env` by temp file and rename, and keeps the old content in a separate `<name>.env.bak`
+  until you keep or roll back. Every file it writes is new, so the fingerprint never repeats. Nothing secret crosses the app connection: the screen says where to read the password and
   never shows it. The daemon is not restarted; a restart stays a separate step in a terminal. Threat model: T28.
   Tests: `test/ctl/password-rotate.test.ts`, the plugin-load probe. **Not tried on a real host or phone.** The plugin
   now writes a second file outside its config, which the registry reviews.

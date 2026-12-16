@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { constants } from "node:fs";
-import { link, lstat, open, readFile, rename, unlink } from "node:fs/promises";
+import { lstat, open, readFile, rename, unlink } from "node:fs/promises";
 import { posix } from "node:path";
 import { ConfigError, parseConfig, type Person, type ResolvedConfig } from "./config.js";
 import { ConfirmRefused } from "./signed-confirm.js";
@@ -11,8 +11,8 @@ import { StaleConfigError, UsageError, readConfigSnapshot, withConfigLock } from
  * Rotating a shared person's daemon password (docs/16, phase 3).
  *
  * The password lives in `<homeBase>/<name>.env` as one line, `PASEO_PASSWORD=<value>`, mode 0600, owned by the operator
- * (the user this plugin runs as). A rotation keeps the old file as `<name>.env.bak` until the operator keeps or rolls
- * back. Nothing here returns, logs or hashes a password: the new one is only ever written to the file, and the operator
+ * (the user this plugin runs as). A rotation keeps the old content as `<name>.env.bak` until the operator keeps or
+ * rolls back. Nothing here returns, logs or hashes a password: the new one is only ever written to the file, and the operator
  * reads it on the host. The running daemon is never touched; it loads the new password when it is next restarted.
  */
 
@@ -69,6 +69,7 @@ async function readEnvLine(path: string): Promise<string> {
   return text;
 }
 
+/** Write `text` to a new file beside `path`, mode 0600, and rename it over `path`. A failure leaves `path` as it was. */
 async function writeNew(path: string, text: string): Promise<void> {
   const tmp = `${path}.${randomBytes(8).toString("hex")}.tmp`;
   const file = await open(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
@@ -87,24 +88,41 @@ async function writeNew(path: string, text: string): Promise<void> {
   }
 }
 
-/** New password in place, the old file kept as the backup. A failure leaves both files as they were. */
+/** Create a file that must not exist yet (mode 0600). Refuses to overwrite an unconfirmed backup. */
+async function createExclusive(path: string, text: string): Promise<void> {
+  const file = await open(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
+  try {
+    await file.writeFile(text);
+    await file.chmod(0o600);
+    await file.sync();
+  } finally {
+    await file.close();
+  }
+}
+
+/**
+ * New password in place, the old content kept as a separate backup file. Every file written here is new (new inode, new
+ * mtime), so the identity token of the pair never repeats and a used signature cannot be replayed, not even after a
+ * rollback. A crash leaves at worst a backup beside an unchanged password file, which can be kept or rolled back.
+ */
 export async function rotatePasswordFiles(files: PasswordFiles): Promise<void> {
-  await readEnvLine(files.env);
-  // `link` fails if the backup exists, so an unconfirmed rotation can never be overwritten by the next one.
-  await link(files.env, files.backup);
+  const current = await readEnvLine(files.env);
+  await createExclusive(files.backup, current);
   try {
     await writeNew(files.env, `PASEO_PASSWORD=${generate()}\n`);
   } catch (error) {
     await unlink(files.backup).catch(() => undefined);
     throw error;
   }
-  // The hard link is the old file's inode, so the backup holds the old content and the old password was never copied.
 }
 
-/** Put the backup back. Atomic: the password file is the old one or the new one, never missing. */
+/**
+ * Put the old password back. The backup's content goes into a fresh file (not a rename of the backup), so the restored
+ * file is not the one an earlier signature named. The password file is the old one or the new one, never missing.
+ */
 export async function rollbackPasswordFiles(files: PasswordFiles): Promise<void> {
-  await readEnvLine(files.backup);
-  await rename(files.backup, files.env);
+  await writeNew(files.env, await readEnvLine(files.backup));
+  await unlink(files.backup);
 }
 
 /** Delete the backup. */

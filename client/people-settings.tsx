@@ -327,7 +327,7 @@ const passwordWording: Record<"rotate" | "rollback" | "keep", ApplyWording> = {
     signLabel: "Sign the rotation on your own machine",
     applyLabel: "Rotate the password",
     applyHint: "Writes a new random password to their password file on the host and keeps the old file as a backup. The screen never shows it: read it from the file. The running daemon keeps the old one until you restart it.",
-    applied: "A new password is in their password file on the host (the file named after them in your people folder, default ~/.paseo-people). Restart their daemon to load it. Until then the old password still works. Then keep or roll back.",
+    applied: "A new password is in their password file on the host (the .env file named after them in your people folder). Restart their daemon to load it. Until then the old password still works. Then keep or roll back.",
   },
   rollback: {
     signLabel: "Sign the roll back on your own machine",
@@ -349,11 +349,13 @@ function PasswordSection({ names }: { names: string[] }) {
   const confirmPassword = useRpc(passwordConfirmRpc);
   const [person, setPerson] = useState(names[0] ?? "");
   const [preview, setPreview] = useState<PasswordPreview | "loading" | "error" | undefined>();
+  const [done, setDone] = useState<string | undefined>();
   const selected = names.includes(person) ? person : names[0] ?? "";
   const latest = useRef(0);
-  const clear = () => { latest.current += 1; setPreview(undefined); };
+  const clear = () => { latest.current += 1; setPreview(undefined); setDone(undefined); };
   const run = () => {
     const mine = ++latest.current;
+    setDone(undefined);
     setPreview("loading");
     previewPassword({ person: selected }).then(
       (result) => { if (mine === latest.current) setPreview(result); },
@@ -374,6 +376,7 @@ function PasswordSection({ names }: { names: string[] }) {
           onPress={run}
         />
       </SettingsCard>
+      {done && <SettingsCard><SettingsRow label="Applied" hint={`${done} Press Check to see what you can do next.`} /></SettingsCard>}
       {preview === "error" && <SettingsCard><SettingsRow label="Couldn’t check" hint="Check your connection and daemon management permission, then try again." /></SettingsCard>}
       {typeof preview === "object" && preview.state !== "ready" && (
         <SettingsCard><SettingsRow label="Nothing to change" hint={previewIssues[preview.state]} /></SettingsCard>
@@ -392,11 +395,14 @@ function PasswordSection({ names }: { names: string[] }) {
                 key={challenge.nonce}
                 sign={challenge}
                 wording={passwordWording[key]}
-                apply={(signature) => confirmPassword({ person: preview.person, action, state: stateOf(challenge.command), revision: preview.revision, expires: challenge.expires, nonce: challenge.nonce, signature })}
+                apply={(signature) => confirmPassword({ person: preview.person, action, state: stateOf(challenge.command), revision: preview.revision, expires: challenge.expires, nonce: challenge.nonce, signature }).then((result) => {
+                  // The signatures on screen are used up. Drop them so a stale form is never offered again.
+                  if (result.state === "applied") { latest.current += 1; setPreview(undefined); setDone(passwordWording[key].applied); }
+                  return result;
+                })}
               />
             ) : null;
           })}
-          <SettingsRow label="After a change" hint="Press Check again. A used signature never works twice." />
         </SettingsCard>
       )}
     </SettingsSection>

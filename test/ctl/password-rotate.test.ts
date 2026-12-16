@@ -164,6 +164,46 @@ describe("rolling back and keeping", () => {
   });
 });
 
+describe("a used signature never works again", () => {
+  it("a rotation signature cannot be replayed after a rollback", async () => {
+    const { s, env } = await ready();
+    const rotate = await previewToken(s, "password-rotate");
+    const rotateSignature = signed(rotate);
+    expect((await runPasswordConfirm(s.env, rotate, rotateSignature, { now })).state).toBe("applied");
+    const rollback = await previewToken(s, "password-rollback");
+    expect((await runPasswordConfirm(s.env, rollback, signed(rollback), { now })).state).toBe("applied");
+    expect(await readFile(env, "utf8")).toBe(OLD);
+    // The files hold the old password again, but they are not the files the first signature named.
+    expect(await runPasswordConfirm(s.env, rotate, rotateSignature, { now })).toEqual({ state: "refused", reason: "stale" });
+    expect(await readFile(env, "utf8")).toBe(OLD);
+  });
+
+  it("a rollback or keep signature cannot be replayed after a second rotation", async () => {
+    const { s } = await ready();
+    const first = await previewToken(s, "password-rotate");
+    await runPasswordConfirm(s.env, first, signed(first), { now });
+    const keep = await previewToken(s, "password-keep");
+    const keepSignature = signed(keep);
+    await runPasswordConfirm(s.env, keep, keepSignature, { now });
+    const second = await previewToken(s, "password-rotate");
+    await runPasswordConfirm(s.env, second, signed(second), { now });
+    expect(await runPasswordConfirm(s.env, keep, keepSignature, { now })).toEqual({ state: "refused", reason: "stale" });
+  });
+});
+
+describe("an interrupted rotation does not strand the person", () => {
+  it("a backup next to an unchanged password file can be kept or rolled back", async () => {
+    const { s, env, backup } = await ready();
+    await writeFile(backup, OLD, { mode: 0o600 });
+    const p = await readPasswordPreview(s.env, { person: "ann" }, { now, nonce: () => NONCE });
+    expect(p).toMatchObject({ state: "ready", hasBackup: true });
+    const keep = await previewToken(s, "password-keep");
+    expect((await runPasswordConfirm(s.env, keep, signed(keep), { now })).state).toBe("applied");
+    expect(await readFile(env, "utf8")).toBe(OLD);
+    await expect(lstat(backup)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+});
+
 describe("refusals change nothing", () => {
   const untouched = async (r: Awaited<ReturnType<typeof ready>>) => ({ env: await readFile(r.env, "utf8"), backup: await lstat(r.backup).then(() => true, () => false) });
 
