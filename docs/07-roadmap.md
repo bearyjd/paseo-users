@@ -37,8 +37,9 @@ security boundaries for each approach.
    [systemd in disposable Ubuntu](12-separate-installs-plan.md#current-cli-with-systemd-in-disposable-ubuntu)
    on Paseo 0.19.1 and again on 0.20.3. Shared mode with synthetic people also came up, passed health checks and was
    revoked on a real host (2026-12-13).
-   Still to verify are a full host reboot, provider logins and agent turns with the current pins, native app
-   connections, and migration of data that has been in real use.
+   A real host passed a full reboot, Claude and Codex logins and agent turns with the current pins, and a native
+   app connection (2026-12-16). Still to verify are OpenCode login, a proxy sign-in after a reboot, and migration of
+   data that has been in real use.
 3. **Prepare the first configuration write.** CLI edits now use the shared store's cross-process lock. The store can now reject a
    stale confirmation under that lock (`applyAtRevision`); a read-only hostnames preview RPC and People screen section exist, and the terminal commits with `--expect-revision`. The owner chose terminal commits (option A in `docs/16`), then added signed confirmations (option B, released in 0.5.0 and checked on a phone on 2026-12-13): with an operator key set, the screen applies a change only with a signature made off the host. A same-UID agent can still edit the config, so this does not contain agents; option C (core caller context) would. More actions can be made signable the same way; restarts and root steps stay in the terminal. Keep service restarts separately confirmed and privileged work in the terminal.
 
