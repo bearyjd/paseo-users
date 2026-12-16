@@ -174,8 +174,9 @@ The current CLI passed separate apply, migration, service startup after restarti
 in [disposable Ubuntu with systemd](12-separate-installs-plan.md#current-cli-with-systemd-in-disposable-ubuntu). All
 three pinned provider CLIs installed and reported the expected versions.
 
-Still unverified on a host are provider logins with the current pins, migration of real-use data, same-user revoke,
-and a full reboot. Tests with fakes cover `init` and `list`, config parsing and validation, plan filtering, the steps
+Verified on a real host on 2026-12-16: a full reboot, Claude and Codex logins and agent turns with the current pins,
+and revoke plus account removal of a separate person. Still unverified on a host are OpenCode login, migration of
+real-use data and same-user revoke. Tests with fakes cover `init` and `list`, config parsing and validation, plan filtering, the steps
 handed to the runner, and refusals. Host trials used hand-written configurations.
 
 ### Staged files during apply

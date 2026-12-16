@@ -15,8 +15,8 @@ temp directories):
 - Migration (section 5): `planMigrate` and `paseo-users migrate <name>` (`test/ctl/migrate-plan.test.ts`,
   `migrate-cli.test.ts`, `migrate-review-fixes.test.ts`, `migrate-review-round2.test.ts`).
 
-Still to verify are a full host reboot, provider logins and agent turns with the current pins, adding the person's host
-in the native app, and migrating data that has been in real use. Section 6 records the completed checks.
+Still to verify are OpenCode login and agent turns, a sign-in through a reverse proxy after a reboot, and migrating
+data that has been in real use. Section 6 records the completed checks, including the real-host run of 2026-12-16.
 
 Goal: let each person be provisioned in one of two ways, from the same config and tool:
 
@@ -94,8 +94,8 @@ configured Paseo CLI uses npm's normal version-pinned install.
 
 The compiled verifier downloaded, checked and installed the current Claude Code, Codex and OpenCode packages in
 a disposable Debian Node.js 22 container under an unprivileged account. Each CLI reported its expected version.
-The systemd trial in section 6 also installed all three pins through the current CLI. Provider logins and agent turns
-with these pins remain unverified. The earlier real-host trial covered Claude only.
+The systemd trial in section 6 also installed all three pins through the current CLI. On 2026-12-16 a real host ran
+login and an agent turn with the Claude and Codex pins. OpenCode login and turns remain unverified.
 
 Plan steps for a separate person, in the order the planner emits them (`server/people/isolation/unix-account.ts`). Every step is
 privileged: `apply` runs them as root, and account-level commands drop to the account with
@@ -294,8 +294,28 @@ container, and revocation of both accounts. Every step passed. After the migrati
 byte-identical checksums in the new home; the daemon added only its own files. Both daemons answered health checks after
 the container restart, and neither answered after revocation. The synthetic accounts and container were removed.
 
-The test verified service startup after a container restart. A physical host reboot, provider sign-in and agent turns,
-native app connections, and migration of real-use state still need verification.
+The test verified service startup after a container restart. The real-host run below covers a physical reboot,
+Claude and Codex sign-in and agent turns, and a native app connection. Migration of real-use state still needs
+verification.
+
+### Real host, 2026-12-16
+
+Run by hand on the operator's host with CLI `0.5.2` built from `main`, Paseo 0.21.1 and a throwaway person (account
+and port chosen for the test, removed afterwards). The plan pinned Claude Code 2.1.332, Codex 0.174.0 and OpenCode 1.19.6
+with their digests.
+
+| Check | Result |
+| --- | --- |
+| Physical host reboot | Passed. Lingering was on. The operator's daemon, a second person's daemon (shared mode) and a system-unit trial daemon all came back with no restarts, answered 401 on `/api/status` and logged no bind errors, although the listen address is a VPN one. |
+| Apply as root | Passed. All privileged steps ran. Account, three pinned installs and the daemon unit were created and the daemon answered health checks. |
+| Claude login and agent turn | Passed. Login by hand, one `paseo run` turn through the person's own daemon returned the requested text. |
+| Codex login and agent turn | Passed, same method (device-code login). |
+| OpenCode | Installed at the pinned version. Login and agent turn **not run** (skipped by the operator). |
+| Account cannot read the operator's home | Passed (`Permission denied`). |
+| Native app (Android, Paseo 0.21.1) | Passed. A direct host entry was added next to the existing one, connected, and listed both test agents. Both entries show the same host name, so only the address tells them apart. |
+| Revoke, then delete the account | Passed. The revoke plan stopped the unit, locked the account and ended its processes. After `userdel -r` the other daemons were unaffected. Both provider logins were signed out first. |
+
+Not run: migration of real-use data (the operator chose to skip it, so it stays unverified), and a sign-in through a reverse proxy after the reboot (no result was recorded).
 
 ## 7. Open questions
 
@@ -304,7 +324,7 @@ Still open:
 - Should shared folders for collaboration be part of the plan (a group-owned directory), or stay manual? Nothing is built;
   it stays manual.
 - The prior host trial and the current Ubuntu container trial reached the account's user manager with
-  `systemctl --machine=<acct>@.host --user`. Verify startup on a full host reboot.
+  `systemctl --machine=<acct>@.host --user`. Startup on a full host reboot was verified on 2026-12-16 for shared units, a system unit and (by the container trial) account units. The account unit of a separate person was not rebooted on the real host.
 
 Answered by the code (change them in a later slice if the answer is wrong):
 

@@ -155,8 +155,8 @@ Planned, in this order within each track. No dates.
 
 **Daemon per person (current priority)**
 
-1. Verify a full host reboot, provider logins and agent turns with the current pins, native app connections,
-   and migration of real-use data.
+1. Verify what is left on a real host: OpenCode login, a proxy sign-in after a reboot and migration of real-use
+   data. A reboot, Claude and Codex logins and agent turns and a native app connection passed on 2026-12-16.
 2. Prepare operator-only configuration edits with a shared CLI and plugin lock and previews tied to the
    configuration revision. Root steps stay in the terminal. See the [People screen plan](docs/16-admin-ui-plan.md).
 
