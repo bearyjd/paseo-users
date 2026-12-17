@@ -93,6 +93,10 @@ describe.skipIf(!enabled)("plugin loads in a real daemon", () => {
       expect(hostnames).toMatchObject({ type: "plugin.rpc.invoke.response", payload: { output: { state: "refused" } } });
       const add = await call("users.people.add.confirm", { name: "cy", hostnames: [], acknowledgeSharedHistory: true, ...signed });
       expect(add).toMatchObject({ type: "plugin.rpc.invoke.response", payload: { output: { state: "refused" } } });
+      const password = await call("users.people.password.confirm", { person: "ann", action: "password-rotate", state: "d".repeat(64), ...signed });
+      expect(password).toMatchObject({ type: "plugin.rpc.invoke.response", payload: { output: { state: "refused" } } });
+      expect(JSON.stringify(password)).not.toContain("operator-signature");
+      expect((await call("users.people.password.confirm", { person: "ann", action: "password-rotate", state: "d".repeat(64), ...signed, path: "/x" })).type).not.toBe("plugin.rpc.invoke.response");
       expect(JSON.stringify(hostnames)).not.toContain("operator-signature");
       expect((await call("users.people.hostnames.confirm", { person: "ann", hostnames: [], ...signed, path: "/x" })).type).not.toBe("plugin.rpc.invoke.response");
     } finally {
@@ -102,7 +106,7 @@ describe.skipIf(!enabled)("plugin loads in a real daemon", () => {
 
   it("a non-operator session cannot call the plugin's RPCs", async () => {
     const dev = await connect(harness, { password: harness.password, clientId: "dev", sessionPermissions: ["workspace.read", "workspace.write"] });
-    for (const method of ["users.status.get", "users.people.list", "users.people.hostnames.preview", "users.people.add.preview", "users.people.hostnames.confirm", "users.people.add.confirm"]) {
+    for (const method of ["users.status.get", "users.people.list", "users.people.hostnames.preview", "users.people.add.preview", "users.people.hostnames.confirm", "users.people.add.confirm", "users.people.password.preview", "users.people.password.confirm"]) {
       const r = await dev.request({ type: "plugin.rpc.invoke.request", pluginId: "paseo-users", method, input: {} });
       expect(r).toMatchObject({ type: "rpc_error", payload: { code: "access_denied" } });
     }

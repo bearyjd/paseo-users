@@ -6,6 +6,11 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ### Added
 
+- Signed password rotation for shared people. The People screen can rotate a shared person's daemon password, then keep
+  or roll back, each step only with an operator signature (`sign password-rotate|password-rollback|password-keep
+  <person> --state <hex> ...`). The host generates the password and writes it to the person's 0600 password file; it
+  is never sent to the app or logged. The old password is kept in a backup file until you keep or roll back. The daemon is not
+  restarted. New RPCs: `users.people.password.preview` and `users.people.password.confirm`. Not tried on a real host yet.
 - `paseo-users add <name> --sandboxed`: a person who runs as your Linux user, from a system unit that hides the rest of
   your home from their agents. Needs root and systemd 257 or later. The network is shared and no provider login is.
   Tried once on one host with throwaway people (`docs/15-workspaces.md`).

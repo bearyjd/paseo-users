@@ -18,6 +18,8 @@ export class ConfirmRefused extends Error {
 function applyChange(raw: RawConfig, request: SignRequest): RawConfig {
   const c = request.change;
   if (c.action === "hostnames") return withHostnames(raw, c.person, c.hostnames);
+  // Password actions change a file, not the configuration; they go through confirmPasswordSigned. Fail closed here.
+  if (c.action !== "add-shared") throw new ConfirmRefused("malformed", "not a configuration change");
   return withSharedPerson(raw, { name: c.name, hostnames: c.hostnames, acknowledge: c.acknowledge }).next;
 }
 

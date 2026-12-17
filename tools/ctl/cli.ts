@@ -67,7 +67,7 @@ Setup and people (these change only the stored config, never the host):
        make the operator's signing key. Run it on YOUR machine, not the Paseo host: the private key stays there.
   operator-key [<public-key-hex> [--replace] | --clear]
        show, set or remove the public key the People screen checks signatures against (terminal only)
-  sign <hostnames|add-shared> <name> ... [--key <file>] [--yes]
+  sign <hostnames|add-shared|password-rotate|password-rollback|password-keep> <name> ... [--key <file>] [--yes]
        sign a change the People screen previewed (copy the command it shows). Run on YOUR machine; prints a signature
        to paste back into the screen.
   list [--json]                people, mode, port and whether the daemon is running (read-only)
@@ -786,7 +786,7 @@ async function cmdOperatorKey(args: string[], io: CliIo): Promise<number> {
 }
 
 /**
- * `sign <hostnames|add-shared> <name> ... [--key <file>] [--yes]`: sign a change the People screen previewed. Run on YOUR
+ * `sign <hostnames|add-shared|password-rotate|password-rollback|password-keep> <name> ... [--key <file>] [--yes]`: sign a change the People screen previewed. Run on YOUR
  * machine. It shows the change in words, asks, then prints the signature to paste into the screen.
  */
 async function cmdSign(args: string[], io: CliIo): Promise<number> {

@@ -146,3 +146,54 @@ export const addPersonConfirmRpc = defineRpc({
   }),
   output: confirmOutputSchema,
 });
+
+const passwordPreviewSchema = z.discriminatedUnion("state", [
+  z.object({
+    state: z.literal("ready"),
+    revision: z.string().regex(/^[0-9a-f]{64}$/),
+    person: z.string(),
+    /** True while a rotation waits to be kept or rolled back. Then only `keep` and `rollback` apply. */
+    hasBackup: z.boolean(),
+    /** Present only when an operator key is configured. Only the actions that apply now are offered. */
+    sign: z.object({ rotate: signRequestSchema.optional(), rollback: signRequestSchema.optional(), keep: signRequestSchema.optional() }).optional(),
+    /** Always "none": this RPC cannot change anything. */
+    enforcement: z.literal("none"),
+  }),
+  z.object({ state: z.literal("unconfigured") }),
+  z.object({ state: z.literal("unavailable") }),
+  z.object({ state: z.literal("unknown-person") }),
+  /** The person is not a plain shared person, or their password file is missing or not as expected. */
+  z.object({ state: z.literal("unsupported") }),
+]);
+export type PasswordPreview = z.infer<typeof passwordPreviewSchema>;
+
+/** Read-only. Describes which password actions apply to a shared person now. Returns no password, hash or path. */
+export const passwordPreviewRpc = defineRpc({
+  name: "users.people.password.preview",
+  input: z.strictObject({ person: z.string().min(1).max(64) }),
+  output: passwordPreviewSchema,
+});
+
+const passwordConfirmOutput = z.discriminatedUnion("state", [
+  z.object({
+    state: z.literal("applied"),
+    action: z.enum(["password-rotate", "password-rollback", "password-keep"]),
+    hasBackup: z.boolean(),
+    /** The new password is in the file on the host. It is never returned. Restart the daemon to load it. */
+    enforcement: z.literal("operator-signature"),
+  }),
+  z.object({ state: z.literal("refused"), reason: refusalReason, issues: z.array(z.string()).optional() }),
+]);
+export type PasswordConfirmResult = z.infer<typeof passwordConfirmOutput>;
+
+/** Rotate, roll back or keep a shared person's password. Refuses without a valid signature; changes nothing on any refusal. */
+export const passwordConfirmRpc = defineRpc({
+  name: "users.people.password.confirm",
+  input: z.strictObject({
+    person: z.string().min(1).max(64),
+    action: z.enum(["password-rotate", "password-rollback", "password-keep"]),
+    state: z.string().regex(/^[0-9a-f]{64}$/),
+    ...signedFields,
+  }),
+  output: passwordConfirmOutput,
+});
