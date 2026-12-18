@@ -4,6 +4,10 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-18
+
+> Pre-release. The plugin enforces nothing on a stock Paseo daemon (`enforcement: "none"`). Shared mode is not a security boundary.
+
 ### Added
 
 - Listing polish: a plugin icon, a banner, and three sample-data screenshots (people, password rotation, phone) in
@@ -234,7 +238,8 @@ core code has been changed in this repository. See `docs/07-roadmap.md` and `doc
 - Plugin entry with a read-only `users.status.get` RPC reporting `enforcement: "none"`.
 - Disposable-daemon probes confirming upstream blockers and plugin load.
 
-[Unreleased]: https://github.com/bearyjd/paseo-users/compare/v0.4.2...main
+[Unreleased]: https://github.com/bearyjd/paseo-users/compare/v0.6.0...main
+[0.6.0]: https://github.com/bearyjd/paseo-users/compare/v0.5.2...v0.6.0
 [0.4.2]: https://github.com/bearyjd/paseo-users/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/bearyjd/paseo-users/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/bearyjd/paseo-users/compare/v0.3.0...v0.4.0
