@@ -7,9 +7,9 @@ security boundaries for each approach.
 
 ## Available now
 
-- **Stock Paseo plugin.** The registry lists v0.4.2 (review
-  [#5536](https://github.com/getpaseo/plugins/pull/5536), 2026-12-13), supporting Paseo `>=0.17.4 <0.22.0`. v0.5.2 is
-  released and submitted ([review #5583](https://github.com/getpaseo/plugins/pull/5583), open); it adds signed changes.
+- **Stock Paseo plugin.** The registry lists v0.5.2 (review
+  [#5583](https://github.com/getpaseo/plugins/pull/5583), 2026-12-14), supporting Paseo `>=0.17.4 <0.22.0`. It adds
+  signed changes. Signed password rotation for shared people is merged and unreleased.
   Settings → Plugins → Paseo Users shows the people in the default CLI configuration, their mode and configured port,
   [service diagnostics](16-admin-ui-plan.md) for shared daemons (state and differences from the CLI plan), and two
   previews (a hostnames change and adding a shared person) that return a terminal command. With an operator key set
@@ -27,6 +27,19 @@ security boundaries for each approach.
   decisions. The local `feat/users-admission` core branch demonstrated administrator sign-in and revocation
   on a disposable daemon. Developer admission needs R3 and R7, and the app connection flow still needs
   sign-in and temporary-password setup. This is independent of the People settings screen.
+
+## Where we are going
+
+| Stage | Daemon per person | One daemon with accounts |
+| --- | --- | --- |
+| Now | Release 0.6.0 (password rotation, listing images). Real-host leftovers below | Paused until core changes are approved |
+| Next | More signable actions (restart request, revoke). Read-only history of signed changes. Probe and support new Paseo minors | App sign-in step, account screens |
+| Later | Rotation for separate-mode people | Per-user resource limits (R3-R7), developer accounts |
+| Exploring | Stronger operator identity | Workspace isolation, SSO, passkeys |
+
+Items marked Next and Later are proposed intent. Each needs its own design note, threat-model update and
+real-host check before it ships. A same-UID agent can still edit the config, so none of the daemon-per-person work
+contains agents.
 
 ## Next for the CLI and People screen
 
