@@ -6,6 +6,9 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ### Added
 
+- Listing polish: a plugin icon, a banner, and three sample-data screenshots (people, password rotation, phone) in
+  `assets/`, plus a README screenshots section. A manifest change reaches the registry only with a new tag and
+  resubmission.
 - Signed password rotation for shared people. The People screen can rotate a shared person's daemon password, then keep
   or roll back, each step only with an operator signature (`sign password-rotate|password-rollback|password-keep
   <person> --state <hex> ...`). The host generates the password and writes it to the person's 0600 password file; it

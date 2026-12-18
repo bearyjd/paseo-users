@@ -1,8 +1,8 @@
-# paseo-users
+<p align="center"><img src="assets/banner.png" alt="Paseo Users: share one machine running Paseo, without sharing everything on it" width="100%"></p>
 
 [![CI](https://github.com/bearyjd/paseo-users/actions/workflows/ci.yml/badge.svg)](https://github.com/bearyjd/paseo-users/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/bearyjd/paseo-users?include_prereleases)](https://github.com/bearyjd/paseo-users/releases)
-[![Paseo](https://img.shields.io/badge/Paseo-0.17.4%20to%200.20-informational)](paseo-plugin.json)
+[![Paseo](https://img.shields.io/badge/Paseo-0.17.4%20to%200.21-informational)](paseo-plugin.json)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 Share one machine running [Paseo](https://paseo.sh) without sharing everything in it. Self-hosted, with no cloud or
@@ -11,6 +11,18 @@ external identity provider.
 > [!WARNING]
 > **Pre-release. This is not secure multi-tenancy.** The plugin enforces nothing on a stock Paseo daemon. What you can
 > use today is the `paseo-users` command, and its shared mode is not a security boundary.
+
+## Screenshots
+
+Sample people on a disposable daemon, from the Paseo 0.20.2 web app. The host name is cropped out.
+
+<p align="center">
+  <img src="assets/people-settings.png" alt="The People screen listing ann, bob and cy with service status and a hostnames preview" width="49%">
+  <img src="assets/password-rotation.png" alt="A pending password rotation with rollback and keep buttons" width="49%">
+</p>
+<p align="center">
+  <img src="assets/people-phone.png" alt="The People screen on a phone" width="30%">
+</p>
 
 ## The problem
 
