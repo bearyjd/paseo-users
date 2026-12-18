@@ -4,9 +4,16 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+### Fixed
+
+- The People screen said "Configuration unavailable" when your home folder is reached through a symlink, as on Fedora Atomic
+  and Bazzite (`/home` is a link to `/var/home`). A symlinked parent folder is now accepted; a symlinked configuration file and
+  any `.paseo` path are still refused. Found on a real Android phone against a daemon on such a host (2026-12-18).
+
 ### Verified
 
 - A restarted disposable daemon accepts a rotated password and refuses the old one; a rollback reverses it (new probe `probes/password-restart.probe.ts`). Not a systemd unit or a real person's service.
+- The People screen on a phone (Android, Paseo 0.21.1, Pixel 8 Pro, 2026-12-18): Check, rotate and roll back, each signed on a second machine, against a disposable daemon. Keep was not pressed on the phone (tried by RPC).
 
 ## [0.6.1] - 2026-12-18
 

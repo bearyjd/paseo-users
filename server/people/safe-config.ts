@@ -1,6 +1,6 @@
 import { constants } from "node:fs";
 import { open, realpath } from "node:fs/promises";
-import { resolve } from "node:path";
+import { basename, join, dirname, resolve } from "node:path";
 import { parseConfig } from "./config.js";
 import { defaultConfigPath, snapshotFromBytes, type ConfigSnapshot, type HostEnv } from "./store.js";
 
@@ -18,7 +18,9 @@ export type SafeConfigRead =
 export async function readSafeConfig(env: HostEnv): Promise<SafeConfigRead> {
   try {
     const path = resolve(defaultConfigPath(env));
-    if (path.split("/").includes(".paseo") || (await realpath(path)) !== path) return { state: "unavailable" };
+    // Refuse `.paseo` and a symlinked file. A symlinked parent is fine: on ostree systems `/home` is a link to `/var/home`.
+    const real = await realpath(path);
+    if (path.split("/").includes(".paseo") || real.split("/").includes(".paseo") || real !== join(await realpath(dirname(path)), basename(path))) return { state: "unavailable" };
     const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     const bytes = Buffer.alloc(MAX_CONFIG_BYTES + 1);
     let offset = 0;
