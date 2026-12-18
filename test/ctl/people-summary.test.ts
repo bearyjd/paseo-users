@@ -53,6 +53,20 @@ it("reports missing, invalid, oversized and symlinked configurations without ret
   }
 });
 
+it("reads a configuration whose home folder is reached through a symlinked parent, such as /home -> /var/home", async () => {
+  const real = await tmp();
+  const parent = await tmp();
+  const home = join(parent, "home-link");
+  try {
+    await symlink(real, home);
+    await writeRawConfig(defaultConfigPath({ home: real }), { ...BASE, people: [{ name: "ann" }] }, true);
+    expect(await readPeopleSummary({ home })).toMatchObject({ state: "ready", people: [{ name: "ann" }] });
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+    await rm(real, { recursive: true, force: true });
+  }
+});
+
 it("checks only shared services and returns status and drift labels without unit paths or values", async () => {
   const home = await tmp();
   const env = { home };
