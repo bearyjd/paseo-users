@@ -124,14 +124,14 @@ Moving someone can leave their projects out of reach. See the [runbook](docs/11-
 
 ## The plugin
 
-The [Paseo registry listing](https://paseo.sh/plugins/bearyjd/users) publishes v0.3.0.
+The [Paseo registry listing](https://paseo.sh/plugins/bearyjd/users).
 
 ```bash
 paseo plugin add bearyjd/users
 ```
 
 It registers `users.status.get`, which reports the version, `enforcement: "none"` and the daemon capabilities that are
-still missing. Open Settings → Plugins → Paseo Users to view configured names, modes and ports and refresh after CLI changes. The People screen in 0.4.0 (prepared, not yet tagged or listed) also shows shared service states, systemd warnings, and installed unit differences. It does not add users to your daemon. Plugins are
+still missing. Open Settings → Plugins → Paseo Users to view configured names, modes and ports and refresh after CLI changes. The People screen also shows shared service states, systemd warnings and installed unit differences. With an operator key set, it can apply hostname, add-person and password-rotation changes you sign on your own machine ([guide](docs/17-signed-changes-guide.md)). It does not give anyone access to your daemon. Plugins are
 trusted, unsandboxed code. See [OVERVIEW.md](OVERVIEW.md).
 
 ## One daemon with accounts
@@ -204,6 +204,7 @@ been verified.
 | Security | [Threat model](docs/04-threat-model.md), [security architecture](docs/03-security-architecture.md) |
 | What Paseo allows today | [Auth architecture](docs/01-current-paseo-auth-architecture.md), [capability matrix](docs/02-sdk-capability-matrix.md), [core changes](docs/05-core-extension-requirements.md) |
 | Design | [Data model](docs/06-data-model.md), [Profiles contract](docs/08-profiles-integration-contract.md), [roadmap](docs/07-roadmap.md) |
+| Using the People screen | [Apply signed changes and rotate passwords](docs/17-signed-changes-guide.md) |
 | Maintaining | [Testing](docs/10-testing-and-acceptance.md), [releasing](docs/14-releasing.md), [changelog](CHANGELOG.md) |
 
 ## Contributing and security

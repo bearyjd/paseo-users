@@ -1,6 +1,6 @@
 # 16 — Plan: operate people from the Paseo UI
 
-The read-only People screen shipped in v0.3.0. Shared-service diagnostics and the hostnames preview are in 0.4.0 (prepared, not yet tagged or listed). Configuration edits are planned. The State column links to evidence for
+The People screen shipped in v0.3.0. Shared-service diagnostics and the hostnames preview shipped in 0.4.0, signed edits in 0.5.0 and password rotation in 0.6.0. To use it, see the [guide](17-signed-changes-guide.md). More edits are planned. The State column links to evidence for
 command-line fixes. The setup incidents came from one manual run.
 
 ## 1. What doing it by hand showed
