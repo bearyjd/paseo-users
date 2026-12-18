@@ -161,26 +161,27 @@ an agent running as the daemon's user can still read the local operator credenti
 Not built: login and admin screens, per-user listings, events, terminals and files, and a link between device pairing
 and users.
 
-## Roadmap
+## Where we are going
 
-Planned, in this order within each track. No dates.
+Intent, not promises. No dates. Core changes need separate approval, and each step says what stays unverified.
 
-**Daemon per person (current priority)**
+```mermaid
+flowchart LR
+  A["Shipped<br/>daemon per person, People screen,<br/>signed changes, password rotation"] --> B["Now<br/>0.6.0 release,<br/>real-host leftovers"]
+  B --> C["Next<br/>more signable actions,<br/>signed-change history"]
+  C --> D["Later<br/>one daemon with accounts,<br/>per-user limits in Paseo core"]
+  D --> E["Exploring<br/>workspace isolation,<br/>SSO and passkeys"]
+```
 
-1. Verify what is left on a real host: OpenCode login, a proxy sign-in after a reboot and migration of real-use
-   data. A reboot, Claude and Codex logins and agent turns and a native app connection passed on 2026-12-16.
-2. Prepare operator-only configuration edits with a shared CLI and plugin lock and previews tied to the
-   configuration revision. Root steps stay in the terminal. See the [People screen plan](docs/16-admin-ui-plan.md).
+| Stage | Daemon per person (works on stock Paseo) | One daemon with accounts (needs Paseo core changes) |
+| --- | --- | --- |
+| **Shipped** | CLI for shared and separate daemons, migration, revoke. People screen with service diagnostics. Signed hostname, add-person and password changes | Identity kernel and administrator sign-in, shown on a disposable daemon with an unpublished core branch |
+| **Now** | Release 0.6.0 with password rotation and the new listing. Verify what is left on a real host: OpenCode login, proxy sign-in after a reboot, migration of real-use data | None. Waiting on a decision about core changes |
+| **Next** | Make more actions signable (restart request, revoke), a read-only history of signed changes, track new Paseo minors after a probe | App sign-in step and account screens |
+| **Later** | Rotation for separate-mode people (needs their own account, so likely a terminal step) | Per-user limits on projects, sessions, terminals, files and agent tokens. Developer accounts depend on this |
+| **Exploring** | Stronger operator identity (needs Paseo support) | Run each workspace under its own account or container. Single sign-on, passkeys, device pairing |
 
-**One daemon with accounts**
-
-1. Sign-in step in the app and account screens.
-2. Per-user limits in Paseo core on projects, sessions, terminals and files, plus separate agent tokens. This is the
-   largest piece, and developer accounts depend on it.
-3. Run each workspace under its own account or container.
-4. Later: single sign-on, passkeys and device pairing tied to a user.
-
-Details are in the [roadmap](docs/07-roadmap.md).
+Root steps (accounts, services, installs) stay in the terminal. Details and caveats are in the [roadmap](docs/07-roadmap.md).
 
 ## Develop
 
