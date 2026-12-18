@@ -1,6 +1,6 @@
 # 16 — Plan: operate people from the Paseo UI
 
-The read-only People screen shipped in v0.3.0. Shared-service diagnostics and the hostnames preview are in 0.4.0 (prepared, not yet tagged or listed). Configuration edits are planned. The State column links to evidence for
+The People screen shipped in v0.3.0. Shared-service diagnostics and the hostnames preview shipped in 0.4.0, signed edits in 0.5.0 and password rotation in 0.6.0. To use it, see the [guide](17-signed-changes-guide.md). More edits are planned. The State column links to evidence for
 command-line fixes. The setup incidents came from one manual run.
 
 ## 1. What doing it by hand showed
@@ -12,7 +12,7 @@ Each row is a step that had to be done outside the tool, or that failed, while s
 | 1 | The daemon answered `{"error":"Invalid Host header"}` for the proxy's domain name. Paseo allows only `localhost`, `*.localhost` and IP addresses by default; more names come from `PASEO_HOSTNAMES`. | per-person `hostnames`, `paseo-users hostnames` | `docs/13`, `test/ctl/hostnames.test.ts`. Not run through a real proxy: **unverified** |
 | 2 | `apply` reinstalled a unit but the running daemon kept the old environment, because the plan ends with `enable --now`. | print the restart as a separate step; the UI makes it its own confirmation | The CLI prints a separate restart for `hostnames`, `workspace` and `password`. |
 | 3 | A config written before the shared-history acknowledgement rule failed `parseConfig` with a long message. It was fixed by editing the JSON by hand. | an upgrade path that names the fix and records it only after you accept it | **not built** |
-| 4 | Changing a passphrase was five commands (write, back up, install, restart, check) with no built-in rollback. | one operation: write, back up, install, restart on request, roll back on request | `password --apply` installs the staged password only. A separate restart loads it. Automatic backup and rollback are planned. |
+| 4 | Changing a passphrase was five commands (write, back up, install, restart, check) with no built-in rollback. | one operation: write, back up, install, restart on request, roll back on request | `password --apply` installs the staged password only. A separate restart loads it. For shared people, the People screen now rotates with a backup and offers keep or roll back, each signed (0.6.0, T28 in [04](04-threat-model.md)); the restart stays separate. The CLI `password` command has no backup or rollback. |
 | 5 | The person's config and render directory sat outside the default store, so every command needed `--config` and `--out`. | `init --from` into the default store, and move the whole old render directory, `secrets/` included | **not built**. `init --from` copies the config only (`docs/13`). Without the old render directory, the next `render` generates a new password (`tools/ctl/render.ts`) that `apply` would install |
 | 6 | The live unit had a drop-in the config knew nothing about. | read-only diagnostics for installed units | The 0.4.0 People screen flags drop-ins, pending reloads and unexpected unit locations. It also compares the installed unit with the CLI plan. |
 | 7 | The check "send the proxy's `Host` header, expect 200" was improvised. | a built-in "test the public URL" check | **not built** |

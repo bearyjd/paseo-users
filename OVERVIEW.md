@@ -44,7 +44,7 @@ The account code is covered by unit tests. On an unpublished patched Paseo, admi
 
 ## Roadmap
 
-Planned, with no dates:
+Planned, with no dates (the full roadmap is in the repository README):
 
 1. Verify separate mode across a reboot, provider logins, native app connections and migration with existing data.
 2. Configuration changes from the screen need a signed, preview-bound request (built); stronger operator identity needs support in Paseo. Steps that need root stay in a terminal.

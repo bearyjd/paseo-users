@@ -24,6 +24,20 @@ Sample people on a disposable daemon, from the Paseo 0.20.2 web app. The host na
   <img src="assets/people-phone.png" alt="The People screen on a phone" width="30%">
 </p>
 
+### What you will see
+
+1. **Settings → Plugins → Paseo Users → People** lists everyone in your configuration with their mode, port and, for
+   shared people, the service state and any differences from the CLI plan.
+2. **Preview a change** (hostnames, add a shared person, rotate a password). Nothing changes. The screen shows now and
+   after, and the command to sign.
+3. **Sign on your own machine** with `paseo-users sign ...`, then **paste the signature** and apply. It is valid for five
+   minutes and one use.
+4. **After a password rotation** the screen offers **Keep the new password** or **Roll back**. The password is never
+   shown: read it from the person's password file and restart their daemon.
+
+Setup and every refusal are in the [guide](docs/17-signed-changes-guide.md); common problems in
+[troubleshooting](docs/18-troubleshooting.md).
+
 ## The problem
 
 Paseo has one owner. Everyone who holds the daemon password is that owner, with every permission. There are no accounts,
@@ -75,6 +89,8 @@ You choose for each person.
 A daemon used roughly 270 MB once running, with a peak of 1.7 GB while starting (one measurement,
 [runbook](docs/11-daemon-per-person-runbook.md)).
 
+There is also a **sandboxed** option for shared-style people: they run as your Linux user, but the rest of your home is hidden from their agents. It needs root and systemd 257 or later, and was tried once on one host ([workspaces](docs/15-workspaces.md#level-3-the-sandbox)).
+
 Pick **shared** for people you would trust with your Linux account, when you want to share logins and keep things tidy.
 Pick **separate** when one person must not be able to read another's files and each can sign in to their own providers.
 Check that on your host before you rely on it.
@@ -122,16 +138,32 @@ migration, restart and revocation with [systemd in disposable Ubuntu](docs/12-se
 Moving someone can leave their projects out of reach. See the [runbook](docs/11-daemon-per-person-runbook.md) and
 [command reference](docs/13-cli.md).
 
+### Quick start: a separate person
+
+Needs root, a new Linux account for them and network access to download exact Paseo and provider versions from npm.
+Nothing below changes the host until the last step.
+
+```bash
+paseo-users add cy --separate --unix-account cy --providers claude,codex --paseo-version <x.y.z>
+paseo-users plan cy        # every step, with warnings
+paseo-users render         # read apply.sh and plan.json before you go on
+paseo-users apply cy --yes --i-understand-this-changes-the-host        # as you, then again as root
+```
+
+Nothing is copied from your logins. Cy signs in to each provider by hand in their own account; the plan prints the
+command for each. Then cy adds `<listen address>:<port>` as a host in the Paseo app with their own password. Tried on a
+real host with throwaway accounts only. OpenCode login is unverified. See the [separate-install plan](docs/12-separate-installs-plan.md).
+
 ## The plugin
 
-The [Paseo registry listing](https://paseo.sh/plugins/bearyjd/users) publishes v0.3.0.
+The [Paseo registry listing](https://paseo.sh/plugins/bearyjd/users).
 
 ```bash
 paseo plugin add bearyjd/users
 ```
 
 It registers `users.status.get`, which reports the version, `enforcement: "none"` and the daemon capabilities that are
-still missing. Open Settings → Plugins → Paseo Users to view configured names, modes and ports and refresh after CLI changes. The People screen in 0.4.0 (prepared, not yet tagged or listed) also shows shared service states, systemd warnings, and installed unit differences. It does not add users to your daemon. Plugins are
+still missing. Open Settings → Plugins → Paseo Users to view configured names, modes and ports and refresh after CLI changes. The People screen also shows shared service states, systemd warnings and installed unit differences. With an operator key set, it can apply hostname, add-person and password-rotation changes you sign on your own machine ([guide](docs/17-signed-changes-guide.md)). It does not give anyone access to your daemon. Plugins are
 trusted, unsandboxed code. See [OVERVIEW.md](OVERVIEW.md).
 
 ## One daemon with accounts
@@ -204,6 +236,7 @@ been verified.
 | Security | [Threat model](docs/04-threat-model.md), [security architecture](docs/03-security-architecture.md) |
 | What Paseo allows today | [Auth architecture](docs/01-current-paseo-auth-architecture.md), [capability matrix](docs/02-sdk-capability-matrix.md), [core changes](docs/05-core-extension-requirements.md) |
 | Design | [Data model](docs/06-data-model.md), [Profiles contract](docs/08-profiles-integration-contract.md), [roadmap](docs/07-roadmap.md) |
+| Using the People screen | [Apply signed changes and rotate passwords](docs/17-signed-changes-guide.md), [troubleshooting](docs/18-troubleshooting.md) |
 | Maintaining | [Testing](docs/10-testing-and-acceptance.md), [releasing](docs/14-releasing.md), [changelog](CHANGELOG.md) |
 
 ## Contributing and security

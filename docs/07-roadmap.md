@@ -9,7 +9,7 @@ security boundaries for each approach.
 
 - **Stock Paseo plugin.** The registry lists v0.5.2 (review
   [#5583](https://github.com/getpaseo/plugins/pull/5583), 2026-12-14), supporting Paseo `>=0.17.4 <0.22.0`. It adds
-  signed changes. Signed password rotation for shared people is merged and unreleased.
+  signed changes. Signed password rotation for shared people is released in v0.6.0 (tagged 2026-12-18; registry submission pending).
   Settings → Plugins → Paseo Users shows the people in the default CLI configuration, their mode and configured port,
   [service diagnostics](16-admin-ui-plan.md) for shared daemons (state and differences from the CLI plan), and two
   previews (a hostnames change and adding a shared person) that return a terminal command. With an operator key set
