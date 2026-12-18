@@ -89,6 +89,8 @@ You choose for each person.
 A daemon used roughly 270 MB once running, with a peak of 1.7 GB while starting (one measurement,
 [runbook](docs/11-daemon-per-person-runbook.md)).
 
+There is also a **sandboxed** option for shared-style people: they run as your Linux user, but the rest of your home is hidden from their agents. It needs root and systemd 257 or later, and was tried once on one host ([workspaces](docs/15-workspaces.md#level-3-the-sandbox)).
+
 Pick **shared** for people you would trust with your Linux account, when you want to share logins and keep things tidy.
 Pick **separate** when one person must not be able to read another's files and each can sign in to their own providers.
 Check that on your host before you rely on it.

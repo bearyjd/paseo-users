@@ -29,7 +29,7 @@ PASEO_PROBE=1 PASEO_CORE_DIR=<fork worktree> npm run test:probes   # also the co
 - Do not hardcode host names, usernames, paths or addresses.
 - Do not add runtime dependencies without justification (current: Node built-ins + `zod`).
 
-Releasing and registry listing: `docs/14-releasing.md`.
+Releasing and registry listing: `docs/14-releasing.md`. **Every release reconciles the docs first** (changelog, overview, README, guides, capability matrix, threat model, roadmap): step 1 of its release list.
 
 ## Layout and conventions
 
