@@ -25,7 +25,7 @@ describe it as secure multi-tenancy. `OVERVIEW.md` says the same, and the regist
   unit properties and returns status and warning labels. It also reads the expected shared service unit file
   for comparison, with link and size checks. Include the subprocess and file access in the next registry review.
 - No lockfile concern: the plugin has no `dependencies` and no manifest `build`. Paseo provides `zod`.
-- The People screen needs a current English screenshot with sample accounts for its registry listing. `assets/people-settings.png` was refreshed on 2026-12-11 from the Paseo 0.20.2 web app with synthetic people, light theme: People with service diagnostics and a hostnames preview.
+- The People screen needs a current English screenshot with sample accounts for its registry listing. The listing images were refreshed on 2026-12-18 from the Paseo 0.20.2 web app with synthetic people: `assets/people-settings.png` (the first image is the card thumbnail), `password-rotation.png` and `people-phone.png`. `assets/icon.png` is the listing icon. `banner.png` is for the README, and `social-preview.png` is for GitHub's social preview, which you upload by hand in the repository settings. The app still shows a plain letter for a directory-installed plugin; the icon is used by the registry and plugin store (not verified in the app).
 - No written rule rejects a plugin that enforces nothing. The stated expectation is approval for "useful, legitimate
   plugins", so a reviewer may still question it.
 
