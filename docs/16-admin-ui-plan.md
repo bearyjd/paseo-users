@@ -120,7 +120,7 @@ Expect the registry to review file access and subprocess code. Service managemen
   bytes, writes `<homeBase>/<name>.env` by temp file and rename, and keeps the old content in a separate `<name>.env.bak`
   until you keep or roll back. Every file it writes is new, so the fingerprint never repeats. Nothing secret crosses the app connection: the screen says where to read the password and
   never shows it. The daemon is not restarted; a restart stays a separate step in a terminal. Threat model: T28.
-  Tests: `test/ctl/password-rotate.test.ts`, the plugin-load probe. **Tried on 2026-12-18 by RPC on a real host, against a disposable daemon, with signing on a second machine** (rotate, roll back, keep, replay and forged signature all as designed). **Not tried: the People screen on a phone,** a restart that loads the new password, and a real person's password file. The plugin
+  Tests: `test/ctl/password-rotate.test.ts`, the plugin-load probe. **Tried on 2026-12-18 by RPC on a real host, against a disposable daemon, with signing on a second machine** (rotate, roll back, keep, replay and forged signature all as designed). **Not tried: the People screen on a phone,** a systemd restart of a real person's service, and a real person's password file. A restarted disposable daemon does take the new password (`probes/password-restart.probe.ts`). The plugin
   now writes a second file outside its config, which the registry reviews.
 
   **Decision (owner, 2026-12-11): A.** The screen previews and the terminal commits; the plugin writes nothing. B was

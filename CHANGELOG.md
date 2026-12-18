@@ -4,6 +4,10 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+### Verified
+
+- A restarted disposable daemon accepts a rotated password and refuses the old one; a rollback reverses it (new probe `probes/password-restart.probe.ts`). Not a systemd unit or a real person's service.
+
 ## [0.6.1] - 2026-12-18
 
 > Pre-release. The plugin enforces nothing on a stock Paseo daemon (`enforcement: "none"`). Shared mode is not a security boundary.

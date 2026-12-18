@@ -55,7 +55,8 @@ Until you press Keep or Roll back, a second rotation is refused.
 - Hostname and add-person changes: checked on a phone (Android, Paseo 0.21.1) on 2026-12-13.
 - Password rotation: tried through the plugin calls on a real host with a disposable daemon on 2026-12-18 (rotate,
   roll back, keep, replay and forgery refused, password never logged).
-- **Not tried:** the password screen on a phone, a restart that loads a rotated password, and a real person's password file.
+- A restarted disposable daemon takes the rotated password and refuses the old one, and the reverse after a roll back (`probes/password-restart.probe.ts`).
+- **Not tried:** the password screen on a phone, a systemd restart of a real person's service, and a real person's password file.
 
 ## 5. When something is refused
 
