@@ -4,6 +4,10 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-18
+
+> Pre-release. The plugin enforces nothing on a stock Paseo daemon (`enforcement: "none"`). Shared mode is not a security boundary.
+
 ### Fixed
 
 - The People screen said "Configuration unavailable" when your home folder is reached through a symlink, as on Fedora Atomic
@@ -260,7 +264,8 @@ core code has been changed in this repository. See `docs/07-roadmap.md` and `doc
 - Plugin entry with a read-only `users.status.get` RPC reporting `enforcement: "none"`.
 - Disposable-daemon probes confirming upstream blockers and plugin load.
 
-[Unreleased]: https://github.com/bearyjd/paseo-users/compare/v0.6.1...main
+[Unreleased]: https://github.com/bearyjd/paseo-users/compare/v0.6.2...main
+[0.6.2]: https://github.com/bearyjd/paseo-users/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/bearyjd/paseo-users/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/bearyjd/paseo-users/compare/v0.5.2...v0.6.0
 [0.4.2]: https://github.com/bearyjd/paseo-users/compare/v0.4.1...v0.4.2
