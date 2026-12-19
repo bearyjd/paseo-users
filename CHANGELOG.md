@@ -4,6 +4,10 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-19
+
+> Pre-release. The plugin enforces nothing on a stock Paseo daemon (`enforcement: "none"`). Shared mode is not a security boundary.
+
 ### Added
 
 - A read-only list of recent signed changes on the People screen (new RPC `users.people.history.get`). The plugin keeps a short log, `history.jsonl` (0600, at most 200 entries), beside the configuration: the action, the person, applied or refused with the reason, and the time. It holds no signature, password or file content. A process running as your Linux user can edit it, and terminal changes are not in it (`docs/04`, T29).
@@ -276,7 +280,8 @@ core code has been changed in this repository. See `docs/07-roadmap.md` and `doc
 - Plugin entry with a read-only `users.status.get` RPC reporting `enforcement: "none"`.
 - Disposable-daemon probes confirming upstream blockers and plugin load.
 
-[Unreleased]: https://github.com/bearyjd/paseo-users/compare/v0.6.3...main
+[Unreleased]: https://github.com/bearyjd/paseo-users/compare/v0.7.0...main
+[0.7.0]: https://github.com/bearyjd/paseo-users/compare/v0.6.3...v0.7.0
 [0.6.3]: https://github.com/bearyjd/paseo-users/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/bearyjd/paseo-users/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/bearyjd/paseo-users/compare/v0.6.0...v0.6.1
