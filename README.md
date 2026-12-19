@@ -210,7 +210,7 @@ flowchart LR
 | --- | --- | --- |
 | **Shipped** | CLI for shared and separate daemons, migration, revoke. People screen with service diagnostics. Signed hostname, add-person and password changes, and a read-only list of recent signed changes | Identity kernel and administrator sign-in, shown on a disposable daemon with an unpublished core branch |
 | **Now** | Get 0.7.0 (password rotation, signed-change history, Paseo 0.22, new listing) through registry review. Verify what is left on a real host: OpenCode login, proxy sign-in after a reboot, migration of real-use data | None. Waiting on a decision about core changes |
-| **Next** | Make more actions signable (restart request, revoke), probe each new Paseo minor before raising the range | App sign-in step and account screens |
+| **Next** | [Signed restart and revoke requests](docs/19-signed-restart-revoke.md) (design only). Probe each new Paseo minor before raising the range | App sign-in step and account screens |
 | **Later** | Rotation for separate-mode people (needs their own account, so likely a terminal step) | Per-user limits on projects, sessions, terminals, files and agent tokens. Developer accounts depend on this |
 | **Exploring** | Stronger operator identity (needs Paseo support) | Run each workspace under its own account or container. Single sign-on, passkeys, device pairing |
 

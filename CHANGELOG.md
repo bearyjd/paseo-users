@@ -4,6 +4,11 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+### Documentation
+
+- Added a [design for signed restart and revoke requests](docs/19-signed-restart-revoke.md)
+  and [threat T30](docs/04-threat-model.md). Neither request is implemented.
+
 ## [0.7.0] - 2026-12-19
 
 > Pre-release. The plugin enforces nothing on a stock Paseo daemon (`enforcement: "none"`). Shared mode is not a security boundary.
