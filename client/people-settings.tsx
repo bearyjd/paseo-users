@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRpc } from "@getpaseo/plugin/client";
 import { SettingsAction, SettingsCard, SettingsInput, SettingsRow, SettingsSection, SettingsSelect, SettingsSwitch, copyText } from "@getpaseo/plugin/client/ui";
-import { addPersonConfirmRpc, addPersonPreviewRpc, hostnamesConfirmRpc, hostnamesPreviewRpc, passwordConfirmRpc, passwordPreviewRpc, peopleSummaryRpc, type AddPersonPreview, type ConfirmResult, type PasswordPreview, type SignChallenge, type HostnamesPreview, type PeopleSummary, type ServiceStatus, type ServiceWarning } from "../shared/people.js";
+import { addPersonConfirmRpc, addPersonPreviewRpc, hostnamesConfirmRpc, hostnamesPreviewRpc, passwordConfirmRpc, passwordPreviewRpc, peopleSummaryRpc, historyRpc, type HistoryList, type AddPersonPreview, type ConfirmResult, type PasswordPreview, type SignChallenge, type HostnamesPreview, type PeopleSummary, type ServiceStatus, type ServiceWarning } from "../shared/people.js";
 
 const modeLabels = {
   shared: "Shared mode",
@@ -77,6 +77,7 @@ export function PeopleSettings() {
       {result.state === "ready" && result.people.some((person) => person.mode === "shared") && (
         <PasswordSection names={result.people.filter((person) => person.mode === "shared").map((person) => person.name)} />
       )}
+      {result.state === "ready" && <HistorySection reload={request} />}
       <SettingsCard>
         <SettingsAction
           label="CLI configuration"
@@ -85,6 +86,51 @@ export function PeopleSettings() {
           disabled={result.state === "loading"}
           onPress={() => setRequest((previous) => previous + 1)}
         />
+      </SettingsCard>
+    </SettingsSection>
+  );
+}
+
+const actionLabels: Record<string, string> = {
+  hostnames: "Hostnames", "add-shared": "Add a shared person", "password-rotate": "Rotate the password",
+  "password-rollback": "Roll back the password", "password-keep": "Keep the new password",
+};
+const reasonLabels: Record<string, string> = {
+  "no-key": "no operator key", expired: "expired", "bad-signature": "bad signature", malformed: "malformed",
+  stale: "stale", invalid: "not valid",
+};
+
+/** Read-only list of recent signed changes. The log is kept by this plugin; it does not stop a process running as your Linux user from editing it. */
+function HistorySection({ reload }: { reload: number }) {
+  const getHistory = useRpc(historyRpc);
+  const [history, setHistory] = useState<HistoryList | { state: "loading" | "error" }>({ state: "loading" });
+  useEffect(() => {
+    let active = true;
+    void getHistory({}).then(
+      (value) => { if (active) setHistory(value); },
+      () => { if (active) setHistory({ state: "error" }); },
+    );
+    return () => { active = false; };
+  }, [getHistory, reload]);
+  return (
+    <SettingsSection title="Recent signed changes" testID="paseo-users-history">
+      <SettingsCard>
+        {history.state === "loading" && <SettingsRow label="Loading…" />}
+        {history.state === "error" && <SettingsRow label="Couldn’t load the history" hint="Check your connection and daemon management permission, then refresh." />}
+        {history.state === "unavailable" && <SettingsRow label="History unavailable" hint="The history file in the paseo-users folder is not a plain file the daemon can read." />}
+        {history.state === "ready" && history.entries.length === 0 && (
+          <SettingsRow label="No signed changes yet" hint="Changes made here with a signature, and refused attempts, appear here. Changes made in a terminal do not." />
+        )}
+        {history.state === "ready" && history.entries.map((entry) => (
+          <SettingsRow
+            key={`${entry.at}-${entry.action}-${entry.person}`}
+            label={`${actionLabels[entry.action] ?? entry.action} · ${entry.person}`}
+            hint={[
+              entry.outcome === "applied" ? "Applied" : `Refused (${reasonLabels[entry.reason ?? ""] ?? "unknown"})${entry.count ? ` ×${entry.count}` : ""}`,
+              entry.at.replace("T", " ").replace(/\.\d+Z$/, " UTC"),
+            ].join(" · ")}
+          />
+        ))}
       </SettingsCard>
     </SettingsSection>
   );

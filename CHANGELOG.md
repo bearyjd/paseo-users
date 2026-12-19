@@ -4,6 +4,10 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+### Added
+
+- A read-only list of recent signed changes on the People screen (new RPC `users.people.history.get`). The plugin keeps a short log, `history.jsonl` (0600, at most 200 entries), beside the configuration: the action, the person, applied or refused with the reason, and the time. It holds no signature, password or file content. A process running as your Linux user can edit it, and terminal changes are not in it (`docs/04`, T29).
+
 ## [0.6.3] - 2026-12-19
 
 > Pre-release. The plugin enforces nothing on a stock Paseo daemon (`enforcement: "none"`). Shared mode is not a security boundary.

@@ -197,3 +197,26 @@ export const passwordConfirmRpc = defineRpc({
   }),
   output: passwordConfirmOutput,
 });
+
+const historyEntrySchema = z.object({
+  at: z.string(),
+  action: z.enum(["hostnames", "add-shared", "password-rotate", "password-rollback", "password-keep"]),
+  person: z.string(),
+  outcome: z.enum(["applied", "refused"]),
+  reason: z.enum(["no-key", "expired", "bad-signature", "malformed", "stale", "invalid"]).optional(),
+  count: z.number().int().optional(),
+});
+const historyOutputSchema = z.discriminatedUnion("state", [
+  /** `enforcement: "none"`: a log kept by this plugin, which a process running as the same Linux user can edit. */
+  z.object({ state: z.literal("ready"), entries: z.array(historyEntrySchema).max(20), enforcement: z.literal("none") }),
+  z.object({ state: z.literal("unavailable") }),
+]);
+export type HistoryList = z.infer<typeof historyOutputSchema>;
+export type HistoryItem = z.infer<typeof historyEntrySchema>;
+
+/** Read-only: the most recent signed changes the People screen was asked to make, newest first. Holds no secret. */
+export const historyRpc = defineRpc({
+  name: "users.people.history.get",
+  input: z.strictObject({}),
+  output: historyOutputSchema,
+});

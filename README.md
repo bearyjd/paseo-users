@@ -32,7 +32,8 @@ Sample people on a disposable daemon, from the Paseo 0.20.2 web app. The host na
    after, and the command to sign.
 3. **Sign on your own machine** with `paseo-users sign ...`, then **paste the signature** and apply. It is valid for five
    minutes and one use.
-4. **After a password rotation** the screen offers **Keep the new password** or **Roll back**. The password is never
+4. **Recent signed changes** lists what was applied or refused, newest first.
+5. **After a password rotation** the screen offers **Keep the new password** or **Roll back**. The password is never
    shown: read it from the person's password file and restart their daemon.
 
 Setup and every refusal are in the [guide](docs/17-signed-changes-guide.md); common problems in
@@ -200,16 +201,16 @@ Intent, not promises. No dates. Core changes need separate approval, and each st
 ```mermaid
 flowchart LR
   A["Shipped<br/>daemon per person, People screen,<br/>signed changes, password rotation"] --> B["Now<br/>0.6.0 release,<br/>real-host leftovers"]
-  B --> C["Next<br/>more signable actions,<br/>signed-change history"]
+  B --> C["Next<br/>more signable actions,<br/>probe new Paseo minors"]
   C --> D["Later<br/>one daemon with accounts,<br/>per-user limits in Paseo core"]
   D --> E["Exploring<br/>workspace isolation,<br/>SSO and passkeys"]
 ```
 
 | Stage | Daemon per person (works on stock Paseo) | One daemon with accounts (needs Paseo core changes) |
 | --- | --- | --- |
-| **Shipped** | CLI for shared and separate daemons, migration, revoke. People screen with service diagnostics. Signed hostname, add-person and password changes | Identity kernel and administrator sign-in, shown on a disposable daemon with an unpublished core branch |
+| **Shipped** | CLI for shared and separate daemons, migration, revoke. People screen with service diagnostics. Signed hostname, add-person and password changes, and a read-only list of recent signed changes | Identity kernel and administrator sign-in, shown on a disposable daemon with an unpublished core branch |
 | **Now** | Release 0.6.0 with password rotation and the new listing. Verify what is left on a real host: OpenCode login, proxy sign-in after a reboot, migration of real-use data | None. Waiting on a decision about core changes |
-| **Next** | Make more actions signable (restart request, revoke), a read-only history of signed changes, track new Paseo minors after a probe | App sign-in step and account screens |
+| **Next** | Make more actions signable (restart request, revoke), probe each new Paseo minor before raising the range | App sign-in step and account screens |
 | **Later** | Rotation for separate-mode people (needs their own account, so likely a terminal step) | Per-user limits on projects, sessions, terminals, files and agent tokens. Developer accounts depend on this |
 | **Exploring** | Stronger operator identity (needs Paseo support) | Run each workspace under its own account or container. Single sign-on, passkeys, device pairing |
 
