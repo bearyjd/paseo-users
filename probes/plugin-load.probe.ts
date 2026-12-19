@@ -59,6 +59,17 @@ describe.skipIf(!enabled)("plugin loads in a real daemon", () => {
     }
   });
 
+  it("serves an empty signed-change history in a fresh daemon and rejects extra input", async () => {
+    const operator = await connect(harness, { password: harness.password, clientId: "history-operator" });
+    try {
+      const response = await operator.request({ type: "plugin.rpc.invoke.request", pluginId: "paseo-users", method: "users.people.history.get", input: {} });
+      expect(response).toMatchObject({ type: "plugin.rpc.invoke.response", payload: { output: { state: "ready", entries: [], enforcement: "none" } } });
+      expect((await operator.request({ type: "plugin.rpc.invoke.request", pluginId: "paseo-users", method: "users.people.history.get", input: { path: "/x" } })).type).not.toBe("plugin.rpc.invoke.response");
+    } finally {
+      operator.close();
+    }
+  });
+
   it("previews a hostnames change as unconfigured in a fresh daemon and rejects extra input", async () => {
     const operator = await connect(harness, { password: harness.password, clientId: "preview-operator" });
     try {
@@ -106,7 +117,7 @@ describe.skipIf(!enabled)("plugin loads in a real daemon", () => {
 
   it("a non-operator session cannot call the plugin's RPCs", async () => {
     const dev = await connect(harness, { password: harness.password, clientId: "dev", sessionPermissions: ["workspace.read", "workspace.write"] });
-    for (const method of ["users.status.get", "users.people.list", "users.people.hostnames.preview", "users.people.add.preview", "users.people.hostnames.confirm", "users.people.add.confirm", "users.people.password.preview", "users.people.password.confirm"]) {
+    for (const method of ["users.status.get", "users.people.list", "users.people.hostnames.preview", "users.people.add.preview", "users.people.hostnames.confirm", "users.people.add.confirm", "users.people.password.preview", "users.people.password.confirm", "users.people.history.get"]) {
       const r = await dev.request({ type: "plugin.rpc.invoke.request", pluginId: "paseo-users", method, input: {} });
       expect(r).toMatchObject({ type: "rpc_error", payload: { code: "access_denied" } });
     }

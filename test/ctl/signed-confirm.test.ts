@@ -167,3 +167,25 @@ describe("the preview offers a signature request only when an operator key is co
     expect(none.state === "ready" && none.sign).toBeFalsy();
   });
 });
+
+describe("the signed-change history", () => {
+  it("records an applied change, a replay and a forged signature, and nothing else about them", async () => {
+    const { readHistory } = await import("../../server/people/history.js");
+    const s = await ready();
+    const request = await hostnamesRequest(s.configFile, ["ann.example.test"]);
+    await runConfirm(s.env, request, signRequest(operator.privateKeyPem, request), { now });
+    await runConfirm(s.env, request, signRequest(operator.privateKeyPem, request), { now }); // replay: stale
+    const next = await hostnamesRequest(s.configFile, ["ann2.example.test"]);
+    await runConfirm(s.env, next, signRequest(stranger.privateKeyPem, next), { now }); // wrong key
+    const read = await readHistory(s.env);
+    expect(read.state).toBe("ready");
+    if (read.state !== "ready") return;
+    expect(read.entries.map((e) => [e.action, e.person, e.outcome, e.reason])).toEqual([
+      ["hostnames", "ann", "refused", "bad-signature"],
+      ["hostnames", "ann", "refused", "stale"],
+      ["hostnames", "ann", "applied", undefined],
+    ]);
+    expect(read.entries[0]?.at).toBe(new Date(NOW * 1000).toISOString());
+    expect(JSON.stringify(read)).not.toContain(NONCE);
+  });
+});

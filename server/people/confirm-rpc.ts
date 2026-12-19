@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import type { ConfirmResult } from "../../shared/people.js";
 import type { SignRequest } from "./operator-signature.js";
+import { recordHistory } from "./history.js";
 import { readSafeConfig, storedConfigValidates } from "./safe-config.js";
 import { ConfirmRefused, confirmSigned } from "./signed-confirm.js";
 import { defaultConfigPath, type HostEnv } from "./store.js";
@@ -23,11 +24,17 @@ export async function runConfirm(env: HostEnv, request: SignRequest, signature: 
   if (read.state !== "ready") return { state: "refused", reason: read.state };
   if (!storedConfigValidates(read.snapshot)) return { state: "refused", reason: "unavailable" };
   const now = (options.now ?? (() => Math.floor(Date.now() / 1000)))();
+  const configPath = resolve(defaultConfigPath(env));
+  const person = request.change.action === "add-shared" ? request.change.name : "person" in request.change ? request.change.person : "";
+  const log = (outcome: "applied" | "refused", reason?: Parameters<typeof recordHistory>[1]["reason"]) =>
+    recordHistory(configPath, { action: request.change.action, person, outcome, ...(reason ? { reason } : {}) }, now * 1000);
   try {
-    const revision = await confirmSigned(resolve(defaultConfigPath(env)), request, signature, now, true);
+    const revision = await confirmSigned(configPath, request, signature, now, true);
+    await log("applied");
     return { state: "applied", revision, enforcement: "operator-signature" };
   } catch (error) {
     if (error instanceof ConfirmRefused) {
+      await log("refused", error.code);
       return {
         state: "refused",
         reason: error.code,

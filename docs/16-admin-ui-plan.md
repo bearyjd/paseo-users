@@ -112,6 +112,14 @@ Expect the registry to review file access and subprocess code. Service managemen
   public key. Keep the private key off the host: a key file on the host is readable by the same agents. Tests:
   `test/ctl/signed-confirm.test.ts`, `test/ctl/operator-key-cli.test.ts`. Verified on 2026-12-13: v0.5.0 on a Paseo 0.21.1 host and an Android phone, with a synthetic config and a throwaway key. The screen showed the sign command; a wrong signature was refused ("does not match"); the right one, signed with the key file, applied the change; pressing Apply again was refused as stale. Not verified: iOS, a real person's config, and signing from a separate machine (the key and CLI ran on the same host for the test).
 
+  **Signed-change history.** Each signed request the People screen handles (applied, or refused with a named reason) is
+  appended to `history.jsonl` in the configuration folder (0600, at most 200 lines, repeated identical refusals folded
+  into one counted line). It holds the action, the person, the outcome, the reason and a time, never a signature, nonce,
+  revision, password or file content. `users.people.history.get` returns the last 20, and the screen lists them. A process
+  running as the same Linux user can edit the file, so it is a record, not an audit trail; terminal changes are not in it.
+  Covered by `test/ctl/history.test.ts`, `test/ctl/signed-confirm.test.ts` and the plugin-load probe. Rendered in the 0.21.5
+  web app on 2026-12-19 with sample entries; not tried on a phone.
+
   **Passphrase rotation (owner, 2026-12-16: generated on the host).** Built on top of B, for a plain same-user person only.
   The screen checks a person (`users.people.password.preview`) and offers rotate, or keep and roll back while a rotation
   waits. Each action is its own signature (`sign password-rotate|password-rollback|password-keep`) bound to the configuration

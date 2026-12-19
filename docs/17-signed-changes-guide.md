@@ -50,16 +50,27 @@ Applies to shared people only. Separate people are not covered.
 
 Until you press Keep or Roll back, a second rotation is refused.
 
-## 4. What is verified
+## 4. See what was done
+
+The People screen lists the last 20 signed requests under **Recent signed changes**: the action, the person, whether it
+was applied or refused (and why), and the time in UTC. A refused entry that repeats is shown once with a count, such as
+`×3`. Use it to spot a wrong key or someone who only holds a daemon password trying changes.
+
+It is a plugin-kept file (`history.jsonl` beside the configuration, 0600, last 200 entries) with no signature, password or
+file content in it. A process running as your Linux user can edit it, and changes made in a terminal are not in it, so
+treat it as a record for you, not as proof.
+
+## 5. What is verified
 
 - Hostname and add-person changes: checked on a phone (Android, Paseo 0.21.1) on 2026-12-13.
 - Password rotation: tried through the plugin calls on a real host with a disposable daemon on 2026-12-18 (rotate,
   roll back, keep, replay and forgery refused, password never logged).
 - A restarted disposable daemon takes the rotated password and refuses the old one, and the reverse after a roll back (`probes/password-restart.probe.ts`).
+- The history list rendered in the Paseo 0.21.5 web app with sample entries (2026-12-19); not tried on a phone.
 - The password screen on a phone (Android, Paseo 0.21.1, 2026-12-18): Check, rotate and roll back, signed on another machine. Keep was not pressed on the phone.
 - **Not tried:** a systemd restart of a real person's service, and a real person's password file.
 
-## 5. When something is refused
+## 6. When something is refused
 
 | You see | Why | Do this |
 | --- | --- | --- |

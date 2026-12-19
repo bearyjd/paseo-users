@@ -35,10 +35,12 @@ From the terminal: `paseo-users password <name> --stdin`, then `--apply` with bo
 
 **Every change is refused.** No operator key is stored on the host. See the [guide](17-signed-changes-guide.md#1-one-time-setup).
 
-**A signature was refused (`stale`, `expired`, `bad-signature`).** The table in the [guide](17-signed-changes-guide.md#5-when-something-is-refused) lists each cause.
+**A signature was refused (`stale`, `expired`, `bad-signature`).** The table in the [guide](17-signed-changes-guide.md#6-when-something-is-refused) lists each cause.
 
 **The screen shows service state `unknown`.** Only shared and sandboxed people are queried. Separate people run in another
 account's manager, so their state is unknown by design ([13](13-cli.md)).
+
+**Where do I see what was changed?** Under **Recent signed changes** on the People screen ([guide](17-signed-changes-guide.md#4-see-what-was-done)). It lists only requests made through the screen, not terminal changes, and a process running as your Linux user can edit the file.
 
 **Does signing stop an agent from changing the configuration?** No. An agent running as your Linux user can edit the file.
 Signing stops someone who only holds a daemon password ([04](04-threat-model.md)).

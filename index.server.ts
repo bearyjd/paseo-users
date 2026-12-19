@@ -6,7 +6,8 @@ import { readAddPersonPreview } from "./server/people/add-preview.js";
 import { readHostnamesPreview } from "./server/people/hostnames-preview.js";
 import { runConfirm } from "./server/people/confirm-rpc.js";
 import { readPasswordPreview, runPasswordConfirm } from "./server/people/password-preview.js";
-import { addPersonConfirmRpc, addPersonPreviewRpc, hostnamesConfirmRpc, hostnamesPreviewRpc, passwordConfirmRpc, passwordPreviewRpc, peopleSummaryRpc } from "./shared/people.js";
+import { addPersonConfirmRpc, addPersonPreviewRpc, hostnamesConfirmRpc, hostnamesPreviewRpc, passwordConfirmRpc, passwordPreviewRpc, peopleSummaryRpc, historyRpc } from "./shared/people.js";
+import { readHistory } from "./server/people/history.js";
 import { readStatus } from "./server/status.js";
 import { statusRpc } from "./shared/status.js";
 
@@ -46,5 +47,9 @@ export default function contribute(server: PluginServerContext) {
     revision: input.revision, expires: input.expires, nonce: input.nonce,
     change: { action: input.action, person: input.person, state: input.state },
   }, input.signature));
+  server.handle(historyRpc, async () => {
+    const read = await readHistory(env());
+    return read.state === "ready" ? { state: "ready" as const, entries: read.entries, enforcement: "none" as const } : read;
+  });
   return () => {};
 }

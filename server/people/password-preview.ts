@@ -3,6 +3,7 @@ import type { PasswordPreview, PasswordConfirmResult } from "../../shared/people
 import { parseConfig } from "./config.js";
 import type { PasswordAction, SignRequest } from "./operator-signature.js";
 import { confirmPasswordSigned, passwordFilesFor, readPasswordState } from "./password-rotate.js";
+import { recordHistory } from "./history.js";
 import { readSafeConfig, storedConfigValidates } from "./safe-config.js";
 import { ConfirmRefused } from "./signed-confirm.js";
 import { challengeFor, type ChallengeOptions } from "./sign-challenge.js";
@@ -39,11 +40,17 @@ export async function runPasswordConfirm(env: HostEnv, request: SignRequest, sig
   if (read.state !== "ready") return { state: "refused", reason: read.state };
   if (!storedConfigValidates(read.snapshot)) return { state: "refused", reason: "unavailable" };
   const now = (options.now ?? (() => Math.floor(Date.now() / 1000)))();
+  const configPath = resolve(defaultConfigPath(env));
+  const person = "person" in request.change ? request.change.person : "";
+  const log = (outcome: "applied" | "refused", reason?: Parameters<typeof recordHistory>[1]["reason"]) =>
+    recordHistory(configPath, { action: request.change.action, person, outcome, ...(reason ? { reason } : {}) }, now * 1000);
   try {
-    const result = await confirmPasswordSigned(resolve(defaultConfigPath(env)), request, signature, now);
+    const result = await confirmPasswordSigned(configPath, request, signature, now);
+    await log("applied");
     return { ...result, enforcement: "operator-signature" };
   } catch (error) {
     if (error instanceof ConfirmRefused) {
+      await log("refused", error.code);
       return { state: "refused", reason: error.code, ...(error.issues.length > 0 ? { issues: error.issues.slice(0, 10).map((i) => i.slice(0, 400)) } : {}) };
     }
     return { state: "refused", reason: "unavailable" };
