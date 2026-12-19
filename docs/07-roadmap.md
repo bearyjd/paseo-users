@@ -33,7 +33,7 @@ security boundaries for each approach.
 | Stage | Daemon per person | One daemon with accounts |
 | --- | --- | --- |
 | Now | Registry review of 0.7.0 (password rotation, signed-change history, Paseo 0.22, listing images). Real-host leftovers below | Paused until core changes are approved |
-| Next | More signable actions (restart request, revoke). Probe and support new Paseo minors | App sign-in step, account screens |
+| Next | [Signed restart and revoke requests](19-signed-restart-revoke.md) (design only). Probe and support new Paseo minors | App sign-in step, account screens |
 | Later | Rotation for separate-mode people | Per-user resource limits (R3-R7), developer accounts |
 | Exploring | Stronger operator identity | Workspace isolation, SSO, passkeys |
 
