@@ -4,6 +4,10 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-19
+
+> Pre-release. The plugin enforces nothing on a stock Paseo daemon (`enforcement: "none"`). Shared mode is not a security boundary.
+
 ### Changed
 
 - Supports Paseo 0.22.0: `requirements.paseo` is now `>=0.17.4 <0.23.0`. On 2026-12-19 the full probe suite (19 tests, including the plugin-load and password-restart probes) passed against the Paseo 0.22.0 CLI with the bound widened, and the People screen rendered in the 0.22.0 web app with synthetic people. Not tried: the 0.22.0 Android or desktop app.
@@ -268,7 +272,8 @@ core code has been changed in this repository. See `docs/07-roadmap.md` and `doc
 - Plugin entry with a read-only `users.status.get` RPC reporting `enforcement: "none"`.
 - Disposable-daemon probes confirming upstream blockers and plugin load.
 
-[Unreleased]: https://github.com/bearyjd/paseo-users/compare/v0.6.2...main
+[Unreleased]: https://github.com/bearyjd/paseo-users/compare/v0.6.3...main
+[0.6.3]: https://github.com/bearyjd/paseo-users/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/bearyjd/paseo-users/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/bearyjd/paseo-users/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/bearyjd/paseo-users/compare/v0.5.2...v0.6.0

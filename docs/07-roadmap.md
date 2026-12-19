@@ -8,7 +8,7 @@ security boundaries for each approach.
 ## Available now
 
 - **Stock Paseo plugin.** The registry lists v0.5.2 (review
-  [#5583](https://github.com/getpaseo/plugins/pull/5583), 2026-12-14), supporting Paseo `>=0.17.4 <0.22.0` (the next release raises the bound to `<0.23.0`). It adds
+  [#5583](https://github.com/getpaseo/plugins/pull/5583), 2026-12-14), supporting Paseo `>=0.17.4 <0.22.0`; v0.6.3 raises the bound to `<0.23.0` for Paseo 0.22. It adds
   signed changes. Signed password rotation for shared people is released in v0.6.0 (tagged 2026-12-18). A registry review of v0.6.1 is open ([#6371](https://github.com/getpaseo/plugins/pull/6371)); v0.6.2 fixes the People screen on hosts where `/home` is a symlink.
   Settings → Plugins → Paseo Users shows the people in the default CLI configuration, their mode and configured port,
   [service diagnostics](16-admin-ui-plan.md) for shared daemons (state and differences from the CLI plan), and two
