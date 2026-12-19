@@ -4,6 +4,10 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+### Changed
+
+- Supports Paseo 0.22.0: `requirements.paseo` is now `>=0.17.4 <0.23.0`. On 2026-12-19 the full probe suite (19 tests, including the plugin-load and password-restart probes) passed against the Paseo 0.22.0 CLI with the bound widened, and the People screen rendered in the 0.22.0 web app with synthetic people. Not tried: the 0.22.0 Android or desktop app.
+
 ## [0.6.2] - 2026-12-18
 
 > Pre-release. The plugin enforces nothing on a stock Paseo daemon (`enforcement: "none"`). Shared mode is not a security boundary.

@@ -9,6 +9,6 @@
     "assets/people-phone.png"
   ],
   "requirements": {
-    "paseo": ">=0.17.4 <0.22.0"
+    "paseo": ">=0.17.4 <0.23.0"
   }
 }

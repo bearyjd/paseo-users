@@ -133,6 +133,7 @@ Expect the registry to review file access and subprocess code. Service managemen
 
 ## 5. Not verified
 
+- Paseo 0.22.0 (2026-12-19): the probe suite passed against the 0.22.0 CLI with the supported range widened in a scratch copy, and the People screen, hostnames and add-person sections and the password check rendered in the 0.22.0 web app with synthetic people. The 0.22.0 Android and desktop apps were not tried.
 - Native mobile rendering is partly verified. On 2026-12-12 v0.4.1 ran in the Android app (a Pixel 10 Pro Fold, dark
   theme) against a Paseo 0.21.1 daemon with two synthetic people. The People list, the hostnames preview and the
   add-person preview rendered and fit the screen. Copy put the whole `paseo-users hostnames ...` command on the
