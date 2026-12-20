@@ -78,8 +78,8 @@ export async function readServiceTarget(
   let fileIdentity = "absent";
   if (files) {
     try {
-      const password = await readPasswordState(files);
-      if (password.ready) fileIdentity = password.token;
+      const identity = await readPasswordState(files);
+      if (identity.ready) fileIdentity = identity.token;
     } catch {
       return { state: "unsupported", reason: "files-unexpected" };
     }
