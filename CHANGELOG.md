@@ -16,6 +16,10 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 - Queue and claim for those requests (`server/people/service-queue.ts`): one pending
   request per person, claimed once by advancing the generation in the same write.
   It runs nothing and nothing calls it yet, so no behavior changes.
+- A read-only preview of a restart or revoke request (`server/people/service-preview.ts`,
+  `service-target.ts`), and `paseo-users sign restart|revoke <person> ...` to sign
+  it on your own machine. No RPC or screen uses the preview yet, so nothing in the
+  People screen changes.
 
 ### Documentation
 

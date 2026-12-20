@@ -113,8 +113,8 @@ export function unitStateFingerprint(state: TargetState): string {
   return createHash("sha256").update(`${text}\n`).digest("hex");
 }
 
-/** Reads the target's live fingerprint for a person, or undefined when it cannot be checked. Runs under the configuration lock. */
-export type ReadTargetState = (person: string) => Promise<string | undefined>;
+/** Reads the target's live fingerprint for a person at the request's generation, or undefined when it cannot be checked. Runs under the configuration lock, after the generation has been checked. */
+export type ReadTargetState = (person: string, generation: number) => Promise<string | undefined>;
 
 const invalid = (issue: string): never => {
   throw new ConfirmRefused("invalid", "the request is not valid", [issue]);
@@ -173,7 +173,7 @@ export async function checkServiceRequestLocked(
   const person = parseConfig(config.raw).people.find((p) => p.name === request.person);
   if (!person) return invalid("no such person");
   if (person.isolation !== DEFAULT_ISOLATION || person.install !== undefined) return invalid("only a plain shared person can be requested");
-  const live = await readTarget(request.person);
+  const live = await readTarget(request.person, request.generation);
   if (live === undefined) return invalid("the target cannot be checked");
   if (live !== request.state) throw new ConfirmRefused("stale", "the target changed since the preview");
 }

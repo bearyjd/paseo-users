@@ -119,6 +119,30 @@ not at the moment of replacing (a signed revoke would otherwise be stale at once
 `listServiceRequests` returns an empty list for a damaged state, so a screen must
 read damage separately. A crash during the write itself was not tested.
 
+**Built (preview and sign command, no RPC yet):** three modules and one CLI change.
+
+- `server/people/service-target.ts` reads the live target for a plain shared person:
+  one bounded `systemctl --user show` (the read-only query the service diagnostics
+  already make), one `lstat` of the unit file and the T28 identity of the password
+  files. It accepts only the unit this plugin installed (loaded, at the expected
+  path, no drop-ins, no pending reload) and refuses a restart of a service that is
+  not running. It starts and changes nothing.
+- `server/people/service-preview.ts` returns what a request would be, with the
+  command to sign it. It writes nothing on the host. The one thing it may write is
+  `request-state.json` (a random installation ID, no counters) the first time it is
+  needed, because a request names that ID.
+- `server/people/service-sign.ts` and `paseo-users sign restart|revoke <person> ...`
+  show the request in words, ask, and print the signature. The words say it only
+  records the request.
+
+Verified by `test/ctl/service-preview.test.ts` with a fake `systemctl` query: the
+fingerprint follows the unit's time, state, the generation and the password files,
+each unit refusal has its own reason, the preview issues only `show`, and a request
+goes from preview through the real CLI signing to queue and claim. **Unverified on a
+real host:** the actual `systemctl --user show` output for a person's unit, and
+whether the unit file's modification time stays stable between a request and its
+claim. No RPC, screen button or terminal consumer exists yet.
+
 ## Failure and replay (unverified)
 
 - Restart may leave both configuration and password files unchanged. A random
