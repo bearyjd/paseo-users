@@ -133,6 +133,15 @@ verified behavior. Nothing here is implemented or tested.
    or reused. A missing or damaged ID or counter refuses the request; it never
    restarts from a known value. A restored backup or a removed-and-re-added
    person therefore refuses old signatures and needs a fresh one.
+   **Built (foundation only):** `server/people/request-state.ts` keeps the ID and
+   counters in `request-state.json` beside the configuration (0600, at most 64 KiB,
+   one link, your user). It is verified by `test/ctl/request-state.test.ts`: it
+   creates the ID once, advances a counter one step under the configuration lock
+   with the new value on disk before returning, lets exactly one of several
+   simultaneous claims win, never resets a counter when a person is removed and
+   added again, and refuses and leaves in place a damaged, unsafe, symlinked or
+   oversized file. Nothing signs, reads or acts on it yet, no RPC uses it and the
+   CLI does not advance it yet. A crash during the write was not tested.
 4. **Identity, evidence and CLI coordination.** Bind to the unit's fragment path
    and modification time and its active state, not to a process ID, which changes
    on every restart. The CLI takes the same configuration lock and advances the
