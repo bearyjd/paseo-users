@@ -138,28 +138,42 @@ export async function checkServiceRequestAtLock(
 ): Promise<void> {
   const path = resolve(configPath);
   try {
-    await withConfigLock(path, async () => {
-      checkServiceRequest(request);
-      const config = await readConfigSnapshot(path);
-      if (config.revision !== request.revision) throw new ConfirmRefused("stale", "the configuration changed since the preview: review it again");
-      verifyServiceRequest(config.raw.operatorKey, request, signature, now);
-      const stored = await readRequestState(path);
-      if (stored.state !== "ready") return invalid("the request state is missing or damaged");
-      if (stored.value.installationId !== request.installationId) throw new ConfirmRefused("stale", "the request is for another installation");
-      const current = Object.hasOwn(stored.value.generations, request.person) ? (stored.value.generations[request.person] as number) : 0;
-      if (current !== request.generation) throw new ConfirmRefused("stale", "the request is for an earlier generation");
-      const person = parseConfig(config.raw).people.find((p) => p.name === request.person);
-      if (!person) return invalid("no such person");
-      if (person.isolation !== DEFAULT_ISOLATION || person.install !== undefined) return invalid("only a plain shared person can be requested");
-      const live = await readTarget(request.person);
-      if (live === undefined) return invalid("the target cannot be checked");
-      if (live !== request.state) throw new ConfirmRefused("stale", "the target changed since the preview");
-    });
+    await withConfigLock(path, () => checkServiceRequestLocked(path, request, signature, now, readTarget));
   } catch (error) {
-    if (error instanceof ConfirmRefused) throw error;
-    if (error instanceof SignatureError) throw new ConfirmRefused(error.code, error.message);
-    if (error instanceof ConfigError) throw new ConfirmRefused("invalid", "the request is not valid", error.issues.slice(0, 10).map((i) => i.slice(0, 400)));
-    if (error instanceof UsageError) throw new ConfirmRefused("invalid", "the request is not valid", [error.message.slice(0, 400)]);
-    throw error;
+    throw asRefusal(error);
   }
+}
+
+/** Map anything a check can throw to a named refusal; an error that is not a refusal is passed on unchanged. */
+export function asRefusal(error: unknown): unknown {
+  if (error instanceof ConfirmRefused) return error;
+  if (error instanceof SignatureError) return new ConfirmRefused(error.code, error.message);
+  if (error instanceof ConfigError) return new ConfirmRefused("invalid", "the request is not valid", error.issues.slice(0, 10).map((i) => i.slice(0, 400)));
+  if (error instanceof UsageError) return new ConfirmRefused("invalid", "the request is not valid", [error.message.slice(0, 400)]);
+  return error;
+}
+
+/** The checks of `checkServiceRequestAtLock` for a caller that already holds the configuration lock. Throws the raw error; wrap with `asRefusal`. */
+export async function checkServiceRequestLocked(
+  path: string,
+  request: ServiceRequest,
+  signature: string,
+  now: number,
+  readTarget: ReadTargetState,
+): Promise<void> {
+  checkServiceRequest(request);
+  const config = await readConfigSnapshot(path);
+  if (config.revision !== request.revision) throw new ConfirmRefused("stale", "the configuration changed since the preview: review it again");
+  verifyServiceRequest(config.raw.operatorKey, request, signature, now);
+  const stored = await readRequestState(path);
+  if (stored.state !== "ready") return invalid("the request state is missing or damaged");
+  if (stored.value.installationId !== request.installationId) throw new ConfirmRefused("stale", "the request is for another installation");
+  const current = Object.hasOwn(stored.value.generations, request.person) ? (stored.value.generations[request.person] as number) : 0;
+  if (current !== request.generation) throw new ConfirmRefused("stale", "the request is for an earlier generation");
+  const person = parseConfig(config.raw).people.find((p) => p.name === request.person);
+  if (!person) return invalid("no such person");
+  if (person.isolation !== DEFAULT_ISOLATION || person.install !== undefined) return invalid("only a plain shared person can be requested");
+  const live = await readTarget(request.person);
+  if (live === undefined) return invalid("the target cannot be checked");
+  if (live !== request.state) throw new ConfirmRefused("stale", "the target changed since the preview");
 }

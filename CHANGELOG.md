@@ -13,6 +13,9 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 - The signed message and its check for those requests
   (`server/people/service-request.ts`), with its own prefix so it cannot be swapped
   with a People change signature. Nothing calls it yet, so no behavior changes.
+- Queue and claim for those requests (`server/people/service-queue.ts`): one pending
+  request per person, claimed once by advancing the generation in the same write.
+  It runs nothing and nothing calls it yet, so no behavior changes.
 
 ### Documentation
 

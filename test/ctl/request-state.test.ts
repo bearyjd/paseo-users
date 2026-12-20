@@ -20,7 +20,7 @@ const setup = async () => {
 };
 const cleanup = (home: string) => rm(home, { recursive: true, force: true });
 
-it("creates the state once as a 0600 file with a random installation ID, no counters and no other fields", async () => {
+it("creates the state once as a 0600 file with a random installation ID, no counters, no pending requests and no other fields", async () => {
   const { home, configPath, file } = await setup();
   try {
     expect(await readRequestState(configPath)).toEqual({ state: "missing" });
@@ -30,7 +30,7 @@ it("creates the state once as a 0600 file with a random installation ID, no coun
     const handle = await open(file, "r");
     try {
       expect((await handle.stat()).mode & 0o777).toBe(0o600);
-      expect(Object.keys(JSON.parse(await handle.readFile({ encoding: "utf8" }))).sort()).toEqual(["generations", "installationId", "version"]);
+      expect(Object.keys(JSON.parse(await handle.readFile({ encoding: "utf8" }))).sort()).toEqual(["generations", "installationId", "pending", "version"]);
     } finally {
       await handle.close();
     }
