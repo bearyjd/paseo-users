@@ -16,6 +16,8 @@ import { isSameUser, refuseMovedPorts, resolvedPorts, withSandboxedPerson, withS
 import { withHostnames } from "../../server/people/hostname-change.js";
 import { generateOperatorKey, isPublicKey, publicKeyOf, signRequest } from "../../server/people/operator-signature.js";
 import { describeRequest, parseSignArgs } from "../../server/people/sign-command.js";
+import { describeServiceRequest, isServiceAction, parseServiceSignArgs } from "../../server/people/service-sign.js";
+import { signServiceRequest } from "../../server/people/service-request.js";
 import { defaultConfigPath, ensurePrivateDir, readConfigSnapshot, readRawConfig, stateDir, UsageError, withConfigLock, writeRawConfig, type HostEnv } from "../../server/people/store.js";
 
 /** Read-only command runner that captures stdout. Used by `list` only. */
@@ -786,7 +788,7 @@ async function cmdOperatorKey(args: string[], io: CliIo): Promise<number> {
 }
 
 /**
- * `sign <hostnames|add-shared|password-rotate|password-rollback|password-keep> <name> ... [--key <file>] [--yes]`: sign a change the People screen previewed. Run on YOUR
+ * `sign <hostnames|add-shared|password-rotate|password-rollback|password-keep|restart|revoke> <name> ... [--key <file>] [--yes]`: sign a change the People screen previewed. Run on YOUR
  * machine. It shows the change in words, asks, then prints the signature to paste into the screen.
  */
 async function cmdSign(args: string[], io: CliIo): Promise<number> {
@@ -802,7 +804,8 @@ async function cmdSign(args: string[], io: CliIo): Promise<number> {
     } else if (a === "--yes") yes = true;
     else rest.push(a);
   }
-  const request = parseSignArgs(rest);
+  const service = isServiceAction(rest[0]);
+  const request = service ? parseServiceSignArgs(rest) : parseSignArgs(rest);
   const now = Math.floor(Date.now() / 1000);
   if (request.expires <= now) throw new UsageError("this request has expired: preview the change again in the People screen");
   const path = resolve(keyFile ?? operatorKeyPath(io));
@@ -824,13 +827,13 @@ async function cmdSign(args: string[], io: CliIo): Promise<number> {
   } catch {
     throw new UsageError(`${path} is not an Ed25519 private key`);
   }
-  io.stdout(`You are about to approve:\n${describeRequest(request).map((l) => `  ${l}`).join("\n")}\nKey: ${publicKey.slice(0, 16)}…\n`);
+  io.stdout(`You are about to approve:\n${("installationId" in request ? describeServiceRequest(request) : describeRequest(request)).map((l) => `  ${l}`).join("\n")}\nKey: ${publicKey.slice(0, 16)}…\n`);
   if (!yes) {
     io.stdout("Type yes to sign: ");
     const answer = await io.readLine?.();
     if (answer === undefined || answer.trim().toLowerCase() !== "yes") throw new UsageError("not signed");
   }
-  io.stdout(`Signature (paste it into the People screen):\n${signRequest(pem, request)}\n`);
+  io.stdout(`Signature (paste it into the People screen):\n${"installationId" in request ? signServiceRequest(pem, request) : signRequest(pem, request)}\n`);
   return 0;
 }
 
