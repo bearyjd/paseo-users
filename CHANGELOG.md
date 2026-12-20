@@ -4,6 +4,13 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+### Added
+
+- Replay state for the planned signed restart and revoke requests
+  (`server/people/request-state.ts`): a random installation ID and a counter per
+  person that never resets, fails closed on a damaged file. Nothing uses it yet, so
+  no behavior changes.
+
 ### Documentation
 
 - Added a [design for signed restart and revoke requests](docs/19-signed-restart-revoke.md)
