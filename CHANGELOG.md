@@ -8,6 +8,8 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 - Added a [design for signed restart and revoke requests](docs/19-signed-restart-revoke.md)
   and [threat T30](docs/04-threat-model.md). Neither request is implemented.
+- Recorded that the probe suite passes against Paseo 0.22.1. The supported range
+  (`<0.23.0`) is unchanged.
 
 ## [0.7.0] - 2026-12-19
 
