@@ -68,6 +68,18 @@ Refuse if you cannot verify the target, if the unit differs from the plan,
 has drop-ins or needs a reload, or if password recovery is pending. Refuse
 a restart of an inactive service.
 
+**Built (message and check only):** `server/people/service-request.ts` builds the
+message above with its own prefix (`paseo-users service request v1`), signs and
+verifies it, computes the state fingerprint from validated values, and checks a
+request under the configuration lock (`checkServiceRequestAtLock`). The check
+changes nothing and queues nothing. It verifies the revision, then the signature,
+then the installation, generation, person, mode and live state, so an unsigned
+caller learns nothing about the installation or generation. It is verified by
+`test/ctl/service-request.test.ts` (each field is bound by the signature; a People
+change signature cannot be swapped in either direction). Nothing calls it: no RPC,
+no queue, no claim, and nothing reads a real service. The fingerprint's inputs
+(unit path, modification time, state) are still to be probed on a real host.
+
 ## From signature to terminal (unverified)
 
 1. **Queue once.** Under the CLI configuration lock, read the current key and

@@ -128,6 +128,11 @@ export function verifyRequest(publicKeyHex: string | undefined, request: SignReq
   const message = signingMessage(request);
   if (request.expires <= now) throw new SignatureError("expired", "the signature request has expired");
   if (request.expires > now + MAX_LIFETIME_SECONDS) throw new SignatureError("malformed", "the request expires too far ahead");
+  verifyBytes(publicKeyHex, message, signatureHex);
+}
+
+/** Check an Ed25519 signature over exact bytes. Throws SignatureError("bad-signature") unless it matches; never anything else. */
+export function verifyBytes(publicKeyHex: string, message: Buffer, signatureHex: string): void {
   if (!SIGNATURE_HEX.test(signatureHex)) throw new SignatureError("bad-signature", "the signature is not 64 bytes of lower-case hex");
   let ok = false;
   try {
@@ -137,6 +142,9 @@ export function verifyRequest(publicKeyHex: string | undefined, request: SignReq
   }
   if (!ok) throw new SignatureError("bad-signature", "the signature does not match");
 }
+
+/** Sign exact bytes with the operator's private key PEM. Returns 64 bytes as 128 hex characters. */
+export const signBytes = (privateKeyPem: string, message: Buffer): string => sign(null, message, createPrivateKey(privateKeyPem)).toString("hex");
 
 /** A fresh nonce for a signature request. */
 export const newNonce = (): string => randomBytes(16).toString("hex");
@@ -159,5 +167,5 @@ export function publicKeyOf(privateKeyPem: string): string {
 
 /** Sign a request with the operator's private key PEM. Returns 64 bytes as 128 hex characters. */
 export function signRequest(privateKeyPem: string, request: SignRequest): string {
-  return sign(null, signingMessage(request), createPrivateKey(privateKeyPem)).toString("hex");
+  return signBytes(privateKeyPem, signingMessage(request));
 }
