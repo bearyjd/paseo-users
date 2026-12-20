@@ -1,4 +1,4 @@
-import { chmod, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { chmod, open, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { expect, it } from "vitest";
 import {
@@ -27,10 +27,15 @@ it("creates the state once as a 0600 file with a random installation ID, no coun
     const first = await ensureRequestState(configPath);
     expect(first.installationId).toMatch(/^[0-9a-f]{32}$/);
     expect(first.generations).toEqual({});
-    expect((await stat(file)).mode & 0o777).toBe(0o600);
-    expect(Object.keys(JSON.parse(await readFile(file, "utf8"))).sort()).toEqual(["generations", "installationId", "version"]);
+    const handle = await open(file, "r");
+    try {
+      expect((await handle.stat()).mode & 0o777).toBe(0o600);
+      expect(Object.keys(JSON.parse(await handle.readFile({ encoding: "utf8" }))).sort()).toEqual(["generations", "installationId", "version"]);
+    } finally {
+      await handle.close();
+    }
     expect((await ensureRequestState(configPath)).installationId).toBe(first.installationId);
-    expect(await readdir(dirname(file))).not.toContain(expect.stringMatching(/\.tmp$/));
+    expect((await readdir(dirname(file))).filter((n) => n.endsWith(".tmp"))).toEqual([]);
   } finally {
     await cleanup(home);
   }
