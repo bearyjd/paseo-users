@@ -103,6 +103,22 @@ no queue, no claim, and nothing reads a real service. The fingerprint's inputs
    Keep conflicting work blocked until you know the outcome. If the target
    changes before execution, stop and request a new preview.
 
+**Built (queue and claim, no execution):** `server/people/service-queue.ts` keeps
+one pending request per person in `request-state.json`, so a claim and the
+generation advance are one atomic replacement. It queues a verified request, claims
+it (every check repeated against live state, then the signature is dropped, the
+request is marked in progress and the generation advances), discards a queued
+request (advancing the generation) and clears a claimed one after you have checked
+the result. It is verified by `test/ctl/service-queue.test.ts`: a claim works once
+even with simultaneous callers, a used or discarded signature is refused as a
+replay, and a request left in progress (a simulated crash) blocks new ones until
+you clear it. It runs nothing and nothing calls it: no RPC, no CLI, no consumer.
+One clarification of decision 2: a revoke replaces a restart that is only queued,
+and the generation moves past the restart when the revoke is claimed or discarded,
+not at the moment of replacing (a signed revoke would otherwise be stale at once).
+`listServiceRequests` returns an empty list for a damaged state, so a screen must
+read damage separately. A crash during the write itself was not tested.
+
 ## Failure and replay (unverified)
 
 - Restart may leave both configuration and password files unchanged. A random

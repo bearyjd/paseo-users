@@ -6,7 +6,9 @@ import { z } from "zod";
 import { UsageError, withConfigLock } from "./store.js";
 
 /**
- * The replay state for signed restart and revoke requests (design: docs/19). Nothing signs or acts on it yet.
+ * The replay state, and the one pending request per person, for signed restart and revoke requests (design: docs/19).
+ * Nothing calls it from an RPC yet. The queue and claim steps are in `service-queue.ts`; they share this one file so that
+ * claiming a request and advancing its generation are one atomic replacement.
  *
  * It holds one random installation ID, made once, and one counter per person (the request generation). A signed request
  * would carry both, so a request made for another installation, or for an earlier generation, is refused. Counters only
@@ -39,11 +41,31 @@ export class RequestStateError extends UsageError {
   }
 }
 
+const HEX64 = /^[0-9a-f]{64}$/;
+
+/** A verified request waiting to be claimed (`queued`, with its signature) or claimed and being carried out (`in-progress`, signature gone). */
+const pendingSchema = z
+  .object({
+    action: z.enum(["restart", "revoke"]),
+    status: z.enum(["queued", "in-progress"]),
+    generation: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER - 1),
+    revision: z.string().regex(HEX64),
+    state: z.string().regex(HEX64),
+    expires: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    nonce: z.string().regex(/^[0-9a-f]{32}$/),
+    signature: z.string().regex(/^[0-9a-f]{128}$/).optional(),
+  })
+  .strict()
+  .refine((p) => (p.status === "queued") === (p.signature !== undefined), "only a queued request keeps its signature");
+export type PendingRequest = z.infer<typeof pendingSchema>;
+
 const stateSchema = z
   .object({
     version: z.literal(1),
     installationId: z.string().regex(/^[0-9a-f]{32}$/),
     generations: z.record(z.string().regex(PERSON), z.number().int().min(0).max(Number.MAX_SAFE_INTEGER - 1)),
+    /** At most one per person, across both actions. */
+    pending: z.record(z.string().regex(PERSON), pendingSchema).default({}),
   })
   .strict();
 export type RequestState = z.infer<typeof stateSchema>;
@@ -56,7 +78,7 @@ export const generationOf = (state: RequestState, person: string): number =>
 
 export type RequestStateRead = { state: "ready"; value: RequestState } | { state: "missing" } | { state: "damaged" };
 
-async function readFileState(file: string): Promise<RequestStateRead> {
+export async function readFileState(file: string): Promise<RequestStateRead> {
   let handle;
   try {
     handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
@@ -70,7 +92,7 @@ async function readFileState(file: string): Promise<RequestStateRead> {
       return { state: "damaged" };
     }
     const parsed = stateSchema.safeParse(JSON.parse(await handle.readFile({ encoding: "utf8" })));
-    if (!parsed.success || Object.keys(parsed.data.generations).length > MAX_PEOPLE) return { state: "damaged" };
+    if (!parsed.success || Object.keys(parsed.data.generations).length > MAX_PEOPLE || Object.keys(parsed.data.pending).length > MAX_PEOPLE) return { state: "damaged" };
     return { state: "ready", value: parsed.data };
   } catch {
     return { state: "damaged" };
@@ -80,7 +102,7 @@ async function readFileState(file: string): Promise<RequestStateRead> {
 }
 
 /** Replace the file durably: the new bytes are on disk before the rename, and the rename is on disk before this returns. */
-async function writeState(file: string, value: RequestState): Promise<void> {
+export async function writeState(file: string, value: RequestState): Promise<void> {
   const dir = dirname(file);
   const tmp = join(dir, `.${basename(file)}-${randomUUID()}.tmp`);
   const out = await open(tmp, "wx", 0o600);
@@ -119,7 +141,7 @@ export async function ensureRequestState(configPath: string): Promise<RequestSta
     const read = await readFileState(file);
     if (read.state === "ready") return read.value;
     if (read.state === "damaged") throw new RequestStateError("damaged");
-    const value: RequestState = { version: 1, installationId: randomBytes(16).toString("hex"), generations: {} };
+    const value: RequestState = { version: 1, installationId: randomBytes(16).toString("hex"), generations: {}, pending: {} };
     await writeState(file, value);
     return value;
   });
