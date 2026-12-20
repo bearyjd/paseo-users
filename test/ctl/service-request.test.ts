@@ -19,7 +19,7 @@ const NOW = 1_800_000_000;
 const NONCE = "0123456789abcdef0123456789abcdef";
 const operator = generateOperatorKey();
 const stranger = generateOperatorKey();
-const TARGET: TargetState = { generation: 0, unitPath: "/home/x/.config/systemd/user/paseo-ann.service", unitMtimeMs: 1_700_000_000_000, activeState: "active", password: "b".repeat(64) };
+const TARGET: TargetState = { generation: 0, unitPath: "/home/x/.config/systemd/user/paseo-ann.service", unitMtimeMs: 1_700_000_000_000, activeState: "active", fileIdentity: "b".repeat(64) };
 const STATE = unitStateFingerprint(TARGET);
 const reads = () => {
   const calls: string[] = [];
@@ -50,13 +50,13 @@ describe("the target fingerprint", () => {
     expect(STATE).toMatch(/^[0-9a-f]{64}$/);
     const variants: TargetState[] = [
       { ...TARGET, generation: 1 }, { ...TARGET, unitPath: "/home/x/.config/systemd/user/paseo-bob.service" }, { ...TARGET, unitMtimeMs: TARGET.unitMtimeMs + 1 },
-      { ...TARGET, activeState: "inactive" }, { ...TARGET, password: "c".repeat(64) }, { ...TARGET, password: "absent" },
+      { ...TARGET, activeState: "inactive" }, { ...TARGET, fileIdentity: "c".repeat(64) }, { ...TARGET, fileIdentity: "absent" },
     ];
     for (const v of variants) expect(unitStateFingerprint(v)).not.toBe(STATE);
     expect(new Set(variants.map(unitStateFingerprint)).size).toBe(variants.length);
   });
   it("refuses values it does not accept", () => {
-    for (const bad of [{ unitPath: "relative.service" }, { unitPath: "/a/../b" }, { unitPath: "/a b" }, { unitMtimeMs: -1 }, { generation: 1.5 }, { password: "secret" }, { activeState: "weird" as never }]) {
+    for (const bad of [{ unitPath: "relative.service" }, { unitPath: "/a/../b" }, { unitPath: "/a b" }, { unitMtimeMs: -1 }, { generation: 1.5 }, { fileIdentity: "secret" }, { activeState: "weird" as never }]) {
       expect(() => unitStateFingerprint({ ...TARGET, ...bad })).toThrow();
     }
   });

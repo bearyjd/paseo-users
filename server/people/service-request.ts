@@ -91,15 +91,15 @@ export function verifyServiceRequest(publicKeyHex: string | undefined, request: 
   verifyBytes(publicKeyHex, message, signatureHex);
 }
 
-/** What the fingerprint is built from. Every field is a short, validated value; none is a password, a path to one, or file content. */
+/** What the fingerprint is built from. Every field is a short, validated value; none is a secret, a path to one, or file content. */
 export interface TargetState {
   generation: number;
   /** The unit's fragment path and modification time (unix milliseconds), as the service manager reports them. */
   unitPath: string;
   unitMtimeMs: number;
   activeState: "active" | "inactive" | "failed" | "activating" | "deactivating";
-  /** The T28 password-state fingerprint, or "absent". */
-  password: string;
+  /** The T28 fingerprint of the person's credential files (identity only, never content), or "absent". */
+  fileIdentity: string;
 }
 
 /** SHA-256 over a fixed encoding of the target's state. Throws SignatureError("malformed") for a value it does not accept. */
@@ -108,8 +108,8 @@ export function unitStateFingerprint(state: TargetState): string {
   if (!/^\/[A-Za-z0-9._@\/+:-]{1,512}$/.test(state.unitPath) || state.unitPath.includes("..")) malformed("unit path is not accepted");
   if (!Number.isSafeInteger(state.unitMtimeMs) || state.unitMtimeMs < 0) malformed("unit time is not a time");
   if (!["active", "inactive", "failed", "activating", "deactivating"].includes(state.activeState)) malformed("unit state is not accepted");
-  if (state.password !== "absent" && !HEX64.test(state.password)) malformed("password state is not a SHA-256 hex digest");
-  const text = ["paseo-users target state v1", `generation: ${state.generation}`, `unit: ${state.unitPath}`, `unit-mtime-ms: ${state.unitMtimeMs}`, `active: ${state.activeState}`, `password: ${state.password}`].join("\n");
+  if (state.fileIdentity !== "absent" && !HEX64.test(state.fileIdentity)) malformed("file identity is not a SHA-256 hex digest");
+  const text = ["paseo-users target state v1", `generation: ${state.generation}`, `unit: ${state.unitPath}`, `unit-mtime-ms: ${state.unitMtimeMs}`, `active: ${state.activeState}`, `files: ${state.fileIdentity}`].join("\n");
   return createHash("sha256").update(`${text}\n`).digest("hex");
 }
 
