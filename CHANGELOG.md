@@ -7,7 +7,9 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 ### Documentation
 
 - Added a [design for signed restart and revoke requests](docs/19-signed-restart-revoke.md)
-  and [threat T30](docs/04-threat-model.md). Neither request is implemented.
+  and [threat T30](docs/04-threat-model.md). Neither request is implemented. Added the owner's decisions on its four open
+  questions (terminal-only restart, plain shared people only, installation ID and
+  generation counter, unit identity and CLI lock).
 - Recorded that the probe suite passes against Paseo 0.22.1. The supported range
   (`<0.23.0`) is unchanged.
 

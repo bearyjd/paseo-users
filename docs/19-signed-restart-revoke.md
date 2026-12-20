@@ -1,7 +1,8 @@
 # 19. Signed restart and revoke requests
 
 **Design only.** The first section describes verified behavior. Everything after it
-is an unverified proposal or a question for you. Neither request is available.
+is an unverified proposal. You have decided the four open questions (see
+[Decisions](#decisions)); nothing is built or tested. Neither request is available.
 
 ## What you can do today (verified in source and tests)
 
@@ -26,7 +27,7 @@ is an unverified proposal or a question for you. Neither request is available.
 
 | Request | What you see before signing | Who acts |
 | --- | --- | --- |
-| Restart | Interrupt one running, plain shared service and load its installed settings. Sign separately, even after a password or hostname change. | You restart it from your terminal. An optional consumer under your Linux user could handle only this action if you enable it. |
+| Restart | Interrupt one running, plain shared service and load its installed settings. Sign separately, even after a password or hostname change. | You restart it from your terminal. Decided: no automatic consumer in the first version (see [Decisions](#decisions)). |
 | Revoke | Ask for the CLI revoke plan for one person. For a plain shared person, review the stop, disable and password change together. Keep the configuration and data. | You review and apply the plan in your terminal. A signature cannot supply the CLI consent flags. |
 
 Limit the queue to plain `same-user` people until you decide otherwise.
@@ -112,20 +113,41 @@ a restart of an inactive service.
   could replace the key or restore old records. This proposal targets callers
   with only daemon credentials. It offers no isolation from that agent.
 
-## Open questions for you (unverified)
+## Decisions
 
-- Should restart always wait for your terminal, or may you opt into a user
-  service that consumes it? What evidence should the screen accept as success?
-- Should revoke cover only plain shared people, or also let you sign a request
-  for terminal review of other modes? Should a new revoke cancel a pending restart
-  or require you to clear it first?
-- How should you provision a unique installation ID and generations, and
-  invalidate old approvals after restoring a backup or reusing a name?
-- Which unit and running process identifiers can you reliably check? How
-  should the consumer coordinate with CLI changes outside the lock, including
-  a later apply that could restore old staged credentials?
+You decided these on 2026-12-20, taking the recommendations. They are choices, not
+verified behavior. Nothing here is implemented or tested.
 
-Resolve these before implementation. Then test changed targets, duplicate and
-concurrent deliveries, expired requests, unsafe files, interrupted claims and
-partial revokes with synthetic people. Verify any consumer on a disposable
-host before shipping. No new request or consumer has been tested.
+1. **Restart waits for your terminal.** The first version has no consumer and no
+   path unit. The screen shows **Requested** with the command to run. Add an
+   opt-in user-level consumer later, only after the queue and claim logic are
+   proven. Until then, the "Check again" step below is a terminal tool, and the
+   path-unit idea is deferred.
+2. **Revoke covers plain shared people only.** Sandboxed, separate and Unix-account
+   people get terminal guidance and no signed request. A new revoke cancels a
+   pending restart for that person, and the cancel advances the generation, so
+   an old restart cannot bring a revoked person back up.
+3. **One installation ID and a never-reset generation.** Create a random
+   installation ID once, stored beside the key in the configuration folder, and
+   sign it with every request. Keep a per-person generation that is never reset
+   or reused. A missing or damaged ID or counter refuses the request; it never
+   restarts from a known value. A restored backup or a removed-and-re-added
+   person therefore refuses old signatures and needs a fresh one.
+4. **Identity, evidence and CLI coordination.** Bind to the unit's fragment path
+   and modification time and its active state, not to a process ID, which changes
+   on every restart. The CLI takes the same configuration lock and advances the
+   same generation whenever it revokes or restarts. Accept success only from a
+   check you run in the terminal, never from the request record.
+
+## Still to verify (unverified)
+
+- Whether `systemctl --user show` gives stable fragment path, modification time
+  and state fields for a plain shared person's unit. Probe on a disposable host.
+- What a crash after the claim leaves behind, with synthetic people.
+- That changing the CLI to take the lock and advance the generation does not break
+  existing revoke and apply behavior (`test/ctl/plan.test.ts`,
+  `test/ctl/users-cli.test.ts`).
+
+Then test changed targets, duplicate and concurrent deliveries, expired requests,
+unsafe files, interrupted claims and partial revokes with synthetic people. No new
+request has been tested.
