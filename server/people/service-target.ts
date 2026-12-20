@@ -2,7 +2,7 @@ import { lstat } from "node:fs/promises";
 import { posix } from "node:path";
 import type { Person, ResolvedConfig } from "./config.js";
 import { sharedUnitDir, unitName } from "./isolation/shared.js";
-import { passwordFilesFor, readPasswordState } from "./password-rotate.js";
+import { passwordFilesFor, readPasswordState as readCredentialFileIdentity } from "./password-rotate.js";
 import type { QuerySystemctl } from "./service-diagnostics.js";
 import type { ReadTargetState, ServiceAction, TargetState } from "./service-request.js";
 import { unitStateFingerprint } from "./service-request.js";
@@ -78,7 +78,7 @@ export async function readServiceTarget(
   let fileIdentity = "absent";
   if (files) {
     try {
-      const identity = await readPasswordState(files);
+      const identity = await readCredentialFileIdentity(files);
       if (identity.ready) fileIdentity = identity.token;
     } catch {
       return { state: "unsupported", reason: "files-unexpected" };
