@@ -10,6 +10,9 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
   (`server/people/request-state.ts`): a random installation ID and a counter per
   person that never resets, fails closed on a damaged file. Nothing uses it yet, so
   no behavior changes.
+- The signed message and its check for those requests
+  (`server/people/service-request.ts`), with its own prefix so it cannot be swapped
+  with a People change signature. Nothing calls it yet, so no behavior changes.
 
 ### Documentation
 
