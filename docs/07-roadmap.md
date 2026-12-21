@@ -32,8 +32,9 @@ security boundaries for each approach.
 
 | Stage | Daemon per person | One daemon with accounts |
 | --- | --- | --- |
+| Built | [Signed restart and revoke requests](19-signed-restart-revoke.md) for plain shared people, with terminal execution and queue history. Verified with disposable systemd, Paseo 0.22.1 RPCs, Chromium and the Linux desktop app. | Administrator sign-in on the unpublished core branch |
 | Now | Registry review of 0.7.0 (password rotation, signed-change history, Paseo 0.22, listing images). Real-host leftovers below | Paused until core changes are approved |
-| Next | [Signed restart and revoke requests](19-signed-restart-revoke.md) (design only). Probe and support new Paseo minors | App sign-in step, account screens |
+| Next | Probe and support new Paseo minors | App sign-in step, account screens |
 | Later | Rotation for separate-mode people | Per-user resource limits (R3-R7), developer accounts |
 | Exploring | Stronger operator identity | Workspace isolation, SSO, passkeys |
 

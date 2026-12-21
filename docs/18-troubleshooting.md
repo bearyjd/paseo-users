@@ -45,6 +45,16 @@ account's manager, so their state is unknown by design ([13](13-cli.md)).
 **Does signing stop an agent from changing the configuration?** No. An agent running as your Linux user can edit the file.
 Signing stops someone who only holds a daemon password ([04](04-threat-model.md)).
 
+**The service request still shows Requested.** It has been queued. On the host, list it with
+`paseo-users service-request list` and use the [matching terminal command](19-signed-restart-revoke.md#terminal-workflow).
+
+**A service request is refused during password recovery.** While a rotation backup exists, use the manual
+restart step in the [password guide](17-signed-changes-guide.md#3-rotate-a-shared-persons-password).
+After you keep the new password or roll back, preview a fresh service request.
+
+**A request stays in progress after a failure.** Check the service and credential state before clearing it with
+`paseo-users service-request clear <name> --yes`. Clearing records no execution result. See [recovery steps](19-signed-restart-revoke.md#terminal-workflow).
+
 ## Applying and removing
 
 **`apply` stopped partway.** It stops at the first failure and is not resumable. A second `apply <name>` refuses. Finish the

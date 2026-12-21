@@ -26,7 +26,7 @@ You need the plugin installed (Settings → Plugins → Paseo Users) and people 
 
 ## 2. Change something
 
-The same four steps apply to every action.
+Use these steps for hostname, add-person and password changes.
 
 1. Open Settings → Plugins → Paseo Users → People and pick the action (hostnames, add a shared person, or a password step).
 2. Press preview. Nothing changes. The screen shows now and after, and the command to sign.
@@ -61,7 +61,7 @@ to execute the request as your normal user on the host.
 ## 4. See what was done
 
 The People screen lists the last 20 signed requests under **Recent signed changes**: the action, the person, whether it
-was applied or refused (and why), and the time in UTC. A refused entry that repeats is shown once with a count, such as
+was applied, refused (and why) or queued as **Requested**, and the time in UTC. A refused entry that repeats is shown once with a count, such as
 `×3`. Use it to spot a wrong key or someone who only holds a daemon password trying changes.
 
 It is a plugin-kept file (`history.jsonl` beside the configuration, 0600, last 200 entries) with no signature, password or
@@ -76,7 +76,7 @@ treat it as a record for you, not as proof.
 - A restarted disposable daemon takes the rotated password and refuses the old one, and the reverse after a roll back (`probes/password-restart.probe.ts`).
 - The history list rendered in the Paseo 0.21.5 web app with sample entries (2026-12-19); not tried on a phone.
 - The password screen on a phone (Android, Paseo 0.21.1, 2026-12-18): Check, rotate and roll back, signed on another machine. Keep was not pressed on the phone.
-- **Not tried:** a systemd restart of a real person's service, and a real person's password file.
+- Signed restart and revoke: verified with Paseo 0.22.1 RPCs and systemd 252 in a disposable container. The request form passed in Chromium and the packaged Linux desktop app. See [verification](19-signed-restart-revoke.md#disposable-systemd-probe).
 
 ## 6. When something is refused
 
