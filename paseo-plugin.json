@@ -2,11 +2,12 @@
   "id": "paseo-users",
   "name": "Paseo Users",
   "icon": "assets/icon.png",
-  "description": "View configured people and shared service status, and apply signed configuration changes, including password rotation. It enforces no access between people.",
+  "description": "View People and shared service status, apply signed configuration changes, and queue signed restart and revoke requests.",
   "media": [
     "assets/people-settings.png",
     "assets/password-rotation.png",
-    "assets/people-phone.png"
+    "assets/people-phone.png",
+    "assets/service-request.png"
   ],
   "requirements": {
     "paseo": ">=0.17.4 <0.23.0"

@@ -216,6 +216,11 @@ failure. Use the script for review. The CLI takes a private copy of validated st
 - `unix-account`: stop and disable the unit, rotated password, `usermod -L`, `loginctl terminate-user`. The home
   directory is kept until you remove it.
 
+For a plain shared person, you can queue a signed revoke through People. Review
+`paseo-users revoke-plan <name>`, then run the matching [terminal command](19-signed-restart-revoke.md#terminal-workflow).
+It verifies the signature and target, disables and stops the unit, and rotates its credential. Keep the config entry and data
+until you decide how to remove them.
+
 To delete a revoked `unix-account` person for good, note the user id first (`id -u <acct>`), then run:
 
 1. `sudo loginctl disable-linger <acct>` (`revoke` leaves linger on).

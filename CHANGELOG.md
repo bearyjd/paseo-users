@@ -4,6 +4,10 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-21
+
+> Pre-release. The plugin enforces nothing on a stock Paseo daemon (`enforcement: "none"`). Shared mode is not a security boundary.
+
 ### Added
 
 - Signed restart and revoke requests in People settings for plain shared people. Preview reads
@@ -14,7 +18,7 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
   and clears requests. Restart, revoke and replay refusal passed through
   Paseo 0.22.1 RPCs and the CLI in a disposable systemd 252 container. The
   People form also passed at desktop and narrow widths in Chromium and
-  in the packaged Paseo 0.22.1 Linux desktop app.
+  in the packaged Paseo 0.22.1 Linux desktop app. A new listing screenshot shows a queued revoke request.
 
 ### Documentation
 

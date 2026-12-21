@@ -1,6 +1,6 @@
 # 16 — Plan: operate people from the Paseo UI
 
-The People screen shipped in v0.3.0. Shared-service diagnostics and the hostnames preview shipped in 0.4.0, signed edits in 0.5.0 and password rotation in 0.6.0. To use it, see the [guide](17-signed-changes-guide.md). More edits are planned. The State column links to evidence for
+The People screen shipped in v0.3.0. Shared-service diagnostics and the hostnames preview shipped in 0.4.0, signed edits in 0.5.0 and password rotation in 0.6.0. In 0.8.0 you can queue signed restart and revoke requests for plain shared people and run them from your terminal. To use it, see the [guide](17-signed-changes-guide.md). More edits are planned. The State column links to evidence for
 command-line fixes. The setup incidents came from one manual run.
 
 ## 1. What doing it by hand showed

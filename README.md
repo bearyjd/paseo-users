@@ -14,13 +14,14 @@ external identity provider.
 
 ## Screenshots
 
-Sample people on a disposable daemon, from the Paseo 0.20.2 web app. The host name is cropped out.
+Sample people on disposable daemons. The service request form is from the Paseo 0.22.1 web app.
 
 <p align="center">
   <img src="assets/people-settings.png" alt="The People screen listing ann, bob and cy with service status and a hostnames preview" width="49%">
   <img src="assets/password-rotation.png" alt="A pending password rotation with rollback and keep buttons" width="49%">
 </p>
 <p align="center">
+  <img src="assets/service-request.png" alt="A signed revoke request queued in People settings" width="64%">
   <img src="assets/people-phone.png" alt="The People screen on a phone" width="30%">
 </p>
 
@@ -28,11 +29,11 @@ Sample people on a disposable daemon, from the Paseo 0.20.2 web app. The host na
 
 1. **Settings → Plugins → Paseo Users → People** lists everyone in your configuration with their mode, port and, for
    shared people, the service state and any differences from the CLI plan.
-2. **Preview a change** (hostnames, add a shared person, rotate a password). Nothing changes. The screen shows now and
-   after, and the command to sign.
-3. **Sign on your own machine** with `paseo-users sign ...`, then **paste the signature** and apply. It is valid for five
-   minutes and one use.
-4. **Recent signed changes** lists what was applied or refused, newest first.
+2. **Preview a change or request** to see the target, effect and command to sign.
+3. **Sign on your own machine** with `paseo-users sign ...`, then paste the signature to apply the change or queue the request.
+   The signature is valid for five minutes and one use.
+4. **Recent signed changes** shows applied changes, refused attempts and queued requests. Run the
+   [terminal command](docs/19-signed-restart-revoke.md#terminal-workflow) to execute a queued restart or revoke.
 5. **After a password rotation** the screen offers **Keep the new password** or **Roll back**. The password is never
    shown: read it from the person's password file and restart their daemon.
 
@@ -164,7 +165,7 @@ paseo plugin add bearyjd/users
 ```
 
 It registers `users.status.get`, which reports the version, `enforcement: "none"` and the daemon capabilities that are
-still missing. Open Settings → Plugins → Paseo Users to view configured names, modes and ports and refresh after CLI changes. The People screen also shows shared service states, systemd warnings and installed unit differences. With an operator key set, it can apply hostname, add-person and password-rotation changes you sign on your own machine ([guide](docs/17-signed-changes-guide.md)). It does not give anyone access to your daemon. Plugins are
+still missing. Open Settings → Plugins → Paseo Users to view configured names, modes and ports and refresh after CLI changes. The People screen also shows shared service states, systemd warnings and installed unit differences. With an operator key set, it can apply signed hostname, add-person and password changes, and, in v0.8.0, queue signed restart and revoke requests for plain shared people ([guide](docs/17-signed-changes-guide.md)). It does not give anyone access to your daemon. Plugins are
 trusted, unsandboxed code. See [OVERVIEW.md](OVERVIEW.md).
 
 ## One daemon with accounts
@@ -200,7 +201,7 @@ Intent, not promises. No dates. Core changes need separate approval, and each st
 
 ```mermaid
 flowchart LR
-  A["Shipped<br/>daemon per person, People screen,<br/>signed changes, password rotation"] --> B["Now<br/>0.7.0 in registry review,<br/>real-host leftovers"]
+  A["Shipped<br/>daemon per person, People screen,<br/>signed changes and service requests"] --> B["Now<br/>registry review and<br/>real-host verification"]
   B --> C["Next<br/>more signable actions,<br/>probe new Paseo minors"]
   C --> D["Later<br/>one daemon with accounts,<br/>per-user limits in Paseo core"]
   D --> E["Exploring<br/>workspace isolation,<br/>SSO and passkeys"]
@@ -208,9 +209,9 @@ flowchart LR
 
 | Stage | Daemon per person (works on stock Paseo) | One daemon with accounts (needs Paseo core changes) |
 | --- | --- | --- |
-| **Shipped** | CLI for shared and separate daemons, migration, revoke. People screen with service diagnostics. Signed hostname, add-person and password changes, and a read-only list of recent signed changes | Identity kernel and administrator sign-in, shown on a disposable daemon with an unpublished core branch |
+| **Shipped** | CLI for shared and separate daemons, migration, revoke. People screen with service diagnostics. Signed hostname, add-person and password changes, plus queued [restart and revoke requests](docs/19-signed-restart-revoke.md) and history | Identity kernel and administrator sign-in, shown on a disposable daemon with an unpublished core branch |
 | **Now** | Get 0.7.0 (password rotation, signed-change history, Paseo 0.22, new listing) through registry review. Verify what is left on a real host: OpenCode login, proxy sign-in after a reboot, migration of real-use data | None. Waiting on a decision about core changes |
-| **Next** | [Signed restart and revoke requests](docs/19-signed-restart-revoke.md) (design only). Probe each new Paseo minor before raising the range | App sign-in step and account screens |
+| **Next** | Probe each new Paseo minor before raising the range | App sign-in step and account screens |
 | **Later** | Rotation for separate-mode people (needs their own account, so likely a terminal step) | Per-user limits on projects, sessions, terminals, files and agent tokens. Developer accounts depend on this |
 | **Exploring** | Stronger operator identity (needs Paseo support) | Run each workspace under its own account or container. Single sign-on, passkeys, device pairing |
 
