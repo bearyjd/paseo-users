@@ -13,7 +13,8 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
   The non-root `service-request` terminal command lists, executes, discards,
   and clears requests. Restart, revoke and replay refusal passed through
   Paseo 0.22.1 RPCs and the CLI in a disposable systemd 252 container. The
-  People form also passed at desktop and narrow widths in Chromium.
+  People form also passed at desktop and narrow widths in Chromium and
+  in the packaged Paseo 0.22.1 Linux desktop app.
 
 ### Documentation
 

@@ -218,7 +218,17 @@ replace it. The service stayed active through queueing.
 
 On a fresh profile, the Paseo onboarding and plugin approval dialogs blocked
 each other's pointer actions. Pressing Enter on the focused **Allow** button
-let the browser test proceed. Native clients were outside this verification.
+let the browser test proceed.
+
+## Linux desktop verification
+
+On 2026-12-21, the packaged [Paseo 0.22.1 Linux AppImage](https://github.com/getpaseo/paseo/releases/tag/v0.22.1)
+ran under Xvfb in a rootless container with an isolated desktop profile.
+It connected to the disposable operator daemon. Both requests passed
+through the People form with clipboard readback, signature validation,
+the **Requested** state, and refreshed history. A signed revoke replaced
+the queued restart. The test waited for native clipboard paste before
+checking the copied text. Android, iOS, macOS and Windows were outside this run.
 
 ## Failure and replay (unverified)
 
