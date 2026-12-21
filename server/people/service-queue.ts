@@ -138,21 +138,26 @@ export function consumeServiceRequest(
   return claimAtLock(configPath, person, now, readTarget, { action, run });
 }
 
-/** Invalidate approvals before a direct CLI change. The caller holds the configuration lock through the change. */
-export async function invalidateServiceApprovalsLocked(configPath: string, person: string): Promise<void> {
-  checkPerson(person);
-  const read = await readFileState(requestStatePath(configPath));
+/** Invalidate all affected approvals in one write. The caller holds the configuration lock through the change. */
+export async function invalidateServiceApprovalsLocked(configPath: string, people: readonly string[]): Promise<void> {
+  if (!people.length) return;
+  people.forEach(checkPerson);
+  const file = requestStatePath(configPath);
+  const read = await readFileState(file);
   if (read.state === "missing") return;
-  if (read.state === "damaged") return refuse("invalid", "the request state is damaged; resolve it before changing this service");
+  if (read.state === "damaged") return refuse("invalid", "the request state is damaged; resolve it before changing these services");
   const state = read.value;
-  if (pendingOf(state, person)?.status === "in-progress") {
-    return refuse("invalid", "a service request is in progress; verify its outcome and clear it first");
+  const inProgress = people.find((person) => pendingOf(state, person)?.status === "in-progress");
+  if (inProgress !== undefined) {
+    return refuse("invalid", `a service request is in progress for ${inProgress}; verify its outcome and clear it first`);
   }
-  await writeState(requestStatePath(configPath), {
-    ...state,
-    generations: { ...state.generations, [person]: generationOf(state, person) + 1 },
-    pending: withoutPending(state, person),
-  });
+  const generations = { ...state.generations };
+  const pending = { ...state.pending };
+  for (const person of people) {
+    generations[person] = generationOf(state, person) + 1;
+    delete pending[person];
+  }
+  await writeState(file, { ...state, generations, pending });
 }
 
 /** Remove a request that is still only queued, and advance the generation so its signature can never be used. */

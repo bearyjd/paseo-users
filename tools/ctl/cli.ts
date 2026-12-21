@@ -426,7 +426,9 @@ function failureState(plan: Plan, out: string, failedId: string | undefined, exe
   return lines.join("");
 }
 
-async function runApply(plan: Plan, out: string, io: CliIo, only?: (id: string) => boolean): Promise<number> {
+async function runApply(
+  plan: Plan, out: string, io: CliIo, only?: (id: string) => boolean, beforeExecute?: () => Promise<void>,
+): Promise<number> {
   const isRoot = (io.isRoot ?? (() => process.getuid?.() === 0))();
   const privileged = plan.steps.filter((s) => s.privileged && (s.migrationHome || stepArgv(s)) && (!only || only(s.id)));
   if (isRoot) {
@@ -434,7 +436,7 @@ async function runApply(plan: Plan, out: string, io: CliIo, only?: (id: string) 
   } else if (privileged.length > 0) {
     io.stderr(`${privileged.length} privileged step(s) need root and will NOT run now; run apply again as root for them.\n`);
   }
-  const result = await applyPlan(plan, out, io.runner ?? spawnRunner, { isRoot, ...(only ? { only } : {}) });
+  const result = await applyPlan(plan, out, io.runner ?? spawnRunner, { isRoot, only, beforeExecute });
   for (const id of result.executed) io.stdout(`ok     ${id}\n`);
   for (const s of result.skipped) io.stdout(`skip   ${s.id} (${s.reason})\n`);
   if (!result.ok) {
@@ -1073,6 +1075,14 @@ async function cmdRevokePlan(args: string[], io: CliIo): Promise<number> {
   return 0;
 }
 
+function invalidatePlainSharedApprovals(configPath: string, config: ResolvedConfig, io: CliIo, only?: string): Promise<void> {
+  if ((io.isRoot ?? (() => process.getuid?.() === 0))()) return Promise.resolve();
+  const affected = config.people
+    .filter((person) => person.isolation === "same-user" && person.install === undefined && (only === undefined || person.name === only))
+    .map((person) => person.name);
+  return invalidateServiceApprovalsLocked(configPath, affected);
+}
+
 async function cmdApply(args: string[], io: CliIo): Promise<number> {
   const p = parseFlags(args, ["--out", "--config"], APPLY_FLAGS);
   // A trailing name is never ignored: `plan <config> <name>` is scoped, so `apply <config> <name>` must not widen to the
@@ -1093,7 +1103,14 @@ async function cmdApply(args: string[], io: CliIo): Promise<number> {
     // Older form: the whole plan, into an explicit --out.
     const out = p.value("--out");
     if (!out) throw new UsageError("--out <dir> required");
-    return runApply(planHost(parseConfig(await loadFile(a))), out, io);
+    const path = await realpath(a).catch((error: NodeJS.ErrnoException) => {
+      throw new UsageError(`cannot read ${a}: ${error.code ?? "error"}`);
+    });
+    return withConfigLock(path, async () => {
+      const config = parseConfig(await loadFile(path));
+      const plan = planHost(config);
+      return runApply(plan, out, io, undefined, () => invalidatePlainSharedApprovals(path, config, io));
+    });
   }
   const store = storeFor(io, p);
   return withConfigLock(store.file, async () => {
@@ -1115,11 +1132,7 @@ async function cmdApply(args: string[], io: CliIo): Promise<number> {
       io.stderr(`refusing: ${rendered === undefined ? "nothing was rendered yet" : "the rendered plan was out of date"}. It is rendered now. Read ${r.outDir}/apply.sh, then run this command again.\n`);
       return 2;
     }
-    const person = config.people.find((entry) => entry.name === name);
-    if (person?.isolation === "same-user" && person.install === undefined && !(io.isRoot ?? (() => process.getuid?.() === 0))()) {
-      await invalidateServiceApprovalsLocked(store.file, name);
-    }
-    return runApply(plan, out, io, personStepFilter(plan, name));
+    return runApply(plan, out, io, personStepFilter(plan, name), () => invalidatePlainSharedApprovals(store.file, config, io, name));
   });
 }
 
@@ -1135,7 +1148,6 @@ async function cmdRevoke(args: string[], io: CliIo): Promise<number> {
   const run = async () => {
     const config = await loadStored(store);
     const name = requirePerson(config, p.positional[0]);
-    const person = config.people.find((entry) => entry.name === name);
     const plan = planRevoke(config, name);
     const out = await outDirFor(io, p, `revoke-${name}`);
     io.stdout(summary(plan));
@@ -1145,10 +1157,7 @@ async function cmdRevoke(args: string[], io: CliIo): Promise<number> {
       io.stdout(`Nothing was applied. To apply: paseo-users revoke ${name} --apply --yes --i-understand-this-changes-the-host\n`);
       return 0;
     }
-    if (person?.isolation === "same-user" && person.install === undefined && !(io.isRoot ?? (() => process.getuid?.() === 0))()) {
-      await invalidateServiceApprovalsLocked(store.file, name);
-    }
-    return runApply(plan, out, io);
+    return runApply(plan, out, io, undefined, () => invalidatePlainSharedApprovals(store.file, config, io, name));
   };
   return wantApply ? withConfigLock(store.file, run) : run();
 }
@@ -1307,24 +1316,15 @@ async function cmdPassword(args: string[], io: CliIo): Promise<number> {
   if (wantApply && (!hasApplyFlags(p) || p.bools.has("--stdin"))) {
     throw new UsageError("stage and review the password first, then use --apply with both confirmation flags and without --stdin");
   }
-  const config = await loadStored(storeFor(io, p));
+  const store = storeFor(io, p);
+  if (wantApply) return installStagedPassword(store, p.positional[0], p.value("--out"), io);
+
+  const config = await loadStored(store);
   const name = requirePerson(config, p.positional[0]);
   const plan = planHost(config);
-  const out = wantApply
-    ? p.value("--out") ?? join(stateDir(io.env ?? {}), "render")
-    : await outDirFor(io, p, "render");
-  const secretStepId = `${name}.secret-env`;
-  const secretStep = plan.steps.find((step) => step.id === secretStepId);
+  const out = await outDirFor(io, p, "render");
+  const secretStep = plan.steps.find((step) => step.id === `${name}.secret-env`);
   if (!secretStep) throw new UsageError("no password file is configured for this person");
-  const isRoot = (io.isRoot ?? (() => process.getuid?.() === 0))();
-  if (wantApply) {
-    if ((secretStep.privileged === true) !== isRoot) {
-      throw new UsageError(secretStep.privileged ? "the account password install needs root" : "run the password install as your normal user");
-    }
-    const result = await runApply(plan, out, io, (id) => id === secretStepId);
-    if (result === 0) io.stdout("Password installed. Restart the daemon separately to load it.\n");
-    return result;
-  }
   let opts: RenderOptions;
   if (p.bools.has("--stdin")) {
     const line = await (io.readLine ?? (async () => undefined))();
@@ -1340,9 +1340,8 @@ async function cmdPassword(args: string[], io: CliIo): Promise<number> {
   const person = plan.people.find((x) => x.name === name);
   io.stdout(`${p.bools.has("--stdin") ? "Set the chosen passphrase" : "Generated a new random password"} for ${name} in ${r.outDir}/secrets/ (the host was NOT changed; the passphrase is not shown).\n`);
   io.stdout("The running daemon keeps the old password until you do these two steps:\n");
-  const configFile = storeFor(io, p).file;
   const applyArgs = ["paseo-users", "password", name, "--apply", "--yes", "--i-understand-this-changes-the-host",
-    "--config", configFile, "--out", r.outDir].map(shellQuote).join(" ");
+    "--config", store.file, "--out", r.outDir].map(shellQuote).join(" ");
   io.stdout(`  1. ${secretStep.privileged ? "as root" : "as your normal user"}: ${applyArgs}\n`);
   if (person?.isolation === "same-user") {
     io.stdout(`     (or: paseo-users apply ${name} --yes --i-understand-this-changes-the-host, which also re-runs ${name}'s other steps)\n`);
@@ -1356,6 +1355,27 @@ async function cmdPassword(args: string[], io: CliIo): Promise<number> {
   );
   io.stdout(`Read ${r.outDir}/apply.sh first; it was rendered again.\n`);
   return 0;
+}
+
+function installStagedPassword(store: Store, requestedName: string | undefined, output: string | undefined, io: CliIo): Promise<number> {
+  return withConfigLock(store.file, async () => {
+    const config = await loadStored(store);
+    const name = requirePerson(config, requestedName);
+    const plan = planHost(config);
+    const out = output ?? join(stateDir(io.env ?? {}), "render");
+    const secretStepId = `${name}.secret-env`;
+    const secretStep = plan.steps.find((step) => step.id === secretStepId);
+    if (!secretStep) throw new UsageError("no password file is configured for this person");
+
+    const isRoot = (io.isRoot ?? (() => process.getuid?.() === 0))();
+    if ((secretStep.privileged === true) !== isRoot) {
+      throw new UsageError(secretStep.privileged ? "the account password install needs root" : "run the password install as your normal user");
+    }
+    const result = await runApply(plan, out, io, (id) => id === secretStepId,
+      () => invalidatePlainSharedApprovals(store.file, config, io, name));
+    if (result === 0) io.stdout("Password installed. Restart the daemon separately to load it.\n");
+    return result;
+  });
 }
 
 export async function main(argv: string[], io: CliIo): Promise<number> {

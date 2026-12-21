@@ -169,10 +169,11 @@ To discard a queued request, run `paseo-users service-request discard <name>`.
 If a request stays in progress after an error or interruption, check the
 unit and credential state yourself before running
 `paseo-users service-request clear <name> --yes`. This records no success.
-Direct named CLI apply and revoke operations use the same lock and invalidate
-plain shared service approvals before acting. A rendered shell script,
-a legacy whole-host apply, or a direct systemctl command can bypass that
-coordination. Keep those out of the way while consuming a request.
+CLI apply, revoke and password install operations use the configuration lock
+and invalidate affected plain shared service approvals before acting.
+This includes whole-plan apply through an explicit configuration file. A
+different configuration, a rendered shell script or a direct systemctl
+command can bypass that coordination.
 
 The terminal tests use a synthetic user unit, filesystem and command runner.
 They cover consent, matching the queued action, concurrent consumption,

@@ -131,3 +131,25 @@ it("keeps a partial revoke in progress and blocks a new direct revoke", async ()
   expect((await s.run(["revoke", "ann", "--apply", ...consent])).code).toBe(2);
   expect(s.runner.calls).toHaveLength(2);
 });
+
+
+it.each(["whole-plan apply", "direct password install"])("blocks %s while a claim needs recovery", async (command) => {
+  const { s, manager } = await fixture("restart");
+  const out = join(s.root, "staged");
+  const args = command === "whole-plan apply"
+    ? ["apply", s.configFile, "--out", out, ...consent]
+    : ["password", "ann", "--apply", "--out", out, ...consent];
+  expect((await s.run(args)).code).toBe(2);
+  expect((await listServiceRequests(s.configFile))[0]?.status).toBe("queued");
+  expect((await s.run(["render", s.configFile, "--out", out])).code).toBe(0);
+  expect((await s.run(["service-request", "restart", "ann", ...consent], { query: manager })).code).toBe(1);
+
+  const result = await s.run(args);
+  expect(result.code).toBe(2);
+  expect(result.err).toContain("a service request is in progress for ann");
+  expect(s.runner.calls).toHaveLength(1);
+  expect((await listServiceRequests(s.configFile))[0]?.status).toBe("in-progress");
+
+  expect((await s.run(["service-request", "clear", "ann", "--yes"])).code).toBe(0);
+  expect((await s.run(args)).code).toBe(0);
+});
