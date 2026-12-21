@@ -107,10 +107,11 @@ describe.skipIf(!enabled)("plugin loads in a real daemon", () => {
       const password = await call("users.people.password.confirm", { person: "ann", action: "password-rotate", state: "d".repeat(64), ...signed });
       expect(password).toMatchObject({ type: "plugin.rpc.invoke.response", payload: { output: { state: "refused" } } });
       const service = { ...signed, action: "revoke", person: "ann", installationId: "d".repeat(32), generation: 0, state: "e".repeat(64) };
+      const serviceAvailability = process.platform === "linux" && (process.getuid?.() ?? 0) > 0 ? "unconfigured" : "unavailable";
       const servicePreview = await call("users.people.service.preview", { person: service.person, action: service.action });
-      expect(servicePreview).toMatchObject({ type: "plugin.rpc.invoke.response", payload: { output: { state: "unconfigured" } } });
+      expect(servicePreview).toMatchObject({ type: "plugin.rpc.invoke.response", payload: { output: { state: serviceAvailability } } });
       const serviceConfirm = await call("users.people.service.confirm", service);
-      expect(serviceConfirm).toMatchObject({ type: "plugin.rpc.invoke.response", payload: { output: { state: "refused", reason: "unconfigured" } } });
+      expect(serviceConfirm).toMatchObject({ type: "plugin.rpc.invoke.response", payload: { output: { state: "refused", reason: serviceAvailability } } });
       expect((await call("users.people.service.preview", { person: service.person, action: service.action, unit: "other.service" })).type).not.toBe("plugin.rpc.invoke.response");
       expect((await call("users.people.service.confirm", { ...service, unit: "other.service" })).type).not.toBe("plugin.rpc.invoke.response");
       expect(JSON.stringify(password)).not.toContain("operator-signature");
