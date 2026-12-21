@@ -1,10 +1,12 @@
 import { execFile, spawn } from "node:child_process";
-import { mkdir, open, readFile, realpath, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, open, readFile, realpath, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, isAbsolute, resolve } from "node:path";
 import { applyPlan, ApplyRefused, checkFreshAccountHome, readMigrationSecret, type CommandRunner } from "./apply.js";
 import { ConfigError, parseConfig, PERSON_NAME, type RawConfig, type ResolvedConfig } from "../../server/people/config.js";
 import type { Detected, Detector } from "./detect.js";
-import { sharedLayout } from "../../server/people/isolation/same-user.js";
+import { renderSharedUnit, sharedLayout } from "../../server/people/isolation/same-user.js";
+import { sharedUnitDir, unitName } from "../../server/people/isolation/shared.js";
 import { accountLayout } from "../../server/people/isolation/unix-account.js";
 import { ACCOUNT_COMMAND_PATH, transferMigrationHome } from "./migration-home.js";
 import { writeNotices } from "./notice.js";
@@ -17,10 +19,16 @@ import { withHostnames } from "../../server/people/hostname-change.js";
 import { generateOperatorKey, isPublicKey, publicKeyOf, signRequest } from "../../server/people/operator-signature.js";
 import { describeRequest, parseSignArgs } from "../../server/people/sign-command.js";
 import { describeServiceRequest, isServiceAction, parseServiceSignArgs } from "../../server/people/service-sign.js";
-import { signServiceRequest } from "../../server/people/service-request.js";
+import { consumeServiceRequest, clearServiceRequest, discardServiceRequest, invalidateServiceApprovalsLocked } from "../../server/people/service-queue.js";
+import { readRequestState, RequestStateError } from "../../server/people/request-state.js";
+import { compareInstalledUnit, type QuerySystemctl } from "../../server/people/service-diagnostics.js";
+import { readServiceTarget, type TargetRead } from "../../server/people/service-target.js";
+import { ConfirmRefused } from "../../server/people/signed-confirm.js";
+import { readSafeConfigFile } from "../../server/people/safe-config.js";
+import { signServiceRequest, type ServiceAction } from "../../server/people/service-request.js";
 import { defaultConfigPath, ensurePrivateDir, readConfigSnapshot, readRawConfig, stateDir, UsageError, withConfigLock, writeRawConfig, type HostEnv } from "../../server/people/store.js";
 
-/** Read-only command runner that captures stdout. Used by `list` only. */
+/** Read-only command runner that captures stdout. Used to inspect services. */
 export interface QueryRunner {
   query(argv: string[]): Promise<{ code: number; stdout: string }>;
 }
@@ -28,21 +36,21 @@ export interface QueryRunner {
 export interface CliIo {
   stdout(text: string): void;
   stderr(text: string): void;
-  /** Only used by `apply` and `revoke --apply`. Defaults to a real process runner, so tests must always inject a fake. */
+  /** Used by host-changing commands. Defaults to a real process runner, so tests must always inject a fake. */
   runner?: CommandRunner;
   isRoot?: () => boolean;
   /** HOME, XDG dirs and PATH, resolved by the wiring code. Nothing else in the tool reads the process environment. */
   env?: HostEnv;
   /** Used by `init` without --from. Absent means nothing is detected. */
   detector?: Detector;
-  /** Used by `list`. Absent means every state is "unknown". */
+  /** Used for read-only service checks. */
   query?: QueryRunner;
   /** Reads ONE line from stdin (passphrases never come from argv or env). Undefined at end of input. */
   readLine?: () => Promise<string | undefined>;
   version?: string;
 }
 
-const USAGE = `paseo-users (formerly paseo-ctl): plan and render one Paseo daemon per person. It never touches a running daemon.
+const USAGE = `paseo-users (formerly paseo-ctl): plan and manage one Paseo daemon per person.
 
 Setup and people (these change only the stored config, never the host):
   init [--from <config.json>] [--listen <addr>] [--port <n>] [--existing <name>:<port>]...
@@ -69,10 +77,15 @@ Setup and people (these change only the stored config, never the host):
        make the operator's signing key. Run it on YOUR machine, not the Paseo host: the private key stays there.
   operator-key [<public-key-hex> [--replace] | --clear]
        show, set or remove the public key the People screen checks signatures against (terminal only)
-  sign <hostnames|add-shared|password-rotate|password-rollback|password-keep> <name> ... [--key <file>] [--yes]
+  sign <hostnames|add-shared|password-rotate|password-rollback|password-keep|restart|revoke> <name> ... [--key <file>] [--yes]
        sign a change the People screen previewed (copy the command it shows). Run on YOUR machine; prints a signature
        to paste back into the screen.
   list [--json]                people, mode, port and whether the daemon is running (read-only)
+  service-request list
+  service-request discard <name>               discard a queued request
+  service-request clear <name> --yes           clear an in-progress request after checking the outcome
+  service-request restart|revoke <name> --yes --i-understand-this-changes-the-host
+       verify and execute a signed request for a plain shared person (non-root Linux only)
 
 Plan and render (the stored config is used; pass --config <file> to use another):
   plan [<name>] [--json]
@@ -96,7 +109,7 @@ Older form, still supported (a config file name contains "." or "/"):
   revoke-plan <config.json> <name> [--out <dir>] [--json]
   apply <config.json> --out <dir> --yes --i-understand-this-changes-the-host
 
-  help, --help, --version     --config <file> works on every command.
+  help, --help, --version     --config <file> works on planning and configuration commands.
 Exit codes: 0 ok, 1 runtime failure, 2 usage, validation or refusal.
 
 apply changes the host (files, systemd, accounts). Read <dir>/apply.sh first, then use the CLI to apply validated files.
@@ -413,7 +426,9 @@ function failureState(plan: Plan, out: string, failedId: string | undefined, exe
   return lines.join("");
 }
 
-async function runApply(plan: Plan, out: string, io: CliIo, only?: (id: string) => boolean): Promise<number> {
+async function runApply(
+  plan: Plan, out: string, io: CliIo, only?: (id: string) => boolean, beforeExecute?: () => Promise<void>,
+): Promise<number> {
   const isRoot = (io.isRoot ?? (() => process.getuid?.() === 0))();
   const privileged = plan.steps.filter((s) => s.privileged && (s.migrationHome || stepArgv(s)) && (!only || only(s.id)));
   if (isRoot) {
@@ -421,7 +436,7 @@ async function runApply(plan: Plan, out: string, io: CliIo, only?: (id: string) 
   } else if (privileged.length > 0) {
     io.stderr(`${privileged.length} privileged step(s) need root and will NOT run now; run apply again as root for them.\n`);
   }
-  const result = await applyPlan(plan, out, io.runner ?? spawnRunner, { isRoot, ...(only ? { only } : {}) });
+  const result = await applyPlan(plan, out, io.runner ?? spawnRunner, { isRoot, only, beforeExecute });
   for (const id of result.executed) io.stdout(`ok     ${id}\n`);
   for (const s of result.skipped) io.stdout(`skip   ${s.id} (${s.reason})\n`);
   if (!result.ok) {
@@ -1060,6 +1075,14 @@ async function cmdRevokePlan(args: string[], io: CliIo): Promise<number> {
   return 0;
 }
 
+function invalidatePlainSharedApprovals(configPath: string, config: ResolvedConfig, io: CliIo, only?: string): Promise<void> {
+  if ((io.isRoot ?? (() => process.getuid?.() === 0))()) return Promise.resolve();
+  const affected = config.people
+    .filter((person) => person.isolation === "same-user" && person.install === undefined && (only === undefined || person.name === only))
+    .map((person) => person.name);
+  return invalidateServiceApprovalsLocked(configPath, affected);
+}
+
 async function cmdApply(args: string[], io: CliIo): Promise<number> {
   const p = parseFlags(args, ["--out", "--config"], APPLY_FLAGS);
   // A trailing name is never ignored: `plan <config> <name>` is scoped, so `apply <config> <name>` must not widen to the
@@ -1080,27 +1103,37 @@ async function cmdApply(args: string[], io: CliIo): Promise<number> {
     // Older form: the whole plan, into an explicit --out.
     const out = p.value("--out");
     if (!out) throw new UsageError("--out <dir> required");
-    return runApply(planHost(parseConfig(await loadFile(a))), out, io);
+    const path = await realpath(a).catch((error: NodeJS.ErrnoException) => {
+      throw new UsageError(`cannot read ${a}: ${error.code ?? "error"}`);
+    });
+    return withConfigLock(path, async () => {
+      const config = parseConfig(await loadFile(path));
+      const plan = planHost(config);
+      return runApply(plan, out, io, undefined, () => invalidatePlainSharedApprovals(path, config, io));
+    });
   }
-  const config = await loadStored(storeFor(io, p));
-  const name = requirePerson(config, a);
-  const plan = planHost(config);
-  const out = await outDirFor(io, p, "render");
-  const rendered = await readFile(join(out, "plan.json"), "utf8").catch(() => undefined);
-  let current = false;
-  try {
-    current = rendered !== undefined && JSON.stringify(JSON.parse(rendered)) === JSON.stringify(plan);
-  } catch {
-    current = false;
-  }
-  if (!current) {
-    // Never apply something that was not rendered and reviewed: render now, then stop so you can read it.
-    const r = await renderHost(plan, out);
-    io.stdout(renderSummary(r));
-    io.stderr(`refusing: ${rendered === undefined ? "nothing was rendered yet" : "the rendered plan was out of date"}. It is rendered now. Read ${r.outDir}/apply.sh, then run this command again.\n`);
-    return 2;
-  }
-  return runApply(plan, out, io, personStepFilter(plan, name));
+  const store = storeFor(io, p);
+  return withConfigLock(store.file, async () => {
+    const config = await loadStored(store);
+    const name = requirePerson(config, a);
+    const plan = planHost(config);
+    const out = await outDirFor(io, p, "render");
+    const rendered = await readFile(join(out, "plan.json"), "utf8").catch(() => undefined);
+    let current = false;
+    try {
+      current = rendered !== undefined && JSON.stringify(JSON.parse(rendered)) === JSON.stringify(plan);
+    } catch {
+      current = false;
+    }
+    if (!current) {
+      // Never apply something that was not rendered and reviewed: render now, then stop so you can read it.
+      const r = await renderHost(plan, out);
+      io.stdout(renderSummary(r));
+      io.stderr(`refusing: ${rendered === undefined ? "nothing was rendered yet" : "the rendered plan was out of date"}. It is rendered now. Read ${r.outDir}/apply.sh, then run this command again.\n`);
+      return 2;
+    }
+    return runApply(plan, out, io, personStepFilter(plan, name), () => invalidatePlainSharedApprovals(store.file, config, io, name));
+  });
 }
 
 async function cmdRevoke(args: string[], io: CliIo): Promise<number> {
@@ -1111,18 +1144,120 @@ async function cmdRevoke(args: string[], io: CliIo): Promise<number> {
     return 2;
   }
   if (p.positional.length > 1) throw new UsageError("usage: revoke <name> [--apply ...]");
-  const config = await loadStored(storeFor(io, p));
-  const name = requirePerson(config, p.positional[0]);
-  const plan = planRevoke(config, name);
-  const out = await outDirFor(io, p, `revoke-${name}`);
-  io.stdout(summary(plan));
-  const r = await renderPlan(plan, out);
-  io.stdout(`Rendered to ${r.outDir} with a rotated password for ${name}. Read apply.sh there.\n`);
-  if (!wantApply) {
-    io.stdout(`Nothing was applied. To apply: paseo-users revoke ${name} --apply --yes --i-understand-this-changes-the-host\n`);
+  const store = storeFor(io, p);
+  const run = async () => {
+    const config = await loadStored(store);
+    const name = requirePerson(config, p.positional[0]);
+    const plan = planRevoke(config, name);
+    const out = await outDirFor(io, p, `revoke-${name}`);
+    io.stdout(summary(plan));
+    const r = await renderPlan(plan, out);
+    io.stdout(`Rendered to ${r.outDir} with a rotated password for ${name}. Read apply.sh there.\n`);
+    if (!wantApply) {
+      io.stdout(`Nothing was applied. To apply: paseo-users revoke ${name} --apply --yes --i-understand-this-changes-the-host\n`);
+      return 0;
+    }
+    return runApply(plan, out, io, undefined, () => invalidatePlainSharedApprovals(store.file, config, io, name));
+  };
+  return wantApply ? withConfigLock(store.file, run) : run();
+}
+
+type VerifiedTarget = Extract<TargetRead, { state: "ready" }>;
+const validInvocation = (id: string): boolean => /^[0-9a-f]{32}$/.test(id) && id !== "0".repeat(32);
+
+async function executeServiceRequest(path: string, action: ServiceAction, name: string, io: CliIo): Promise<number> {
+  const query: QuerySystemctl = async (args) => {
+    const result = await io.query?.query(["systemctl", ...args]);
+    return result?.code === 0 ? result.stdout : "";
+  };
+  let target: { config: ResolvedConfig; before: VerifiedTarget } | undefined;
+  let started = false;
+  let verified = false;
+  try {
+    await consumeServiceRequest(path, name, action, () => Math.floor(Date.now() / 1000),
+      async (personName, generation, config) => {
+        const person = config.people.find((entry) => entry.name === personName);
+        if (!person) return undefined;
+        const installed = join(sharedUnitDir(config.userHome), unitName(personName));
+        if (await compareInstalledUnit(installed, renderSharedUnit(person, config))) return undefined;
+        const before = await readServiceTarget(config, person, action, generation, query);
+        if (before.state !== "ready" || (action === "restart" && !validInvocation(before.invocationId))) return undefined;
+        target = { config, before };
+        return before.fingerprint;
+      },
+      async (claim) => {
+        started = true;
+        if (!target) return false;
+        const { config, before } = target;
+        const person = config.people.find((entry) => entry.name === claim.person);
+        if (!person) return false;
+        if (claim.action === "restart") {
+          const runner = io.runner ?? spawnRunner;
+          const result = await runner.run(["systemctl", "--user", "restart", "--", unitName(claim.person)], { cwd: "/" });
+          if (result.code !== 0) return false;
+        } else {
+          const plan = planRevoke(config, claim.person);
+          io.stdout(summary(plan));
+          const out = await mkdtemp(join(tmpdir(), "paseo-request-"));
+          try {
+            await renderPlan(plan, out);
+            if (await runApply(plan, out, io) !== 0) return false;
+          } finally {
+            await rm(out, { recursive: true, force: true });
+          }
+        }
+        const after = await readServiceTarget(config, person, claim.action, claim.generation - 1, query);
+        if (after.state !== "ready") return false;
+        verified = claim.action === "restart"
+          ? validInvocation(after.invocationId) && after.invocationId !== before.invocationId && after.fingerprint === before.fingerprint
+          : after.activeState === "inactive" && after.unitFileState === "disabled" && after.fileIdentity !== "absent" && after.fileIdentity !== before.fileIdentity;
+        return verified;
+      });
+  } catch (error) {
+    if (!started) throw error;
+    verified = false;
+  }
+  if (!verified) {
+    io.stderr(`Could not verify ${action} for ${name}. The request may remain in progress. Check the service and credential state before clearing it.\n`);
+    return 1;
+  }
+  io.stdout(`Verified ${action} for ${name}.\n`);
+  return 0;
+}
+
+async function cmdServiceRequest(args: string[], io: CliIo): Promise<number> {
+  const p = parseFlags(args, [], APPLY_FLAGS);
+  const [action, name, extra] = p.positional;
+  if (process.platform !== "linux" || (io.isRoot ?? (() => (process.getuid?.() ?? 0) === 0))()) {
+    throw new UsageError("service requests require a non-root Linux terminal on the host");
+  }
+  const path = defaultConfigPath(io.env ?? {});
+  if (action === "list" && name === undefined && !p.bools.size) {
+    if ((await readSafeConfigFile(path)).state !== "ready") throw new UsageError("the configuration is unavailable");
+    const read = await readRequestState(path);
+    if (read.state === "damaged") throw new RequestStateError(read.state);
+    const pending = read.state === "ready" ? Object.entries(read.value.pending) : [];
+    for (const [person, entry] of pending) {
+      io.stdout(`${entry.status}  ${entry.action}  ${person}  expires at ${entry.expires} (Unix seconds)\n`);
+    }
+    if (!pending.length) io.stdout("No service requests.\n");
     return 0;
   }
-  return runApply(plan, out, io);
+  if (!name || extra !== undefined || !PERSON_NAME.test(name)) throw new UsageError("usage: service-request list | restart|revoke|discard|clear <name>");
+  if ((await readSafeConfigFile(path)).state !== "ready") throw new UsageError("the configuration is unavailable");
+  if (action === "discard" && !p.bools.size) {
+    await discardServiceRequest(path, name);
+  } else if (action === "clear" && p.bools.has("--yes") && p.bools.size === 1) {
+    await clearServiceRequest(path, name);
+  } else if (action !== undefined && isServiceAction(action)) {
+    if (!hasApplyFlags(p)) throw new UsageError(REFUSAL.trim());
+    if (!io.query) throw new UsageError("service checks are unavailable");
+    return executeServiceRequest(path, action, name, io);
+  } else {
+    throw new UsageError("usage: service-request list | restart|revoke|discard|clear <name>");
+  }
+  io.stdout(`${action === "discard" ? "Discarded" : "Cleared"} the request for ${name}.\n`);
+  return 0;
 }
 
 async function cmdMigrate(args: string[], io: CliIo): Promise<number> {
@@ -1181,24 +1316,15 @@ async function cmdPassword(args: string[], io: CliIo): Promise<number> {
   if (wantApply && (!hasApplyFlags(p) || p.bools.has("--stdin"))) {
     throw new UsageError("stage and review the password first, then use --apply with both confirmation flags and without --stdin");
   }
-  const config = await loadStored(storeFor(io, p));
+  const store = storeFor(io, p);
+  if (wantApply) return installStagedPassword(store, p.positional[0], p.value("--out"), io);
+
+  const config = await loadStored(store);
   const name = requirePerson(config, p.positional[0]);
   const plan = planHost(config);
-  const out = wantApply
-    ? p.value("--out") ?? join(stateDir(io.env ?? {}), "render")
-    : await outDirFor(io, p, "render");
-  const secretStepId = `${name}.secret-env`;
-  const secretStep = plan.steps.find((step) => step.id === secretStepId);
+  const out = await outDirFor(io, p, "render");
+  const secretStep = plan.steps.find((step) => step.id === `${name}.secret-env`);
   if (!secretStep) throw new UsageError("no password file is configured for this person");
-  const isRoot = (io.isRoot ?? (() => process.getuid?.() === 0))();
-  if (wantApply) {
-    if ((secretStep.privileged === true) !== isRoot) {
-      throw new UsageError(secretStep.privileged ? "the account password install needs root" : "run the password install as your normal user");
-    }
-    const result = await runApply(plan, out, io, (id) => id === secretStepId);
-    if (result === 0) io.stdout("Password installed. Restart the daemon separately to load it.\n");
-    return result;
-  }
   let opts: RenderOptions;
   if (p.bools.has("--stdin")) {
     const line = await (io.readLine ?? (async () => undefined))();
@@ -1214,9 +1340,8 @@ async function cmdPassword(args: string[], io: CliIo): Promise<number> {
   const person = plan.people.find((x) => x.name === name);
   io.stdout(`${p.bools.has("--stdin") ? "Set the chosen passphrase" : "Generated a new random password"} for ${name} in ${r.outDir}/secrets/ (the host was NOT changed; the passphrase is not shown).\n`);
   io.stdout("The running daemon keeps the old password until you do these two steps:\n");
-  const configFile = storeFor(io, p).file;
   const applyArgs = ["paseo-users", "password", name, "--apply", "--yes", "--i-understand-this-changes-the-host",
-    "--config", configFile, "--out", r.outDir].map(shellQuote).join(" ");
+    "--config", store.file, "--out", r.outDir].map(shellQuote).join(" ");
   io.stdout(`  1. ${secretStep.privileged ? "as root" : "as your normal user"}: ${applyArgs}\n`);
   if (person?.isolation === "same-user") {
     io.stdout(`     (or: paseo-users apply ${name} --yes --i-understand-this-changes-the-host, which also re-runs ${name}'s other steps)\n`);
@@ -1230,6 +1355,27 @@ async function cmdPassword(args: string[], io: CliIo): Promise<number> {
   );
   io.stdout(`Read ${r.outDir}/apply.sh first; it was rendered again.\n`);
   return 0;
+}
+
+function installStagedPassword(store: Store, requestedName: string | undefined, output: string | undefined, io: CliIo): Promise<number> {
+  return withConfigLock(store.file, async () => {
+    const config = await loadStored(store);
+    const name = requirePerson(config, requestedName);
+    const plan = planHost(config);
+    const out = output ?? join(stateDir(io.env ?? {}), "render");
+    const secretStepId = `${name}.secret-env`;
+    const secretStep = plan.steps.find((step) => step.id === secretStepId);
+    if (!secretStep) throw new UsageError("no password file is configured for this person");
+
+    const isRoot = (io.isRoot ?? (() => process.getuid?.() === 0))();
+    if ((secretStep.privileged === true) !== isRoot) {
+      throw new UsageError(secretStep.privileged ? "the account password install needs root" : "run the password install as your normal user");
+    }
+    const result = await runApply(plan, out, io, (id) => id === secretStepId,
+      () => invalidatePlainSharedApprovals(store.file, config, io, name));
+    if (result === 0) io.stdout("Password installed. Restart the daemon separately to load it.\n");
+    return result;
+  });
 }
 
 export async function main(argv: string[], io: CliIo): Promise<number> {
@@ -1264,6 +1410,8 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
         return await cmdApply(rest, io);
       case "revoke":
         return await cmdRevoke(rest, io);
+      case "service-request":
+        return await cmdServiceRequest(rest, io);
       case "migrate":
         return await cmdMigrate(rest, io);
       case "password":
@@ -1283,7 +1431,7 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
     if (e instanceof Error) {
       io.stderr(`${e.message}\n`);
       // Refusals, validation and usage problems are 2. A file-system or process failure is a runtime failure.
-      const runtime = !(e instanceof UsageError || e instanceof ConfigError || e instanceof ApplyRefused) && typeof (e as NodeJS.ErrnoException).code === "string";
+      const runtime = !(e instanceof UsageError || e instanceof ConfigError || e instanceof ApplyRefused || e instanceof ConfirmRefused) && typeof (e as NodeJS.ErrnoException).code === "string";
       return runtime ? 1 : 2;
     }
     throw e;

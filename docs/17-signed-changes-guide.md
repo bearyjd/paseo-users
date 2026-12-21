@@ -50,6 +50,14 @@ Applies to shared people only. Separate people are not covered.
 
 Until you press Keep or Roll back, a second rotation is refused.
 
+### Request a restart or revoke
+
+In People, open **Request a restart or revoke**, select a shared person and an
+action, and press **Preview**. Copy the command and run it on your signing
+machine. Paste the signature and press **Queue request**. **Requested** means
+your approval was recorded in the queue. Use [the terminal workflow](19-signed-restart-revoke.md#terminal-workflow)
+to execute the request as your normal user on the host.
+
 ## 4. See what was done
 
 The People screen lists the last 20 signed requests under **Recent signed changes**: the action, the person, whether it

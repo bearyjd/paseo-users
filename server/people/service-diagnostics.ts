@@ -25,7 +25,7 @@ export const querySystemctl: QuerySystemctl = (args) => new Promise((resolve) =>
   });
 });
 
-async function compareInstalledUnit(path: string, rendered: string): Promise<ServiceWarning | undefined> {
+export async function compareInstalledUnit(path: string, rendered: string): Promise<ServiceWarning | undefined> {
   const expected = Buffer.from(rendered);
   if (expected.length > MAX_UNIT_BYTES || path.split("/").includes(".paseo")) return "unit-unverified";
   try {

@@ -1,14 +1,22 @@
 # 19. Signed restart and revoke requests
 
-**Design only.** The first section describes verified behavior. Everything after it
-is an unverified proposal. You have decided the four open questions (see
-[Decisions](#decisions)); nothing is built or tested. Neither request is available.
+You can preview and queue signed restart and revoke requests from the People
+screen. It shows queued requests as **Requested**. Use the
+[terminal workflow](#terminal-workflow) to execute and verify them. The
+[disposable probes](#disposable-systemd-probe) verified both actions against
+systemd 252, including an end-to-end run through the Paseo 0.22.1 RPC transport.
 
 ## What you can do today (verified in source and tests)
 
 - People accepts signed changes for hostnames, adding a shared person and password
-  actions. It has no restart or revoke handler. Service diagnostics inspect units
-  without changing them (`index.server.ts`, `server/people/service-diagnostics.ts`).
+  actions. The service preview and confirm RPCs
+  (`users.people.service.preview` and `users.people.service.confirm`) inspect the
+  target and queue a signed restart or revoke request. They require
+  `daemon.manage` through Paseo and are available to a non-root Linux daemon.
+  Preview may initialize replay state. Confirm rechecks the signature and live
+  target under the configuration lock before returning `queued`. The RPCs
+  cannot execute either action. See `index.server.ts`,
+  `server/people/service-confirm.ts` and `test/ctl/service-preview.test.ts`.
 - T26 checks your Ed25519 signature against the key read under the configuration
   lock. T28 also checks the identity of the password file and backup because
   rotation leaves the configuration alone. See `server/people/signed-confirm.ts`,
@@ -35,11 +43,9 @@ For sandboxed people, other accounts and separate installs, show terminal
 guidance only. Keep accounts, system services, installs and all root work in
 your terminal. Never let a privileged process act on a user-writable request.
 
-The plugin could preview, verify, queue and report a request. It would run no
-new command, change no service or password and remove no person. A preview
-would report `enforcement: "none"`. Only a verified request saved to the queue could report
-`enforcement: "operator-signature"`. Show **Requested** until you have separate
-evidence of execution. Do not promise that revoke ends every session, stops
+Preview reports `enforcement: "none"`. A verified request saved to the queue reports
+`enforcement: "operator-signature"`. History shows **Requested** for a queued
+request. Execution and its verification are separate steps. Do not promise that revoke ends every session, stops
 every process or undoes access to shared files.
 
 ## What you would sign (unverified)
@@ -76,16 +82,17 @@ changes nothing and queues nothing. It verifies the revision, then the signature
 then the installation, generation, person, mode and live state, so an unsigned
 caller learns nothing about the installation or generation. It is verified by
 `test/ctl/service-request.test.ts` (each field is bound by the signature; a People
-change signature cannot be swapped in either direction). Nothing calls it: no RPC,
-no queue, no claim, and nothing reads a real service. The fingerprint's inputs
-(unit path, modification time, state) are still to be probed on a real host.
+change signature cannot be swapped in either direction). Queue and claim reuse
+the check. The [disposable systemd probe](#disposable-systemd-probe) verified the
+unit path, modification time and active state used by that check.
 
 ## From signature to terminal (unverified)
 
 1. **Queue once.** Under the CLI configuration lock, read the current key and
    configuration together. Verify the signature, revision, expiry and freshly
    computed fingerprint. Allow one pending request per person across both
-   actions. Reject new requests while one is pending or in progress.
+   actions. A revoke can replace a queued restart. An in-progress request
+   blocks both actions.
 2. **Keep the original signed request private.** One option is a bounded record
    per person in the owner-only configuration folder. Store the generation and
    pending signed fields together, including the signature. Use a regular,
@@ -112,14 +119,14 @@ request (advancing the generation) and clears a claimed one after you have check
 the result. It is verified by `test/ctl/service-queue.test.ts`: a claim works once
 even with simultaneous callers, a used or discarded signature is refused as a
 replay, and a request left in progress (a simulated crash) blocks new ones until
-you clear it. It runs nothing and nothing calls it: no RPC, no CLI, no consumer.
+you clear it. The confirm RPC calls the queue. The CLI claims and verifies requests under the same lock.
 One clarification of decision 2: a revoke replaces a restart that is only queued,
 and the generation moves past the restart when the revoke is claimed or discarded,
 not at the moment of replacing (a signed revoke would otherwise be stale at once).
 `listServiceRequests` returns an empty list for a damaged state, so a screen must
 read damage separately. A crash during the write itself was not tested.
 
-**Built (preview and sign command, no RPC yet):** three modules and one CLI change.
+**Built (preview, queue confirmation and sign command):**
 
 - `server/people/service-target.ts` reads the live target for a plain shared person:
   one bounded `systemctl --user show` (the read-only query the service diagnostics
@@ -128,9 +135,8 @@ read damage separately. A crash during the write itself was not tested.
   path, no drop-ins, no pending reload) and refuses a restart of a service that is
   not running. It starts and changes nothing.
 - `server/people/service-preview.ts` returns what a request would be, with the
-  command to sign it. It writes nothing on the host. The one thing it may write is
-  `request-state.json` (a random installation ID, no counters) the first time it is
-  needed, because a request names that ID.
+  command to sign it. It may initialize `request-state.json` with a random
+  installation ID when you first preview a request.
 - `server/people/service-sign.ts` and `paseo-users sign restart|revoke <person> ...`
   show the request in words, ask, and print the signature. The words say it only
   records the request.
@@ -138,10 +144,92 @@ read damage separately. A crash during the write itself was not tested.
 Verified by `test/ctl/service-preview.test.ts` with a fake `systemctl` query: the
 fingerprint follows the unit's time, state, the generation and the password files,
 each unit refusal has its own reason, the preview issues only `show`, and a request
-goes from preview through the real CLI signing to queue and claim. **Unverified on a
-real host:** the actual `systemctl --user show` output for a person's unit, and
-whether the unit file's modification time stays stable between a request and its
-claim. No RPC, screen button or terminal consumer exists yet.
+goes from preview through the real CLI signing to queue and claim. Use
+**Request a restart or revoke** in People settings to preview a
+request, copy the command to your signing machine and submit the signature.
+The screen refreshes history after a confirmation attempt.
+
+## Terminal workflow
+
+Run these on the host as your normal Linux user, with the default CLI
+configuration. List the queue with `paseo-users service-request list`.
+For a revoke, review the effects first with `paseo-users revoke-plan <name>`.
+
+- `paseo-users service-request restart <name> --yes --i-understand-this-changes-the-host`
+- `paseo-users service-request revoke <name> --yes --i-understand-this-changes-the-host`
+
+The CLI checks the installed unit against the rendered plan, rechecks the
+signed request, and claims it before acting. It holds the configuration lock
+through the action and verification. A verified restart has a new active
+systemd invocation. A verified revoke has an inactive, disabled unit and
+a changed credential-file identity after applying a freshly rendered revoke
+plan. These checks do not establish that every agent process exited.
+
+To discard a queued request, run `paseo-users service-request discard <name>`.
+If a request stays in progress after an error or interruption, check the
+unit and credential state yourself before running
+`paseo-users service-request clear <name> --yes`. This records no success.
+CLI apply, revoke and password install operations use the configuration lock
+and invalidate affected plain shared service approvals before acting.
+This includes whole-plan apply through an explicit configuration file. A
+different configuration, a rendered shell script or a direct systemctl
+command can bypass that coordination.
+
+The terminal tests use a synthetic user unit, filesystem and command runner.
+They cover consent, matching the queued action, concurrent consumption,
+unit drift, direct revoke invalidation and recovery after failures
+(`test/ctl/service-request-cli.test.ts`).
+
+## Disposable systemd probe
+
+On 2026-12-21, a rootless Podman container ran Debian systemd 252
+(`252.39-1~deb12u2`). The probe installed a generated shared unit for a
+disposable Linux user with a synthetic process. It submitted signed requests
+through the preview and confirm handlers and ran the compiled terminal CLI.
+
+- systemd reported the expected fragment path, active state, invocation ID,
+  reload state and enablement.
+- Restart produced a new active invocation. The fragment's modification time
+  stayed the same and confirmation refused replay of the used signature.
+- Revoke left the unit inactive and disabled, rotated its credential file
+  with mode 0600, and cleared the request from the queue.
+
+A second run used two disposable Paseo 0.22.1 daemons in a network-isolated
+container on the same systemd version. The operator daemon loaded the plugin
+and denied both service RPCs to a connection without `daemon.manage`. The
+operator used the RPC preview, signed the displayed command with the CLI, and
+confirmed over RPC. Both RPCs rejected extra input. Confirm rejected an
+invalid signature.
+
+Queueing left the person's daemon running. The terminal restart changed
+its invocation, and the probe waited for WebSocket readiness before checking
+login with the synthetic password. Confirm refused replay. The terminal revoke
+stopped and disabled the daemon and rotated its credential. The queue was
+empty afterward and People history kept the two queued entries.
+
+## Web app verification
+
+On 2026-12-21, Chromium exercised the People request form in the bundled
+Paseo 0.22.1 web app at 1440 × 1000 and 390 × 844. The disposable host ran
+the plugin and a real shared Paseo service. Both runs copied the previewed
+command, kept the queue button disabled for an incomplete signature,
+queued a signed restart, and refreshed history with **Requested**. The form
+reported the pending restart on another preview and let a signed revoke
+replace it. The service stayed active through queueing.
+
+On a fresh profile, the Paseo onboarding and plugin approval dialogs blocked
+each other's pointer actions. Pressing Enter on the focused **Allow** button
+let the browser test proceed.
+
+## Linux desktop verification
+
+On 2026-12-21, the packaged [Paseo 0.22.1 Linux AppImage](https://github.com/getpaseo/paseo/releases/tag/v0.22.1)
+ran under Xvfb in a rootless container with an isolated desktop profile.
+It connected to the disposable operator daemon. Both requests passed
+through the People form with clipboard readback, signature validation,
+the **Requested** state, and refreshed history. A signed revoke replaced
+the queued restart. The test waited for native clipboard paste before
+checking the copied text. Android, iOS, macOS and Windows were outside this run.
 
 ## Failure and replay (unverified)
 
@@ -167,24 +255,22 @@ claim. No RPC, screen button or terminal consumer exists yet.
 
 ## Decisions
 
-You decided these on 2026-12-20, taking the recommendations. They are choices, not
-verified behavior. Nothing here is implemented or tested.
+You decided these on 2026-12-20. Implementation and verification are tracked above.
 
-1. **Restart waits for your terminal.** The first version has no consumer and no
-   path unit. The screen shows **Requested** with the command to run. Add an
-   opt-in user-level consumer later, only after the queue and claim logic are
-   proven. Until then, the "Check again" step below is a terminal tool, and the
-   path-unit idea is deferred.
+1. **Restart waits for your terminal.** The screen shows **Requested** when
+   confirmation queues the request. You run the terminal command explicitly.
+   A user-level consumer and path unit are deferred.
 2. **Revoke covers plain shared people only.** Sandboxed, separate and Unix-account
    people get terminal guidance and no signed request. A new revoke cancels a
-   pending restart for that person, and the cancel advances the generation, so
-   an old restart cannot bring a revoked person back up.
+   queued restart for that person. Claiming or discarding the revoke advances the
+   generation past the restart.
 3. **One installation ID and a never-reset generation.** Create a random
    installation ID once, stored beside the key in the configuration folder, and
    sign it with every request. Keep a per-person generation that is never reset
    or reused. A missing or damaged ID or counter refuses the request; it never
-   restarts from a known value. A restored backup or a removed-and-re-added
-   person therefore refuses old signatures and needs a fresh one.
+   restarts from the same installation ID. Retain counters across person removal
+   and invalidate old approvals after restoring a backup. Backup rollback handling
+   is still unverified.
    **Built (foundation only):** `server/people/request-state.ts` keeps the ID and
    counters in `request-state.json` beside the configuration (0600, at most 64 KiB,
    one link, your user). It is verified by `test/ctl/request-state.test.ts`: it
@@ -192,8 +278,7 @@ verified behavior. Nothing here is implemented or tested.
    with the new value on disk before returning, lets exactly one of several
    simultaneous claims win, never resets a counter when a person is removed and
    added again, and refuses and leaves in place a damaged, unsafe, symlinked or
-   oversized file. Nothing signs, reads or acts on it yet, no RPC uses it and the
-   CLI does not advance it yet. A crash during the write was not tested.
+   oversized file. The request RPCs and CLI use this state. A crash during the write was not tested.
 4. **Identity, evidence and CLI coordination.** Bind to the unit's fragment path
    and modification time and its active state, not to a process ID, which changes
    on every restart. The CLI takes the same configuration lock and advances the
@@ -202,13 +287,5 @@ verified behavior. Nothing here is implemented or tested.
 
 ## Still to verify (unverified)
 
-- Whether `systemctl --user show` gives stable fragment path, modification time
-  and state fields for a plain shared person's unit. Probe on a disposable host.
-- What a crash after the claim leaves behind, with synthetic people.
-- That changing the CLI to take the lock and advance the generation does not break
-  existing revoke and apply behavior (`test/ctl/plan.test.ts`,
-  `test/ctl/users-cli.test.ts`).
-
-Then test changed targets, duplicate and concurrent deliveries, expired requests,
-unsafe files, interrupted claims and partial revokes with synthetic people. No new
-request has been tested.
+- Durability after an actual crash during a state write or execution.
+- Handling restored backups and commands run outside the configuration lock.

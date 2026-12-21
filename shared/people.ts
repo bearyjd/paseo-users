@@ -198,11 +198,64 @@ export const passwordConfirmRpc = defineRpc({
   output: passwordConfirmOutput,
 });
 
+const serviceAction = z.enum(["restart", "revoke"]);
+const serviceIntent = {
+  person: z.string().regex(/^[a-z][a-z0-9_-]{1,31}$/),
+  action: serviceAction,
+};
+const serviceRequest = z.strictObject({
+  ...serviceIntent,
+  installationId: z.string().regex(/^[0-9a-f]{32}$/),
+  generation: z.number().int().nonnegative(),
+  revision: signedFields.revision,
+  state: z.string().regex(/^[0-9a-f]{64}$/),
+  expires: signedFields.expires,
+  nonce: signedFields.nonce,
+});
+
+export const servicePreviewRpc = defineRpc({
+  name: "users.people.service.preview",
+  input: z.strictObject(serviceIntent),
+  output: z.discriminatedUnion("state", [
+    z.object({
+      state: z.literal("ready"),
+      ...serviceIntent,
+      revision: signedFields.revision,
+      generation: serviceRequest.shape.generation,
+      activeState: z.enum(["active", "inactive", "failed", "activating", "deactivating"]),
+      sign: z.object({
+        ...signRequestSchema.shape,
+        request: serviceRequest,
+      }).optional(),
+      enforcement: z.literal("none"),
+    }),
+    z.object({ state: z.literal(["unavailable", "unconfigured", "unknown-person", "busy"]) }),
+    z.object({
+      state: z.literal("unsupported"),
+      reason: z.enum(["not-plain-shared", "unit-unavailable", "unit-unexpected", "unit-changed", "files-unexpected", "not-active"]),
+    }),
+  ]),
+});
+
+export type ServiceRequestPreview = z.infer<typeof servicePreviewRpc.output>;
+
+const serviceConfirmOutput = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("queued"), action: serviceAction, enforcement: z.literal("operator-signature") }),
+  z.object({ state: z.literal("refused"), reason: refusalReason }),
+]);
+export type ServiceConfirmResult = z.infer<typeof serviceConfirmOutput>;
+
+export const serviceConfirmRpc = defineRpc({
+  name: "users.people.service.confirm",
+  input: serviceRequest.extend({ signature: signedFields.signature }),
+  output: serviceConfirmOutput,
+});
+
 const historyEntrySchema = z.object({
   at: z.string(),
-  action: z.enum(["hostnames", "add-shared", "password-rotate", "password-rollback", "password-keep"]),
+  action: z.enum(["hostnames", "add-shared", "password-rotate", "password-rollback", "password-keep", "restart", "revoke"]),
   person: z.string(),
-  outcome: z.enum(["applied", "refused"]),
+  outcome: z.enum(["applied", "refused", "queued"]),
   reason: z.enum(["no-key", "expired", "bad-signature", "malformed", "stale", "invalid"]).optional(),
   count: z.number().int().optional(),
 });

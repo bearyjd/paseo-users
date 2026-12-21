@@ -1,10 +1,13 @@
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "../../server/people/config.js";
 import { generateOperatorKey } from "../../server/people/operator-signature.js";
 import { readRequestState, requestStatePath } from "../../server/people/request-state.js";
-import { claimServiceRequest, queueServiceRequest } from "../../server/people/service-queue.js";
+import { readHistory } from "../../server/people/history.js";
+import { runServiceConfirm } from "../../server/people/service-confirm.js";
+import { historyRpc, serviceConfirmRpc, servicePreviewRpc } from "../../shared/people.js";
+import { claimServiceRequest, listServiceRequests, queueServiceRequest } from "../../server/people/service-queue.js";
 import { readServicePreview } from "../../server/people/service-preview.js";
 import { describeServiceRequest, parseServiceSignArgs, serviceSignCommand } from "../../server/people/service-sign.js";
 import { readServiceTarget, targetReader } from "../../server/people/service-target.js";
@@ -63,6 +66,17 @@ describe("reading the live target", () => {
     expect(await reason({}, null)).toBe("unit-changed");
     const throwing = await readServiceTarget(config, person(config), "restart", 0, async () => { throw new Error("boom"); }, stat());
     expect(throwing).toEqual({ state: "unsupported", reason: "unit-unavailable" });
+  });
+
+  it("refuses service requests while password recovery is pending", async () => {
+    const { s, config } = await configured();
+    const targetConfig = { ...config, homeBase: s.root };
+    await writeFile(join(s.root, "ann.env.bak"), "", { mode: 0o600 });
+    const target = person(targetConfig);
+    for (const action of ["restart", "revoke"] as const) {
+      expect(await readServiceTarget(targetConfig, target, action, 0, query(), stat()))
+        .toEqual({ state: "unsupported", reason: "files-unexpected" });
+    }
   });
 
   it("refuses a person who is not a plain shared person", async () => {
@@ -124,18 +138,23 @@ describe("end to end: preview, sign on the operator's machine, queue, claim", ()
     const sign = preview.state === "ready" ? preview.sign : undefined;
     expect(sign).toBeDefined();
     const argv = (sign as { command: string }).command.split(" ").slice(1);
-    const r = await s.run([...argv, "--key", keyFile]);
+    const r = await s.run([...argv, "--key", keyFile], { readLine: async () => "yes" });
     expect(r.code).toBe(0);
     expect(r.out).toContain("only records the request");
     const signature = /([0-9a-f]{128})\s*$/.exec(r.out)?.[1] as string;
-    return { request: parseServiceSignArgs(argv.slice(1)), signature };
+    const output = servicePreviewRpc.output.parse(preview);
+    if (output.state !== "ready" || !output.sign) throw new Error("expected a signing challenge");
+    expect(output.sign.request).toEqual(parseServiceSignArgs(argv.slice(1)));
+    return { request: output.sign.request, signature };
   }
 
   it("a restart signed with the real key is queued, claimed once, and its signature is a replay afterwards", async () => {
     const { s, keyFile, config } = await configured();
     const { request, signature } = await previewAndSign(s, keyFile, "restart");
     const reader = targetReader(config, "restart", query(), stat());
-    await queueServiceRequest(s.configFile, request, signature, NOW, reader);
+    const confirmed = serviceConfirmRpc.input.parse({ ...request, signature });
+    expect(serviceConfirmRpc.output.parse(await runServiceConfirm(s.env, request, confirmed.signature, opts())))
+      .toEqual({ state: "queued", action: "restart", enforcement: "operator-signature" });
     expect(await claimServiceRequest(s.configFile, "ann", NOW, reader)).toEqual({ action: "restart", person: "ann", generation: 1 });
     const again = await queueServiceRequest(s.configFile, request, signature, NOW, reader).then(() => "accepted", (e) => (e as { code: string }).code);
     expect(again).toBe("stale");
@@ -149,6 +168,34 @@ describe("end to end: preview, sign on the operator's machine, queue, claim", ()
     const restart = await previewAndSign(s, keyFile, "restart");
     const stopped = targetReader(config, "restart", query({ ActiveState: "inactive" }), stat());
     expect(await queueServiceRequest(s.configFile, restart.request, restart.signature, NOW, stopped).then(() => "accepted", (e) => (e as { code: string }).code)).toBe("invalid");
+  });
+
+  it("records only requested or refused outcomes when a revoke replaces a queued restart", async () => {
+    const { s, keyFile } = await configured();
+    const restart = await previewAndSign(s, keyFile, "restart");
+    const input = { ...restart.request, signature: restart.signature };
+    expect(servicePreviewRpc.input.safeParse({ person: "ann", action: "stop" }).success).toBe(false);
+    expect(serviceConfirmRpc.input.safeParse({ ...input, unit: "other.service" }).success).toBe(false);
+    expect(await runServiceConfirm(s.env, restart.request, "0".repeat(128), opts()))
+      .toEqual({ state: "refused", reason: "bad-signature" });
+    expect(await listServiceRequests(s.configFile)).toEqual([]);
+    expect(await runServiceConfirm(s.env, restart.request, restart.signature, opts())).toMatchObject({ state: "queued" });
+    expect(await readServicePreview(s.env, { person: "ann", action: "restart" }, opts())).toEqual({ state: "busy" });
+
+    const revoke = await previewAndSign(s, keyFile, "revoke");
+    expect(await runServiceConfirm(s.env, revoke.request, revoke.signature, opts())).toMatchObject({ state: "queued", action: "revoke" });
+    expect(await listServiceRequests(s.configFile)).toEqual([
+      { person: "ann", action: "revoke", status: "queued", expires: revoke.request.expires },
+    ]);
+    const history = await readHistory(s.env);
+    const at = new Date(NOW * 1000).toISOString();
+    expect(historyRpc.output.parse({ ...history, enforcement: "none" })).toEqual({
+      state: "ready", enforcement: "none", entries: [
+        { at, person: "ann", action: "revoke", outcome: "queued" },
+        { at, person: "ann", action: "restart", outcome: "queued" },
+        { at, person: "ann", action: "restart", outcome: "refused", reason: "bad-signature" },
+      ],
+    });
   });
 
   it("the CLI refuses to sign an expired service request, and a declined one", async () => {

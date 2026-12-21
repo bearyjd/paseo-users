@@ -17,7 +17,15 @@ export type SafeConfigRead =
  */
 export async function readSafeConfig(env: HostEnv): Promise<SafeConfigRead> {
   try {
-    const path = resolve(defaultConfigPath(env));
+    return await readSafeConfigFile(defaultConfigPath(env));
+  } catch {
+    return { state: "unavailable" };
+  }
+}
+
+export async function readSafeConfigFile(configPath: string): Promise<SafeConfigRead> {
+  try {
+    const path = resolve(configPath);
     // Refuse `.paseo` and a symlinked file. A symlinked parent is fine: on ostree systems `/home` is a link to `/var/home`.
     const real = await realpath(path);
     if (path.split("/").includes(".paseo") || real.split("/").includes(".paseo") || real !== join(await realpath(dirname(path)), basename(path))) return { state: "unavailable" };

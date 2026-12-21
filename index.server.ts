@@ -6,15 +6,17 @@ import { readAddPersonPreview } from "./server/people/add-preview.js";
 import { readHostnamesPreview } from "./server/people/hostnames-preview.js";
 import { runConfirm } from "./server/people/confirm-rpc.js";
 import { readPasswordPreview, runPasswordConfirm } from "./server/people/password-preview.js";
-import { addPersonConfirmRpc, addPersonPreviewRpc, hostnamesConfirmRpc, hostnamesPreviewRpc, passwordConfirmRpc, passwordPreviewRpc, peopleSummaryRpc, historyRpc } from "./shared/people.js";
+import { addPersonConfirmRpc, addPersonPreviewRpc, hostnamesConfirmRpc, hostnamesPreviewRpc, passwordConfirmRpc, passwordPreviewRpc, peopleSummaryRpc, historyRpc, servicePreviewRpc, serviceConfirmRpc } from "./shared/people.js";
+import { readServicePreview } from "./server/people/service-preview.js";
+import { runServiceConfirm } from "./server/people/service-confirm.js";
 import { readHistory } from "./server/people/history.js";
 import { readStatus } from "./server/status.js";
 import { statusRpc } from "./shared/status.js";
 
 /**
  * Pre-release entry. Plugin RPC handlers receive no caller identity (PluginHandlerContext is `{ paseo }`), and any
- * session holding daemon.manage can invoke them. So the status, list and preview RPCs are read-only, and the only RPCs
- * that write (`...confirm`) apply a change solely when it carries a valid signature from the operator's key, which is
+ * session holding daemon.manage can invoke them. Service preview can initialize replay state. Confirmation RPCs apply a
+ * change or queue a service request solely with a valid signature from the operator's key, which is
  * kept off this host and stored here only as a public key. With no key configured they refuse everything. The identity
  * kernel in server/kernel is wired in once the daemon can tell the plugin who is calling.
  */
@@ -47,6 +49,13 @@ export default function contribute(server: PluginServerContext) {
     revision: input.revision, expires: input.expires, nonce: input.nonce,
     change: { action: input.action, person: input.person, state: input.state },
   }, input.signature));
+  const serviceRequestsAvailable = () => process.platform === "linux" && (process.getuid?.() ?? 0) > 0;
+  server.handle(servicePreviewRpc, (input) => serviceRequestsAvailable()
+    ? readServicePreview(env(), input, { query: querySystemctl })
+    : { state: "unavailable" } as const);
+  server.handle(serviceConfirmRpc, ({ signature, ...request }) => serviceRequestsAvailable()
+    ? runServiceConfirm(env(), request, signature, { query: querySystemctl })
+    : { state: "refused", reason: "unavailable" } as const);
   server.handle(historyRpc, async () => {
     const read = await readHistory(env());
     return read.state === "ready" ? { state: "ready" as const, entries: read.entries, enforcement: "none" as const } : read;

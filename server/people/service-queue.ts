@@ -50,13 +50,13 @@ export async function queueServiceRequest(
   configPath: string,
   request: ServiceRequest,
   signature: string,
-  now: number,
+  now: number | (() => number),
   readTarget: ReadTargetState,
 ): Promise<void> {
   const path = resolve(configPath);
   try {
     await withConfigLock(path, async () => {
-      await checkServiceRequestLocked(path, request, signature, now, readTarget);
+      await checkServiceRequestLocked(path, request, signature, typeof now === "function" ? now() : now, readTarget);
       const state = await readReady(path);
       const existing = pendingOf(state, request.person);
       if (existing && !(existing.status === "queued" && existing.action === "restart" && request.action === "revoke")) {
@@ -87,6 +87,16 @@ export interface Claim {
  * changes nothing otherwise. The caller must act only on a returned claim, and report the result by `clearServiceRequest`.
  */
 export async function claimServiceRequest(configPath: string, person: string, now: number, readTarget: ReadTargetState): Promise<Claim> {
+  return claimAtLock(configPath, person, () => now, readTarget);
+}
+
+async function claimAtLock(
+  configPath: string,
+  person: string,
+  now: () => number,
+  readTarget: ReadTargetState,
+  consume?: { action: ServiceAction; run: (claim: Claim) => Promise<boolean> },
+): Promise<Claim> {
   const path = resolve(configPath);
   try {
     checkPerson(person);
@@ -94,23 +104,60 @@ export async function claimServiceRequest(configPath: string, person: string, no
       const state = await readReady(path);
       const pending = pendingOf(state, person);
       if (!pending || pending.status !== "queued" || pending.signature === undefined) return refuse("invalid", "nothing is queued for this person");
+      if (consume && consume.action !== pending.action) return refuse("stale", "the queued action changed; list the requests again");
       const request: ServiceRequest = {
         action: pending.action, person, installationId: state.installationId, generation: pending.generation,
         revision: pending.revision, state: pending.state, expires: pending.expires, nonce: pending.nonce,
       };
-      await checkServiceRequestLocked(path, request, pending.signature, now, readTarget);
+      await checkServiceRequestLocked(path, request, pending.signature, now(), readTarget);
+      if (request.expires <= now()) return refuse("expired", "the request expired while checking the target");
       const next = generationOf(state, person) + 1;
       const { signature: _dropped, ...rest } = pending;
-      await writeState(requestStatePath(path), {
+      const claimed: RequestState = {
         ...state,
         generations: { ...state.generations, [person]: next },
         pending: { ...state.pending, [person]: { ...rest, status: "in-progress" } },
-      });
-      return { action: pending.action, person, generation: next };
+      };
+      await writeState(requestStatePath(path), claimed);
+      const claim = { action: pending.action, person, generation: next };
+      if (consume && await consume.run(claim)) {
+        await writeState(requestStatePath(path), { ...claimed, pending: withoutPending(claimed, person) });
+      }
+      return claim;
     });
   } catch (error) {
     throw asRefusal(error);
   }
+}
+
+/** Hold the lock through execution and verification. An error or unknown result leaves the claim in progress. */
+export function consumeServiceRequest(
+  configPath: string, person: string, action: ServiceAction, now: () => number, readTarget: ReadTargetState,
+  run: (claim: Claim) => Promise<boolean>,
+): Promise<Claim> {
+  return claimAtLock(configPath, person, now, readTarget, { action, run });
+}
+
+/** Invalidate all affected approvals in one write. The caller holds the configuration lock through the change. */
+export async function invalidateServiceApprovalsLocked(configPath: string, people: readonly string[]): Promise<void> {
+  if (!people.length) return;
+  people.forEach(checkPerson);
+  const file = requestStatePath(configPath);
+  const read = await readFileState(file);
+  if (read.state === "missing") return;
+  if (read.state === "damaged") return refuse("invalid", "the request state is damaged; resolve it before changing these services");
+  const state = read.value;
+  const inProgress = people.find((person) => pendingOf(state, person)?.status === "in-progress");
+  if (inProgress !== undefined) {
+    return refuse("invalid", `a service request is in progress for ${inProgress}; verify its outcome and clear it first`);
+  }
+  const generations = { ...state.generations };
+  const pending = { ...state.pending };
+  for (const person of people) {
+    generations[person] = generationOf(state, person) + 1;
+    delete pending[person];
+  }
+  await writeState(file, { ...state, generations, pending });
 }
 
 /** Remove a request that is still only queued, and advance the generation so its signature can never be used. */

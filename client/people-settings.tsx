@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRpc } from "@getpaseo/plugin/client";
 import { SettingsAction, SettingsCard, SettingsInput, SettingsRow, SettingsSection, SettingsSelect, SettingsSwitch, copyText } from "@getpaseo/plugin/client/ui";
-import { addPersonConfirmRpc, addPersonPreviewRpc, hostnamesConfirmRpc, hostnamesPreviewRpc, passwordConfirmRpc, passwordPreviewRpc, peopleSummaryRpc, historyRpc, type HistoryList, type AddPersonPreview, type ConfirmResult, type PasswordPreview, type SignChallenge, type HostnamesPreview, type PeopleSummary, type ServiceStatus, type ServiceWarning } from "../shared/people.js";
+import { addPersonConfirmRpc, addPersonPreviewRpc, hostnamesConfirmRpc, hostnamesPreviewRpc, passwordConfirmRpc, passwordPreviewRpc, peopleSummaryRpc, historyRpc, serviceConfirmRpc, servicePreviewRpc, type ServiceRequestPreview, type HistoryList, type AddPersonPreview, type ConfirmResult, type PasswordPreview, type SignChallenge, type HostnamesPreview, type PeopleSummary, type ServiceStatus, type ServiceWarning } from "../shared/people.js";
 
 const modeLabels = {
   shared: "Shared mode",
@@ -35,6 +35,10 @@ export function PeopleSettings() {
   const listPeople = useRpc(peopleSummaryRpc);
   const [request, setRequest] = useState(0);
   const [result, setResult] = useState<LoadState>({ state: "loading" });
+  const [historyRefresh, setHistoryRefresh] = useState(0);
+  const sharedNames = result.state === "ready"
+    ? result.people.filter((person) => person.mode === "shared").map((person) => person.name)
+    : [];
 
   useEffect(() => {
     let active = true;
@@ -74,10 +78,18 @@ export function PeopleSettings() {
         <HostnamesPreviewSection names={result.people.map((person) => person.name)} />
       )}
       {result.state === "ready" && <AddPersonPreviewSection />}
-      {result.state === "ready" && result.people.some((person) => person.mode === "shared") && (
-        <PasswordSection names={result.people.filter((person) => person.mode === "shared").map((person) => person.name)} />
+      {sharedNames.length > 0 && (
+        <>
+          <PasswordSection names={sharedNames} />
+          <ServiceRequestSection names={sharedNames} onConfirmAttempt={() => setHistoryRefresh((previous) => previous + 1)} />
+        </>
       )}
-      {result.state === "ready" && <HistorySection reload={request} />}
+      {result.state === "ready" && result.people.length > sharedNames.length && (
+        <SettingsCard>
+          <SettingsRow label="Other service modes" hint="Use the terminal to restart or revoke sandboxed people, Unix accounts, and separate installs." />
+        </SettingsCard>
+      )}
+      {result.state === "ready" && <HistorySection reload={request + historyRefresh} />}
       <SettingsCard>
         <SettingsAction
           label="CLI configuration"
@@ -94,6 +106,7 @@ export function PeopleSettings() {
 const actionLabels: Record<string, string> = {
   hostnames: "Hostnames", "add-shared": "Add a shared person", "password-rotate": "Rotate the password",
   "password-rollback": "Roll back the password", "password-keep": "Keep the new password",
+  restart: "Restart request", revoke: "Revoke request",
 };
 const reasonLabels: Record<string, string> = {
   "no-key": "no operator key", expired: "expired", "bad-signature": "bad signature", malformed: "malformed",
@@ -121,12 +134,12 @@ function HistorySection({ reload }: { reload: number }) {
         {history.state === "ready" && history.entries.length === 0 && (
           <SettingsRow label="No signed changes yet" hint="Changes made here with a signature, and refused attempts, appear here. Changes made in a terminal do not." />
         )}
-        {history.state === "ready" && history.entries.map((entry) => (
+        {history.state === "ready" && history.entries.map((entry, position) => (
           <SettingsRow
-            key={`${entry.at}-${entry.action}-${entry.person}`}
+            key={`${entry.at}-${entry.action}-${entry.person}-${position}`}
             label={`${actionLabels[entry.action] ?? entry.action} · ${entry.person}`}
             hint={[
-              entry.outcome === "applied" ? "Applied" : `Refused (${reasonLabels[entry.reason ?? ""] ?? "unknown"})${entry.count ? ` ×${entry.count}` : ""}`,
+              entry.outcome === "applied" ? "Applied" : entry.outcome === "queued" ? "Requested" : `Refused (${reasonLabels[entry.reason ?? ""] ?? "unknown"})${entry.count ? ` ×${entry.count}` : ""}`,
               entry.at.replace("T", " ").replace(/\.\d+Z$/, " UTC"),
             ].join(" · ")}
           />
@@ -148,7 +161,7 @@ const refusalText: Record<string, string> = {
   expired: "The signature request expired. Preview again and sign the new command.",
   "bad-signature": "That signature does not match this change and the operator key.",
   malformed: "That is not a signature. It is 128 lower-case hex characters.",
-  stale: "The configuration changed since the preview. Preview again.",
+  stale: "The configuration or target changed since the preview. Preview again.",
   invalid: "The change is not valid.",
   unconfigured: "There is no configuration yet.",
   unavailable: "The configuration could not be read.",
@@ -158,17 +171,33 @@ const refusalText: Record<string, string> = {
  * Shown when an operator key is set: the command to sign the previewed change on the operator's own machine, and a field for
  * the signature it prints. The host applies the change only if the signature verifies against the stored public key.
  */
-type ApplyResult = { state: "applied" } | { state: "refused"; reason: string; issues?: string[] };
-interface ApplyWording { signLabel?: string; applyLabel?: string; applyHint?: string; applied?: string }
+type ApplyResult = { state: "applied" } | { state: "queued" } | { state: "refused"; reason: string; issues?: string[] };
+interface ApplyWording {
+  signLabel?: string;
+  applyLabel?: string;
+  applyHint?: string;
+  actionLabel?: string;
+  applied?: string;
+  queued?: string;
+}
 
 function SignedApply({ sign, apply, wording = {} }: { sign: SignChallenge; apply: (signature: string) => Promise<ApplyResult>; wording?: ApplyWording }) {
   const [signature, setSignature] = useState("");
   const [state, setState] = useState<ApplyResult | "loading" | "error" | undefined>();
+  const pending = useRef(false);
   const value = signature.trim().toLowerCase();
+  const valid = /^[0-9a-f]{128}$/.test(value);
   const submit = () => {
+    if (!valid || pending.current) return;
+    pending.current = true;
     setState("loading");
-    apply(value).then(setState, () => setState("error"));
+    void apply(value)
+      .then(setState, () => setState("error"))
+      .finally(() => { pending.current = false; });
   };
+  if (typeof state === "object" && state.state === "queued") {
+    return <SettingsRow label="Requested" hint={wording.queued} />;
+  }
   return (
     <>
       <SettingsAction
@@ -182,19 +211,22 @@ function SignedApply({ sign, apply, wording = {} }: { sign: SignChallenge; apply
         hint="Paste what the command printed."
         placeholder="128 hex characters"
         initialValue={signature}
-        onChangeText={(next) => { setSignature(next); setState(undefined); }}
+        disabled={state === "loading"}
+        onChangeText={(next) => { if (!pending.current) { setSignature(next); setState(undefined); } }}
       />
       <SettingsAction
         label={wording.applyLabel ?? "Apply signed change"}
         hint={wording.applyHint ?? "Changes the configuration only if the signature is valid. Restart the person's daemon afterwards."}
-        actionLabel="Apply"
-        disabled={state === "loading" || !/^[0-9a-f]{128}$/.test(value)}
+        actionLabel={wording.actionLabel ?? "Apply"}
+        disabled={state === "loading" || !valid}
         onPress={submit}
       />
-      {state === "error" && <SettingsRow label="Couldn’t apply" hint="Check your connection and daemon management permission, then try again." />}
+      {state === "error" && (wording.queued
+        ? <SettingsRow label="Couldn’t confirm the request" hint="Check recent signed changes or preview again to see if a request is pending." />
+        : <SettingsRow label="Couldn’t apply" hint="Check your connection and daemon management permission, then try again." />)}
       {typeof state === "object" && state.state === "applied" && <SettingsRow label="Applied" hint={wording.applied ?? "The configuration was changed. Nothing else was touched."} />}
       {typeof state === "object" && state.state === "refused" && (
-        <SettingsRow label="Not applied" hint={[refusalText[state.reason] ?? "Refused.", ...(state.issues ?? [])].join(" ")} />
+        <SettingsRow label={wording.queued ? "Request refused" : "Not applied"} hint={[refusalText[state.reason] ?? "Refused.", ...(state.issues ?? [])].join(" ")} />
       )}
     </>
   );
@@ -459,4 +491,87 @@ function PasswordSection({ names }: { names: string[] }) {
 function stateOf(command: string): string {
   const words = command.split(" ");
   return words[words.indexOf("--state") + 1] ?? "";
+}
+
+
+type ServiceRequestAction = Extract<ServiceRequestPreview, { state: "ready" }>["action"];
+const serviceActions = [
+  { value: "restart", label: "Restart" },
+  { value: "revoke", label: "Revoke" },
+] as const;
+
+const serviceEffects: Record<ServiceRequestAction, string> = {
+  restart: "A restart interrupts the running service and loads its installed settings.",
+  revoke: "A revoke stops and disables the service and rotates its password. It keeps the configuration and data.",
+};
+
+const serviceTargetIssues: Record<Extract<ServiceRequestPreview, { state: "unsupported" }>["reason"], string> = {
+  "not-plain-shared": "Use the terminal for this person’s service mode.",
+  "unit-unavailable": "The shared service unit could not be read.",
+  "unit-unexpected": "Check the installed unit, overrides, and reload status in the terminal.",
+  "unit-changed": "The installed unit file could not be verified.",
+  "files-unexpected": "Check the credential files and finish any pending password recovery in the terminal.",
+  "not-active": "A restart request is available only while the service is active.",
+};
+
+function ServiceRequestSection({ names, onConfirmAttempt }: { names: string[]; onConfirmAttempt: () => void }) {
+  const previewService = useRpc(servicePreviewRpc);
+  const confirmService = useRpc(serviceConfirmRpc);
+  const [person, setPerson] = useState(names[0] ?? "");
+  const [action, setAction] = useState<ServiceRequestAction>("restart");
+  const [preview, setPreview] = useState<ServiceRequestPreview | "loading" | "error">();
+  const latest = useRef(0);
+  const selected = names.includes(person) ? person : names[0] ?? "";
+  const clear = () => { latest.current += 1; setPreview(undefined); };
+  const runPreview = () => {
+    const request = ++latest.current;
+    setPreview("loading");
+    void previewService({ person: selected, action }).then(
+      (result) => { if (request === latest.current) setPreview(result); },
+      () => { if (request === latest.current) setPreview("error"); },
+    );
+  };
+  const ready = typeof preview === "object" && preview.state === "ready" && preview.person === selected && preview.action === action
+    ? preview : undefined;
+  const sign = ready?.sign;
+  return (
+    <SettingsSection title="Request a restart or revoke" testID="paseo-users-service-request">
+      <SettingsCard>
+        <SettingsSelect label="Shared person" value={selected} options={names.map((name) => ({ label: name, value: name }))} onValueChange={(name) => { setPerson(name); clear(); }} />
+        <SettingsSelect label="Action" value={action} options={serviceActions} onValueChange={(value) => { setAction(value); clear(); }} />
+        <SettingsAction
+          label="Review service request"
+          hint="A signed request goes into the queue. Service changes require terminal action."
+          actionLabel="Preview"
+          disabled={preview === "loading"}
+          onPress={runPreview}
+        />
+        {preview === "error" && <SettingsRow label="Couldn’t preview" hint="Check your connection and daemon management permission, then try again." />}
+        {typeof preview === "object" && preview.state !== "ready" && (
+          <SettingsRow label="Preview unavailable" hint={preview.state === "unsupported" ? serviceTargetIssues[preview.reason]
+            : preview.state === "busy" ? "A request is already pending for this person."
+            : previewIssues[preview.state]} />
+        )}
+      </SettingsCard>
+      {ready && (
+        <SettingsCard>
+          <SettingsRow label={`${actionLabels[ready.action]} · ${ready.person}`} hint={`${statusLabels[ready.activeState]}. ${serviceEffects[ready.action]}`} />
+          {ready.action === "revoke" && <SettingsRow label="Pending restart" hint="Queuing a revoke replaces any queued restart for this person." />}
+          {sign ? (
+            <SignedApply
+              key={sign.nonce}
+              sign={sign}
+              wording={{
+                applyLabel: "Queue the signed request",
+                applyHint: "Records your approval. Review and carry out any service change in the terminal.",
+                actionLabel: "Queue request",
+                queued: `In your terminal on the host, review the request with paseo-users service-request list. See paseo-users help for the execution command.`,
+              }}
+              apply={(signature) => confirmService({ ...sign.request, signature }).finally(onConfirmAttempt)}
+            />
+          ) : <SettingsRow label="No operator key" hint="Set the public key on the host with `paseo-users operator-key` to queue signed requests." />}
+        </SettingsCard>
+      )}
+    </SettingsSection>
+  );
 }

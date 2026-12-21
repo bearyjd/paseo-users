@@ -142,7 +142,7 @@ Expect the registry to review file access and subprocess code. Service managemen
 ## 5. Not verified
 
 - Paseo 0.22.0 (2026-12-19): the probe suite passed against the 0.22.0 CLI with the supported range widened in a scratch copy, and the People screen, hostnames and add-person sections and the password check rendered in the 0.22.0 web app with synthetic people. The 0.22.0 Android and desktop apps were not tried.
-- Paseo 0.22.1 (2026-12-20): the probe suite passed against the 0.22.1 CLI (20 passed, 0 failed; the 11 core-branch tests need an unpublished core build and were skipped), with no change to the supported range. The 0.22.1 apps were not tried.
+- Paseo 0.22.1 (2026-12-20): the probe suite passed against the 0.22.1 CLI (20 passed, 0 failed; the 11 core-branch tests need an unpublished core build and were skipped), with no change to the supported range. On 2026-12-21, the bundled 0.22.1 web app passed the signed restart and revoke workflow at desktop and narrow Chromium viewports. See [the web app verification](19-signed-restart-revoke.md#web-app-verification). The 0.22.1 Linux AppImage passed the same People workflow under Xvfb. See [the Linux desktop verification](19-signed-restart-revoke.md#linux-desktop-verification). Other native clients were not tried.
 - Native mobile rendering is partly verified. On 2026-12-12 v0.4.1 ran in the Android app (a Pixel 10 Pro Fold, dark
   theme) against a Paseo 0.21.1 daemon with two synthetic people. The People list, the hostnames preview and the
   add-person preview rendered and fit the screen. Copy put the whole `paseo-users hostnames ...` command on the

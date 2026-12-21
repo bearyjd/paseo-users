@@ -24,6 +24,8 @@ export interface ApplyOptions {
   isRoot: boolean;
   /** Run only steps whose id passes. The staleness check still covers the whole plan. Steps filtered out are not reported. */
   only?: (stepId: string) => boolean;
+  /** Runs after validation and before the first host change. */
+  beforeExecute?: () => Promise<void>;
 }
 
 export interface ApplyResult {
@@ -221,6 +223,7 @@ export async function applyPlan(plan: Plan, outDirInput: string, runner: Command
         await writeFile(path, bytes, { flag: "wx", mode: 0o600 });
       }
     }
+    await opts.beforeExecute?.();
     return await executeSteps(steps, runner, opts.isRoot, outDir, snapshot, accountInputs);
   } finally {
     if (snapshot) await rm(snapshot, { recursive: true, force: true });
