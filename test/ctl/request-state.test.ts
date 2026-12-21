@@ -8,6 +8,7 @@ import {
   generationOf,
   readRequestState,
   requestStatePath,
+  writeState,
 } from "../../server/people/request-state.js";
 import { defaultConfigPath, writeRawConfig } from "../../server/people/store.js";
 import { BASE, tmp } from "./helpers.js";
@@ -153,6 +154,19 @@ it("refuses names that are not valid people, so a counter key can never be __pro
     expect(generationOf(fresh.value, "constructor")).toBe(0);
     expect(await advanceGeneration(configPath, "constructor", 0)).toBe(1);
     expect(REQUEST_STATE_FILE).toBe("request-state.json");
+  } finally {
+    await cleanup(home);
+  }
+});
+
+
+it("leaves the previous state readable when a proposed write exceeds its bounds", async () => {
+  const { home, configPath, file } = await setup();
+  try {
+    const state = await ensureRequestState(configPath);
+    const generations = Object.fromEntries(Array.from({ length: 1001 }, (_, index) => [`person-${index}`, 0]));
+    await expect(writeState(file, { ...state, generations })).rejects.toMatchObject({ failure: "limit" });
+    expect(await readRequestState(configPath)).toEqual({ state: "ready", value: state });
   } finally {
     await cleanup(home);
   }

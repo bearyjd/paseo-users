@@ -20,9 +20,9 @@ const MAX_COUNT = 999;
 
 export const historyEntrySchema = z.object({
   at: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
-  action: z.enum(["hostnames", "add-shared", "password-rotate", "password-rollback", "password-keep"]),
+  action: z.enum(["hostnames", "add-shared", "password-rotate", "password-rollback", "password-keep", "restart", "revoke"]),
   person: z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/),
-  outcome: z.enum(["applied", "refused"]),
+  outcome: z.enum(["applied", "refused", "queued"]),
   reason: z.enum(["no-key", "expired", "bad-signature", "malformed", "stale", "invalid"]).optional(),
   /** How many identical refusals in a row this entry stands for. */
   count: z.number().int().min(2).max(MAX_COUNT).optional(),

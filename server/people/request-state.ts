@@ -7,7 +7,7 @@ import { UsageError, withConfigLock } from "./store.js";
 
 /**
  * The replay state, and the one pending request per person, for signed restart and revoke requests (design: docs/19).
- * Nothing calls it from an RPC yet. The queue and claim steps are in `service-queue.ts`; they share this one file so that
+ * The queue and claim steps in `service-queue.ts` share this file so that
  * claiming a request and advancing its generation are one atomic replacement.
  *
  * It holds one random installation ID, made once, and one counter per person (the request generation). A signed request
@@ -16,7 +16,7 @@ import { UsageError, withConfigLock } from "./store.js";
  *
  * It fails closed. A missing file makes a new installation ID (every earlier signature then names an ID that no longer
  * exists). A damaged, unsafe or oversized file is never repaired or replaced: the caller is told to stop, so the counters
- * cannot be rewound to a value an old signature already used. It holds no signature, nonce, revision or secret. A process
+ * cannot be rewound to a value an old signature already used. It retains the signed fields of queued requests. A process
  * running as the same Linux user can still edit the file (see T26 and T30 in the threat model).
  */
 export const REQUEST_STATE_FILE = "request-state.json";
@@ -103,12 +103,17 @@ export async function readFileState(file: string): Promise<RequestStateRead> {
 
 /** Replace the file durably: the new bytes are on disk before the rename, and the rename is on disk before this returns. */
 export async function writeState(file: string, value: RequestState): Promise<void> {
+  const body = `${JSON.stringify(value)}\n`;
+  if (Object.keys(value.generations).length > MAX_PEOPLE || Object.keys(value.pending).length > MAX_PEOPLE ||
+      Buffer.byteLength(body) > MAX_FILE_BYTES || !stateSchema.safeParse(value).success) {
+    throw new RequestStateError("limit");
+  }
   const dir = dirname(file);
   const tmp = join(dir, `.${basename(file)}-${randomUUID()}.tmp`);
   const out = await open(tmp, "wx", 0o600);
   try {
     try {
-      await out.writeFile(`${JSON.stringify(value)}\n`);
+      await out.writeFile(body);
       await out.chmod(0o600);
       await out.sync();
     } finally {

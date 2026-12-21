@@ -4,20 +4,19 @@ import { ensureRequestState, generationOf } from "./request-state.js";
 import { readSafeConfig, storedConfigValidates } from "./safe-config.js";
 import { isPublicKey } from "./operator-signature.js";
 import type { ChallengeOptions } from "./sign-challenge.js";
-import { listServiceRequests } from "./service-queue.js";
 import type { QuerySystemctl } from "./service-diagnostics.js";
 import { serviceSignCommand, issueFor } from "./service-sign.js";
 import { readServiceTarget, type StatUnit, type TargetRefusal } from "./service-target.js";
-import type { ServiceAction, ServiceRequest } from "./service-request.js";
+import type { ServiceAction, ServiceRequest, TargetState } from "./service-request.js";
 import { defaultConfigPath, type HostEnv } from "./store.js";
 
 export type ServicePreview =
   | { state: "unavailable" | "unconfigured" | "unknown-person" | "busy" }
   | { state: "unsupported"; reason: TargetRefusal }
   | {
-      state: "ready"; revision: string; person: string; action: ServiceAction; generation: number; activeState: string;
+      state: "ready"; revision: string; person: string; action: ServiceAction; generation: number; activeState: TargetState["activeState"];
       /** Absent when no usable operator key is configured: then there is nothing to sign. */
-      sign?: { expires: number; nonce: string; command: string };
+      sign?: { expires: number; nonce: string; command: string; request: ServiceRequest };
       enforcement: "none";
     };
 
@@ -45,12 +44,15 @@ export async function readServicePreview(
   const configPath = resolve(defaultConfigPath(env));
   try {
     const state = await ensureRequestState(configPath);
-    if ((await listServiceRequests(configPath)).some((p) => p.person === person.name)) return { state: "busy" };
+    const pending = Object.hasOwn(state.pending, person.name) ? state.pending[person.name] : undefined;
+    if (pending && !(pending.status === "queued" && pending.action === "restart" && input.action === "revoke")) {
+      return { state: "busy" };
+    }
     const generation = generationOf(state, person.name);
     const target = await readServiceTarget(config, person, input.action, generation, options.query, options.statUnit);
     if (target.state !== "ready") return target;
     const operatorKey = read.snapshot.raw.operatorKey;
-    let sign: { expires: number; nonce: string; command: string } | undefined;
+    let sign: Extract<ServicePreview, { state: "ready" }>["sign"];
     if (operatorKey && isPublicKey(operatorKey)) {
       const now = (options.now ?? (() => Math.floor(Date.now() / 1000)))();
       const { expires, nonce } = issueFor(now, options.nonce);
@@ -58,7 +60,7 @@ export async function readServicePreview(
         action: input.action, person: person.name, installationId: state.installationId, generation,
         revision: read.snapshot.revision, state: target.fingerprint, expires, nonce,
       };
-      sign = { expires, nonce, command: serviceSignCommand(request) };
+      sign = { expires, nonce, command: serviceSignCommand(request), request };
     }
     return {
       state: "ready", revision: read.snapshot.revision, person: person.name, action: input.action, generation,

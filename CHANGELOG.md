@@ -6,26 +6,19 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ### Added
 
-- Replay state for the planned signed restart and revoke requests
-  (`server/people/request-state.ts`): a random installation ID and a counter per
-  person that never resets, fails closed on a damaged file. Nothing uses it yet, so
-  no behavior changes.
-- The signed message and its check for those requests
-  (`server/people/service-request.ts`), with its own prefix so it cannot be swapped
-  with a People change signature. Nothing calls it yet, so no behavior changes.
-- Queue and claim for those requests (`server/people/service-queue.ts`): one pending
-  request per person, claimed once by advancing the generation in the same write.
-  It runs nothing and nothing calls it yet, so no behavior changes.
-- A read-only preview of a restart or revoke request (`server/people/service-preview.ts`,
-  `service-target.ts`), and `paseo-users sign restart|revoke <person> ...` to sign
-  it on your own machine. No RPC or screen uses the preview yet, so nothing in the
-  People screen changes.
+- Signed restart and revoke requests in People settings for plain shared people. Preview reads
+  the service state and may initialize replay state. Sign with
+  `paseo-users sign restart|revoke <person> ...`. Confirm verifies the signature
+  and live target before queuing the request. History shows **Requested**.
+  The non-root `service-request` terminal command lists, executes, discards,
+  and clears requests. Restart, revoke and replay refusal passed through
+  Paseo 0.22.1 RPCs and the CLI in a disposable systemd 252 container. The
+  People form also passed at desktop and narrow widths in Chromium.
 
 ### Documentation
 
 - Added a [design for signed restart and revoke requests](docs/19-signed-restart-revoke.md)
-  and [threat T30](docs/04-threat-model.md). Neither request is implemented. Added the owner's decisions on its four open
-  questions (terminal-only restart, plain shared people only, installation ID and
+  and [threat T30](docs/04-threat-model.md). Recorded the owner's decisions (terminal-only restart, plain shared people only, installation ID and
   generation counter, unit identity and CLI lock).
 - Recorded that the probe suite passes against Paseo 0.22.1. The supported range
   (`<0.23.0`) is unchanged.

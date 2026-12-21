@@ -4,7 +4,7 @@ import type { Person, ResolvedConfig } from "./config.js";
 import { sharedUnitDir, unitName } from "./isolation/shared.js";
 import { passwordFilesFor, readPasswordState as readCredentialFileIdentity } from "./password-rotate.js";
 import type { QuerySystemctl } from "./service-diagnostics.js";
-import type { ReadTargetState, ServiceAction, TargetState } from "./service-request.js";
+import type { ServiceAction, TargetState } from "./service-request.js";
 import { unitStateFingerprint } from "./service-request.js";
 
 /**
@@ -12,16 +12,16 @@ import { unitStateFingerprint } from "./service-request.js";
  * one bounded `systemctl --user show` (the query the service diagnostics already make), one `lstat` of the unit file and the
  * T28 identity of the password files. It starts, stops and changes nothing, and never reads a file's content.
  *
- * UNVERIFIED on a real host: the exact output of `systemctl --user show` for a person's unit, and the unit file's modification
- * time as the fingerprint's input, are read from the documented property names and covered by tests with a fake query.
+ * A disposable systemd 252 probe verified the reported properties and stable unit file modification time with a
+ * synthetic service (docs/19, "Disposable systemd probe").
  */
-const PROPERTIES = "Id,LoadState,ActiveState,NeedDaemonReload,DropInPaths,FragmentPath";
+const PROPERTIES = "Id,LoadState,ActiveState,NeedDaemonReload,DropInPaths,FragmentPath,InvocationID,UnitFileState";
 const STATES = ["active", "inactive", "failed", "activating", "deactivating"] as const;
 
 export type TargetRefusal = "not-plain-shared" | "unit-unavailable" | "unit-unexpected" | "unit-changed" | "files-unexpected" | "not-active";
 
 export type TargetRead =
-  | { state: "ready"; activeState: TargetState["activeState"]; fingerprint: string }
+  | { state: "ready"; activeState: TargetState["activeState"]; fingerprint: string; invocationId: string; unitFileState: string; fileIdentity: string }
   | { state: "unsupported"; reason: TargetRefusal };
 
 /** Test seam: the unit file's modification time in whole milliseconds, or undefined when it is not a safe regular file of ours. */
@@ -55,7 +55,7 @@ export async function readServiceTarget(
   const expectedPath = posix.join(sharedUnitDir(config.userHome), unit);
   let output: string;
   try {
-    output = await query(["--user", "--no-pager", "show", `--property=${PROPERTIES}`, "--", unit]);
+    output = await query(["--user", "--no-pager", "show", "--all", `--property=${PROPERTIES}`, "--", unit]);
   } catch {
     return { state: "unsupported", reason: "unit-unavailable" };
   }
@@ -66,7 +66,7 @@ export async function readServiceTarget(
   }
   if (properties.get("Id") !== unit || properties.get("LoadState") !== "loaded") return { state: "unsupported", reason: "unit-unavailable" };
   // The unit must be exactly the one this plugin installed: where it should be, no drop-ins, nothing waiting to be reloaded.
-  if (properties.get("FragmentPath") !== expectedPath || properties.get("DropInPaths") || properties.get("NeedDaemonReload") === "yes") {
+  if (properties.get("FragmentPath") !== expectedPath || properties.get("DropInPaths") !== "" || properties.get("NeedDaemonReload") !== "no") {
     return { state: "unsupported", reason: "unit-unexpected" };
   }
   const activeState = STATES.find((s) => s === properties.get("ActiveState"));
@@ -79,13 +79,19 @@ export async function readServiceTarget(
   if (files) {
     try {
       const identity = await readCredentialFileIdentity(files);
+      if (identity.hasBackup) return { state: "unsupported", reason: "files-unexpected" };
       if (identity.ready) fileIdentity = identity.token;
     } catch {
       return { state: "unsupported", reason: "files-unexpected" };
     }
   }
   try {
-    return { state: "ready", activeState, fingerprint: unitStateFingerprint({ generation, unitPath: expectedPath, unitMtimeMs, activeState, fileIdentity }) };
+    return {
+      state: "ready", activeState, fileIdentity,
+      invocationId: properties.get("InvocationID") ?? "",
+      unitFileState: properties.get("UnitFileState") ?? "",
+      fingerprint: unitStateFingerprint({ generation, unitPath: expectedPath, unitMtimeMs, activeState, fileIdentity }),
+    };
   } catch {
     return { state: "unsupported", reason: "unit-unexpected" };
   }
@@ -95,8 +101,8 @@ export async function readServiceTarget(
  * The reader the queue and claim use: the live fingerprint for one person at the request's generation, or undefined when the
  * target cannot be read or is not fit for this action. It runs under the configuration lock, after the generation was checked.
  */
-export function targetReader(config: ResolvedConfig, action: ServiceAction, query: QuerySystemctl, statUnit?: StatUnit): ReadTargetState {
-  return async (name, generation) => {
+export function targetReader(config: ResolvedConfig, action: ServiceAction, query: QuerySystemctl, statUnit?: StatUnit) {
+  return async (name: string, generation: number) => {
     const person = config.people.find((p) => p.name === name);
     if (!person) return undefined;
     const read = await readServiceTarget(config, person, action, generation, query, statUnit);
