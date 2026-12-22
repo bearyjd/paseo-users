@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, isAbsolute, resolve } from "node:path";
 import { applyPlan, ApplyRefused, checkFreshAccountHome, readMigrationSecret, type CommandRunner } from "./apply.js";
 import { checkUrl, chooseHost, urlOf, type UrlCheckNet } from "./check-url.js";
-import { ConfigError, ConfigSchema, parseConfig, PERSON_NAME, type RawConfig, type ResolvedConfig } from "../../server/people/config.js";
+import { ConfigError, ConfigSchema, parseConfig, PERSON_NAME, sharedHistory, type RawConfig, type ResolvedConfig } from "../../server/people/config.js";
 import type { Detected, Detector } from "./detect.js";
 import { describeVerdict, judge, type Verdict, type VersionProbe } from "./doctor.js";
 import { renderSharedUnit, sharedLayout } from "../../server/people/isolation/same-user.js";
@@ -18,6 +18,7 @@ import { importRenderDir, type RenderImport } from "./render-import.js";
 import { renderPlan, type RenderOptions, type RenderResult } from "./render.js";
 import { secretSourceRel, shellQuote, stepArgv } from "./shell.js";
 import { isSameUser, refuseMovedPorts, resolvedPorts, withSandboxedPerson, withSharedPerson } from "../../server/people/add-person.js";
+import { sharedHistoryRepair } from "../../server/people/shared-history-repair.js";
 import { withHostnames } from "../../server/people/hostname-change.js";
 import { generateOperatorKey, isPublicKey, publicKeyOf, signRequest } from "../../server/people/operator-signature.js";
 import { describeRequest, parseSignArgs } from "../../server/people/sign-command.js";
@@ -51,6 +52,8 @@ export interface CliIo {
   /** Reads ONE line from stdin (passphrases never come from argv or env). Undefined at end of input. */
   readLine?: () => Promise<string | undefined>;
   version?: string;
+  /** Set by main for one run: the config file that run read, so an error can name the command that repairs it. */
+  source?: Store;
   /** Used by `check-url`. Tests set it so no real name is resolved; the wiring leaves it unset. */
   urlCheck?: UrlCheckNet;
   /** Used by `doctor`: runs `<binary> --version`. Wired in bin.ts; absent means the version is unknown. */
@@ -79,6 +82,9 @@ Setup and people (these change only the stored config, never the host):
        for every separate person and may be left out after the first. Providers: claude, codex, opencode.
        The person logs in to each provider by hand: the plan cannot do it. UNVERIFIED on a real host.
   remove <name>
+  acknowledge-shared-history [--accept]
+       upgrade a config written before the shared-history rule: shows who shares history with whom and, only with
+       --accept, records "shared-provider-history" for those who lack it. Any other config problem refuses it.
   hostnames <name> [--set <host,host,...> | --clear] [--expect-revision <sha256>]
        the public hostnames a person's daemon is reached by through a proxy or tunnel (PASEO_HOSTNAMES). Without
        --set or --clear it shows them. Changes the stored config only; it prints what is left to do, including the
@@ -204,7 +210,8 @@ function parseFlags(args: string[], valueFlags: string[], boolFlags: string[], r
 /** A person name never contains "." or "/", so anything that does is a config file path (the older command form). */
 const isConfigArg = (a: string | undefined): a is string => a !== undefined && !PERSON_NAME.test(a);
 
-async function loadFile(path: string): Promise<RawConfig> {
+async function loadFile(path: string, io: CliIo): Promise<RawConfig> {
+  io.source = { file: resolve(path), ownDir: false };
   let text: string;
   try {
     text = await readFile(path, "utf8");
@@ -226,7 +233,9 @@ interface Store {
 
 const storeFor = (io: CliIo, p: Parsed): Store => {
   const given = p.value("--config");
-  return given ? { file: resolve(given), ownDir: false } : { file: defaultConfigPath(io.env ?? {}), ownDir: true };
+  const store = given ? { file: resolve(given), ownDir: false } : { file: defaultConfigPath(io.env ?? {}), ownDir: true };
+  io.source = store;
+  return store;
 };
 
 const requirePeople = (raw: RawConfig): void => {
@@ -510,7 +519,7 @@ async function cmdInit(args: string[], io: CliIo): Promise<number> {
     if (from) {
       const others = ["--listen", "--port", "--existing", "--paseo-binary", "--path"].filter((f) => p.values.has(f));
       if (others.length > 0 || p.bools.has("--web-ui")) throw new UsageError("--from adopts a config as it is: do not combine it with other config flags");
-      raw = await loadFile(from);
+      raw = await loadFile(from, io);
       parseConfig(raw); // throws ConfigError with every problem; nothing is written
     } else {
       const detected: Detected = await (io.detector ?? (async () => ({})))();
@@ -1017,6 +1026,66 @@ async function cmdRemove(args: string[], io: CliIo): Promise<number> {
   });
 }
 
+const ACK_COMMAND = "acknowledge-shared-history";
+
+/**
+ * `acknowledge-shared-history [--accept]`: the upgrade path for a config that lacks the shared-history acknowledgement. It
+ * shows who shares history with whom and, only with --accept, records "shared-provider-history" for the people who lack
+ * it. Any other validation problem refuses it. Changes the stored config only.
+ */
+async function cmdAcknowledgeSharedHistory(args: string[], io: CliIo): Promise<number> {
+  const p = parseFlags(args, ["--config"], ["--accept"]);
+  if (p.positional.length > 0) throw new UsageError(`usage: ${ACK_COMMAND} [--accept] [--config <file>]`);
+  const store = storeFor(io, p);
+  const accept = p.bools.has("--accept");
+  const run = async (): Promise<number> => {
+    const raw = await readRawConfig(store.file);
+    requirePeople(raw);
+    const { entries, missing, next } = sharedHistoryRepair(raw); // throws ConfigError; nothing is written
+    if (entries.length === 0) {
+      io.stdout("Nobody in this config shares provider history, so there is nothing to acknowledge. Nothing changed.\n");
+      return 0;
+    }
+    io.stdout("Same-user daemons run as your Linux user and share its provider session history and project directories.\n\n");
+    for (const e of entries) {
+      const others = [
+        ...e.people.map((o) => (o.ownAccount ? `${o.name} (unix-account: own Linux account, still counted by the rule)` : o.name)),
+        ...e.daemons.map((d) => `existing daemon "${d}"`),
+      ];
+      io.stdout(`  ${e.name} [${e.recorded ? "already recorded" : "NOT recorded"}] shares with: ${others.join(", ")}\n`);
+    }
+    io.stdout("\n");
+    if (missing.length === 0) {
+      io.stdout("The acknowledgement is already recorded for all of them. Nothing changed.\n");
+      return 0;
+    }
+    if (!accept) {
+      const command = ["paseo-users", ACK_COMMAND, "--accept", ...(store.ownDir ? [] : ["--config", store.file])].map(shellQuote).join(" ");
+      io.stderr(`refusing: nothing was written. To accept this trade-off for ${missing.join(", ")}, run: ${command}\n`);
+      return 2;
+    }
+    await writeRawConfig(store.file, next, store.ownDir);
+    io.stdout(`Recorded "shared-provider-history" for ${missing.join(", ")}. Nothing else changed. The host was not changed.\n`);
+    return 0;
+  };
+  return accept ? withConfigLock(store.file, run) : run();
+}
+
+/**
+ * The line added to a validation error when the file the run read lacks a shared-history acknowledgement. Best effort: a
+ * file that cannot be read or does not match the schema gets no hint.
+ */
+async function repairHint(source: Store | undefined): Promise<string> {
+  if (!source) return "";
+  try {
+    if (!sharedHistory(await readRawConfig(source.file)).some((e) => !e.recorded)) return "";
+  } catch {
+    return "";
+  }
+  const command = ["paseo-users", ACK_COMMAND, ...(source.ownDir ? [] : ["--config", source.file])].map(shellQuote).join(" ");
+  return `To see who shares history and repair this config, run: ${command}\n`;
+}
+
 const KNOWN_STATES = new Set(["active", "inactive", "failed", "activating", "deactivating", "reloading"]);
 
 async function cmdList(args: string[], io: CliIo): Promise<number> {
@@ -1133,7 +1202,7 @@ async function cmdPlan(args: string[], io: CliIo): Promise<number> {
   let config: ResolvedConfig;
   let name: string | undefined;
   if (isConfigArg(a)) {
-    config = parseConfig(await loadFile(a));
+    config = parseConfig(await loadFile(a, io));
     name = b;
   } else {
     config = await loadStored(storeFor(io, p));
@@ -1155,7 +1224,7 @@ async function cmdRender(args: string[], io: CliIo): Promise<number> {
     const given = p.value("--out");
     if (!given) throw new UsageError("--out <dir> required");
     out = given;
-    config = parseConfig(await loadFile(a));
+    config = parseConfig(await loadFile(a, io));
   } else {
     if (a !== undefined) throw new UsageError(`unexpected argument ${a}`);
     config = await loadStored(storeFor(io, p));
@@ -1173,7 +1242,7 @@ async function cmdRevokePlan(args: string[], io: CliIo): Promise<number> {
   let config: ResolvedConfig;
   let name: string | undefined;
   if (isConfigArg(a)) {
-    config = parseConfig(await loadFile(a));
+    config = parseConfig(await loadFile(a, io));
     name = b;
   } else {
     config = await loadStored(storeFor(io, p));
@@ -1222,7 +1291,7 @@ async function cmdApply(args: string[], io: CliIo): Promise<number> {
       throw new UsageError(`cannot read ${a}: ${error.code ?? "error"}`);
     });
     return withConfigLock(path, async () => {
-      const config = parseConfig(await loadFile(path));
+      const config = parseConfig(await loadFile(path, io));
       const plan = planHost(config);
       return runApply(plan, out, io, undefined, () => invalidatePlainSharedApprovals(path, config, io));
     });
@@ -1497,8 +1566,9 @@ function installStagedPassword(store: Store, requestedName: string | undefined, 
   });
 }
 
-export async function main(argv: string[], io: CliIo): Promise<number> {
+export async function main(argv: string[], base: CliIo): Promise<number> {
   const [cmd, ...rest] = argv;
+  const io: CliIo = { ...base };
   try {
     switch (cmd) {
       case "init":
@@ -1511,6 +1581,8 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
         return await cmdHostnames(rest, io);
       case "workspace":
         return await cmdWorkspace(rest, io);
+      case ACK_COMMAND:
+        return await cmdAcknowledgeSharedHistory(rest, io);
       case "check-url":
         return await cmdCheckUrl(rest, io);
       case "keygen":
@@ -1553,6 +1625,7 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
   } catch (e) {
     if (e instanceof Error) {
       io.stderr(`${e.message}\n`);
+      if (e instanceof ConfigError && cmd !== ACK_COMMAND) io.stderr(await repairHint(io.source));
       // Refusals, validation and usage problems are 2. A file-system or process failure is a runtime failure.
       const runtime = !(e instanceof UsageError || e instanceof ConfigError || e instanceof ApplyRefused || e instanceof ConfirmRefused) && typeof (e as NodeJS.ErrnoException).code === "string";
       return runtime ? 1 : 2;

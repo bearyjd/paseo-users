@@ -37,7 +37,7 @@ From the terminal: `paseo-users password <name> --stdin`, then `--apply` with bo
 
 ## The People screen
 
-**The screen says "Configuration unavailable".** The default configuration is missing, invalid, over 1 MiB, a symlink, or under a `.paseo` folder. Before 0.6.2 it was also reported when your home was reached through a symlinked parent such as `/home` -> `/var/home` (Fedora Atomic, Bazzite); upgrade, or set `XDG_CONFIG_HOME` to the real path in the daemon's environment.
+**The screen says "Configuration unavailable".** The default configuration is missing, invalid, over 1 MiB, a symlink, or under a `.paseo` folder. Before 0.6.2 it was also reported when your home was reached through a symlinked parent such as `/home` -> `/var/home` (Fedora Atomic, Bazzite); upgrade, or set `XDG_CONFIG_HOME` to the real path in the daemon's environment. A config from before the shared-history rule is also invalid; run `paseo-users list` on the host and, if it names `acknowledge-shared-history`, see [upgrading an older config](13-cli.md#upgrading-an-older-config).
 
 **Every change is refused.** No operator key is stored on the host. See the [guide](17-signed-changes-guide.md#1-one-time-setup).
 
