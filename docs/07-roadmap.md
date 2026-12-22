@@ -9,11 +9,11 @@ security boundaries for each approach.
 
 - **Stock Paseo plugin.** The registry lists v0.5.2 (review
   [#5583](https://github.com/getpaseo/plugins/pull/5583), 2026-12-14), supporting Paseo `>=0.17.4 <0.22.0`. The latest
-  release is v0.8.0 (2026-12-21), supporting Paseo `>=0.17.4 <0.23.0`; its registry review is open
-  ([#6615](https://github.com/getpaseo/plugins/pull/6615)). The v0.7.0 submission was withdrawn on 2026-12-22 in favour of it.
+  release is v0.9.0 (2026-12-22), supporting Paseo `>=0.17.4 <0.23.0`. The registry review of v0.8.0 is open
+  ([#6615](https://github.com/getpaseo/plugins/pull/6615)); v0.9.0 has not been submitted. The v0.7.0 submission was withdrawn on 2026-12-22 in favour of it.
   Releases since the listing added signed password rotation for shared people (v0.6.0), a fix for hosts where `/home`
-  is a symlink (v0.6.2), Paseo 0.22 support (v0.6.3), the signed-change history (v0.7.0) and signed restart and revoke
-  requests (v0.8.0).
+  is a symlink (v0.6.2), Paseo 0.22 support (v0.6.3), the signed-change history (v0.7.0), signed restart and revoke
+  requests (v0.8.0) and the notice view (v0.9.0).
   Settings → Plugins → Paseo Users shows the people in the default CLI configuration, their mode and configured port,
   [service diagnostics](16-admin-ui-plan.md) for shared daemons (state and differences from the CLI plan), and two
   previews (a hostnames change and adding a shared person) that return a terminal command. With an operator key set
@@ -21,11 +21,11 @@ security boundaries for each approach.
   confirm RPCs report `enforcement: "operator-signature"`. Refresh reads the configuration again.
   `users.status.get` still reports `enforcement: "none"`: on stock Paseo the plugin enforces no access between
   people. It ran on the Android app against a 0.21.1 daemon (see [16](16-admin-ui-plan.md#5-not-verified)).
-- **Merged, not released.** These are on `main` and in no release or registry listing yet: `doctor`,
+- **New in v0.9.0.** `doctor`,
   `check-url`, `init --from-render` and `acknowledge-shared-history` in the CLI ([13](13-cli.md)), password rotation with a
   backup for people with their own Linux account ([20](20-separate-password-rotation.md)), the notice view on the
   People screen, and the restored-state and interrupted-request fixes for signed restart and revoke
-  ([19](19-signed-restart-revoke.md#crashes-and-restored-copies)). See [Unreleased](../CHANGELOG.md#unreleased) for what
+  ([19](19-signed-restart-revoke.md#crashes-and-restored-copies)). See the [changelog](../CHANGELOG.md#090---2026-12-22) for what
   each was tested against.
 - **One daemon per person.** The CLI plans and applies shared or separate daemons and supports migration
   from shared to separate. People in shared mode use the same Linux account and provider logins. Separate
@@ -42,7 +42,7 @@ security boundaries for each approach.
 
 | Stage | Daemon per person | One daemon with accounts |
 | --- | --- | --- |
-| Built | [Signed restart and revoke requests](19-signed-restart-revoke.md) for plain shared people, with terminal execution and queue history (released in 0.8.0). Verified with disposable systemd, Paseo 0.22.1 RPCs, Chromium and the Linux desktop app, and on a real host's user systemd with a throwaway shared person ([docs/19](19-signed-restart-revoke.md#real-host-2026-12-22)). Merged, not released: `doctor`, `check-url`, `init --from-render`, `acknowledge-shared-history`, rotation with a backup for people with their own Linux account, the notice view and the restored-state fix | Administrator sign-in on the unpublished core branch |
+| Built | [Signed restart and revoke requests](19-signed-restart-revoke.md) for plain shared people, with terminal execution and queue history (released in 0.8.0). Verified with disposable systemd, Paseo 0.22.1 RPCs, Chromium and the Linux desktop app, and on a real host's user systemd with a throwaway shared person ([docs/19](19-signed-restart-revoke.md#real-host-2026-12-22)). In 0.9.0: `doctor`, `check-url`, `init --from-render`, `acknowledge-shared-history`, rotation with a backup for people with their own Linux account, the notice view and the restored-state fix | Administrator sign-in on the unpublished core branch |
 | Now | Registry review of 0.8.0 (the releases since the 0.5.2 listing). The real-host checks below | Paused until core changes are approved |
 | Next | Probe and support new Paseo minors | App sign-in step, account screens |
 | Later | | Per-user resource limits (R3-R7), developer accounts |

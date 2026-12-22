@@ -51,7 +51,7 @@ someone sets it up or uses it, without blocking it:
    theirs alone (Paseo sessions, projects, password), what is shared (LLM accounts, provider history, the files on the
    machine), and how to ask for separation.
 4. **Runbook and People settings** (shipped): the runbook explains the trade-off and the read-only People
-   screen shows each configured person’s mode. Showing the notice in the screen is planned.
+   screen shows each configured person’s mode. Since v0.9.0 it can also show their notice.
 
 ## 3. Design for the separate mode
 

@@ -40,8 +40,7 @@ Sample people on disposable daemons. The service request form is from the Paseo 
 Setup and every refusal are in the [guide](docs/17-signed-changes-guide.md); common problems in
 [troubleshooting](docs/18-troubleshooting.md).
 
-On `main` and not in a release yet: **A person's notice** shows one person's notice as plain text. It has not been
-rendered in a Paseo app.
+**A person's notice** shows one person's notice as plain text. It has not been rendered in a Paseo app.
 
 ## The problem
 
@@ -134,23 +133,23 @@ paseo-users plan
 paseo-users render
 ```
 
-These commands help too. They are on `main` and not in a release yet:
+These commands help too (0.9.0 and later):
 
 ```bash
 paseo-users doctor                  # is your Paseo version in the supported range?
 paseo-users check-url ann           # after a proxy is set up: who answers on ann's hostname?
 ```
 
-`check-url` needs a hostname for that person and sends one request with no credential. No real proxy was tried.
+None of the commands above changes your services or accounts. `check-url` needs a hostname for that person and sends
+one request with no credential. No real proxy was tried.
 If you already have a config, `init --from <config> --from-render <old render directory>` keeps the passwords, and
 `acknowledge-shared-history` repairs a config that lacks the shared-history acknowledgement
 ([command reference](docs/13-cli.md)).
 
-For a person with their own Linux account, the unreleased `password` command also keeps the old password until you keep
-the new one or roll back. It has not run on a real host ([rotation](docs/20-separate-password-rotation.md)).
+For a person with their own Linux account, `password <name> --apply` changes the password file in their account, as root, and
+keeps the old password until you keep the new one or roll back. It has not run on a real host ([rotation](docs/20-separate-password-rotation.md)).
 
-None of these commands changes your services or accounts. `render` writes the unit files, passwords and a review-only
-`apply.sh` for you to read. Use another `--listen` address if people connect from other devices.
+`render` writes the unit files, passwords and a review-only `apply.sh` for you to read. Use another `--listen` address if people connect from other devices.
 
 Applying provisioning, migration, revocation or a staged password requires two explicit flags. Earlier separate
 account, migration and revocation trials used throwaway accounts. The current CLI also passed provisioning,
@@ -183,7 +182,7 @@ paseo plugin add bearyjd/users
 ```
 
 It registers `users.status.get`, which reports the version, `enforcement: "none"` and the daemon capabilities that are
-still missing. Open Settings → Plugins → Paseo Users to view configured names, modes and ports and refresh after CLI changes. The People screen also shows shared service states, systemd warnings and installed unit differences. With an operator key set, it can apply signed hostname, add-person and password changes, and, in v0.8.0, queue signed restart and revoke requests for plain shared people ([guide](docs/17-signed-changes-guide.md)). It does not give anyone access to your daemon. Plugins are
+still missing. Open Settings → Plugins → Paseo Users to view configured names, modes and ports and refresh after CLI changes. The People screen also shows shared service states, systemd warnings and installed unit differences. With an operator key set, it can apply signed hostname, add-person and password changes, and queue signed restart and revoke requests for plain shared people ([guide](docs/17-signed-changes-guide.md)). It does not give anyone access to your daemon. Plugins are
 trusted, unsandboxed code. See [OVERVIEW.md](OVERVIEW.md).
 
 ## One daemon with accounts
@@ -220,7 +219,7 @@ Intent, not promises. No dates. Core changes need separate approval, and each st
 ```mermaid
 flowchart LR
   A["Shipped<br/>daemon per person, People screen,<br/>signed changes and service requests"] --> B["Now<br/>registry review and<br/>real-host verification"]
-  B --> C["Next<br/>release what is merged,<br/>probe new Paseo minors"]
+  B --> C["Next<br/>probe new Paseo minors"]
   C --> D["Later<br/>one daemon with accounts,<br/>per-user limits in Paseo core"]
   D --> E["Exploring<br/>workspace isolation,<br/>SSO and passkeys"]
 ```
@@ -228,9 +227,9 @@ flowchart LR
 | Stage | Daemon per person (works on stock Paseo) | One daemon with accounts (needs Paseo core changes) |
 | --- | --- | --- |
 | **Shipped** | CLI for shared and separate daemons, migration, revoke. People screen with service diagnostics. Signed hostname, add-person and password changes, plus queued [restart and revoke requests](docs/19-signed-restart-revoke.md) and history | Identity kernel and administrator sign-in, shown on a disposable daemon with an unpublished core branch |
-| **Merged, not released** | `doctor`, `check-url`, `init --from-render`, `acknowledge-shared-history`, a person's notice on the People screen, password rotation with a backup for people with their own Linux account, and a fix for restored request state | |
-| **Now** | Get 0.8.0 through [registry review](https://github.com/getpaseo/plugins/pull/6615). Verify what is left on a real host: OpenCode login, proxy sign-in after a reboot, migration of real-use data, signed restart and revoke from the People screen on a real person's service, password rotation for a person with their own Linux account, and the other merged work above | None. Waiting on a decision about core changes |
-| **Next** | Release what is merged. Probe each new Paseo minor before raising the range | App sign-in step and account screens |
+| **New in 0.9.0** | `doctor`, `check-url`, `init --from-render`, `acknowledge-shared-history`, a person's notice on the People screen, password rotation with a backup for people with their own Linux account, and a fix for restored request state | |
+| **Now** | Get 0.8.0 through [registry review](https://github.com/getpaseo/plugins/pull/6615). Verify what is left on a real host: OpenCode login, proxy sign-in after a reboot, migration of real-use data, signed restart and revoke from the People screen on a real person's service, password rotation for a person with their own Linux account, and the other new work above | None. Waiting on a decision about core changes |
+| **Next** | Probe each new Paseo minor before raising the range | App sign-in step and account screens |
 | **Later** | | Per-user limits on projects, sessions, terminals, files and agent tokens. Developer accounts depend on this |
 | **Exploring** | Stronger operator identity (needs Paseo support) | Run each workspace under its own account or container. Single sign-on, passkeys, device pairing |
 
