@@ -21,6 +21,11 @@ security boundaries for each approach.
   confirm RPCs report `enforcement: "operator-signature"`. Refresh reads the configuration again.
   `users.status.get` still reports `enforcement: "none"`: on stock Paseo the plugin enforces no access between
   people. It ran on the Android app against a 0.21.1 daemon (see [16](16-admin-ui-plan.md#5-not-verified)).
+- **Merged, not released.** These are on `main` and in no release or registry listing yet: `doctor`,
+  `check-url`, `init --from-render` and `acknowledge-shared-history` in the CLI ([13](13-cli.md)), the notice view on the
+  People screen, and the restored-state and interrupted-request fixes for signed restart and revoke
+  ([19](19-signed-restart-revoke.md#crashes-and-restored-copies)). See [Unreleased](../CHANGELOG.md#unreleased) for what
+  each was tested against.
 - **One daemon per person.** The CLI plans and applies shared or separate daemons and supports migration
   from shared to separate. People in shared mode use the same Linux account and provider logins. Separate
   mode uses a different Linux account, installs and provider logins. The default plan keeps host changes
@@ -36,10 +41,10 @@ security boundaries for each approach.
 
 | Stage | Daemon per person | One daemon with accounts |
 | --- | --- | --- |
-| Built | [Signed restart and revoke requests](19-signed-restart-revoke.md) for plain shared people, with terminal execution and queue history (released in 0.8.0). Verified with disposable systemd, Paseo 0.22.1 RPCs, Chromium and the Linux desktop app, and on a real host's user systemd with a throwaway shared person ([docs/19](19-signed-restart-revoke.md#real-host-2026-12-22)). | Administrator sign-in on the unpublished core branch |
-| Now | Registry review of 0.8.0 (everything since the 0.5.2 listing). Real-host leftovers below, including signed restart and revoke from the People screen on a real person's service | Paused until core changes are approved |
+| Built | [Signed restart and revoke requests](19-signed-restart-revoke.md) for plain shared people, with terminal execution and queue history (released in 0.8.0). Verified with disposable systemd, Paseo 0.22.1 RPCs, Chromium and the Linux desktop app, and on a real host's user systemd with a throwaway shared person ([docs/19](19-signed-restart-revoke.md#real-host-2026-12-22)). Merged, not released: `doctor`, `check-url`, `init --from-render`, `acknowledge-shared-history`, the notice view and the restored-state fix | Administrator sign-in on the unpublished core branch |
+| Now | Registry review of 0.8.0 (the releases since the 0.5.2 listing). The real-host checks below | Paused until core changes are approved |
 | Next | Probe and support new Paseo minors | App sign-in step, account screens |
-| Later | Rotation for separate-mode people | Per-user resource limits (R3-R7), developer accounts |
+| Later | Rotation with a backup for separate-mode people (open pull request [#113](https://github.com/bearyjd/paseo-users/pull/113), not merged) | Per-user resource limits (R3-R7), developer accounts |
 | Exploring | Stronger operator identity | Workspace isolation, SSO, passkeys |
 
 Items marked Next and Later are proposed intent. Each needs its own design note, threat-model update and
@@ -48,21 +53,27 @@ contains agents.
 
 ## Next for the CLI and People screen
 
-1. **Finish security hardening.** Provisioning and migration safeguards, credential and session transitions,
-   password-work bounds, audit retention, and exact provider CLI versions with tarball integrity verification
-   are in [0.4.0](../CHANGELOG.md#040---2026-12-11), released and listed. npm still resolves dependencies at install time.
-2. **Finish separate-mode verification.** Fresh provisioning, migration, restart and revocation passed with
+1. **Release what is merged.** No version or tag contains it yet. Follow [14](14-releasing.md).
+2. **Finish the real-host checks.** Fresh provisioning, migration, restart and revocation passed with
    [systemd in disposable Ubuntu](12-separate-installs-plan.md#current-cli-with-systemd-in-disposable-ubuntu)
    on Paseo 0.19.1 and again on 0.20.3. Shared mode with synthetic people also came up, passed health checks and was
-   revoked on a real host (2026-12-13).
-   A real host passed a full reboot, Claude and Codex logins and agent turns with the current pins, and a native
-   app connection (2026-12-16). Still to verify are OpenCode login, a proxy sign-in after a reboot, migration of
-   data that has been in real use, and signed restart and revoke requests from the People screen, signed on a second machine, against a
-   real person's service. Restart, revoke and replay refusal already passed by RPC and CLI on a real host's user
-   systemd with a throwaway shared person ([docs/19](19-signed-restart-revoke.md#real-host-2026-12-22),
-   2026-12-22).
-3. **Prepare the first configuration write.** CLI edits now use the shared store's cross-process lock. The store can now reject a
-   stale confirmation under that lock (`applyAtRevision`); a read-only hostnames preview RPC and People screen section exist, and the terminal commits with `--expect-revision`. The owner chose terminal commits (option A in `docs/16`), then added signed confirmations (option B, released in 0.5.0 and checked on a phone on 2026-12-13): with an operator key set, the screen applies a change only with a signature made off the host. A same-UID agent can still edit the config, so this does not contain agents; option C (core caller context) would. More actions can be made signable the same way; restarts and root steps stay in the terminal. Keep service restarts separately confirmed and privileged work in the terminal.
+   revoked on a real host (2026-12-13). A real host passed a full reboot, Claude and Codex logins and agent turns with
+   the pins of that date, and a native app connection (2026-12-16). Restart, revoke and replay refusal passed by RPC and
+   CLI on a real host's user systemd with a throwaway shared person
+   ([docs/19](19-signed-restart-revoke.md#real-host-2026-12-22), 2026-12-22). Still open:
+   - OpenCode login.
+   - A proxy sign-in after a reboot.
+   - Migration of data that has been in real use.
+   - Signed restart and revoke from the People screen, signed on a second machine, against a real person's service.
+   - `check-url` through a real proxy or tunnel.
+   - `init --from-render` with a real person's render directory.
+   - `acknowledge-shared-history` on a real config.
+   - `doctor` on a host with a separate or sandboxed person.
+   - The notice view in any Paseo app.
+3. **Make more actions signable.** Hostnames, adding a shared person, password rotation and restart and revoke requests
+   are signed (see the [guide](17-signed-changes-guide.md)). A same-UID agent can still edit the config, so this does not
+   contain agents. Core caller context (option C in [16](16-admin-ui-plan.md#4-things-to-decide)) would be a stronger
+   operator identity. Restarts and root steps stay in the terminal.
 
 ## Later for one daemon with individual accounts
 

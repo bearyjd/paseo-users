@@ -40,6 +40,9 @@ Sample people on disposable daemons. The service request form is from the Paseo 
 Setup and every refusal are in the [guide](docs/17-signed-changes-guide.md); common problems in
 [troubleshooting](docs/18-troubleshooting.md).
 
+On `main` and not in a release yet: **A person's notice** shows one person's notice as plain text. It has not been
+rendered in a Paseo app.
+
 ## The problem
 
 Paseo has one owner. Everyone who holds the daemon password is that owner, with every permission. There are no accounts,
@@ -131,6 +134,18 @@ paseo-users plan
 paseo-users render
 ```
 
+These commands help too. They are on `main` and not in a release yet:
+
+```bash
+paseo-users doctor                  # is your Paseo version in the supported range?
+paseo-users check-url ann           # after a proxy is set up: who answers on ann's hostname?
+```
+
+`check-url` needs a hostname for that person and sends one request with no credential. No real proxy was tried.
+If you already have a config, `init --from <config> --from-render <old render directory>` keeps the passwords, and
+`acknowledge-shared-history` repairs a config that lacks the shared-history acknowledgement
+([command reference](docs/13-cli.md)).
+
 None of these commands changes your services or accounts. `render` writes the unit files, passwords and a review-only
 `apply.sh` for you to read. Use another `--listen` address if people connect from other devices.
 
@@ -202,7 +217,7 @@ Intent, not promises. No dates. Core changes need separate approval, and each st
 ```mermaid
 flowchart LR
   A["Shipped<br/>daemon per person, People screen,<br/>signed changes and service requests"] --> B["Now<br/>registry review and<br/>real-host verification"]
-  B --> C["Next<br/>more signable actions,<br/>probe new Paseo minors"]
+  B --> C["Next<br/>release what is merged,<br/>probe new Paseo minors"]
   C --> D["Later<br/>one daemon with accounts,<br/>per-user limits in Paseo core"]
   D --> E["Exploring<br/>workspace isolation,<br/>SSO and passkeys"]
 ```
@@ -210,9 +225,10 @@ flowchart LR
 | Stage | Daemon per person (works on stock Paseo) | One daemon with accounts (needs Paseo core changes) |
 | --- | --- | --- |
 | **Shipped** | CLI for shared and separate daemons, migration, revoke. People screen with service diagnostics. Signed hostname, add-person and password changes, plus queued [restart and revoke requests](docs/19-signed-restart-revoke.md) and history | Identity kernel and administrator sign-in, shown on a disposable daemon with an unpublished core branch |
-| **Now** | Get 0.7.0 (password rotation, signed-change history, Paseo 0.22, new listing) through registry review. Verify what is left on a real host: OpenCode login, proxy sign-in after a reboot, migration of real-use data | None. Waiting on a decision about core changes |
-| **Next** | Probe each new Paseo minor before raising the range | App sign-in step and account screens |
-| **Later** | Rotation for separate-mode people (needs their own account, so likely a terminal step) | Per-user limits on projects, sessions, terminals, files and agent tokens. Developer accounts depend on this |
+| **Merged, not released** | `doctor`, `check-url`, `init --from-render`, `acknowledge-shared-history`, a person's notice on the People screen, and a fix for restored request state | |
+| **Now** | Get 0.8.0 through [registry review](https://github.com/getpaseo/plugins/pull/6615). Verify what is left on a real host: OpenCode login, proxy sign-in after a reboot, migration of real-use data, signed restart and revoke from the People screen on a real person's service, and the merged work above | None. Waiting on a decision about core changes |
+| **Next** | Release what is merged. Probe each new Paseo minor before raising the range | App sign-in step and account screens |
+| **Later** | Rotation with a backup for separate-mode people ([#113](https://github.com/bearyjd/paseo-users/pull/113), open, not merged) | Per-user limits on projects, sessions, terminals, files and agent tokens. Developer accounts depend on this |
 | **Exploring** | Stronger operator identity (needs Paseo support) | Run each workspace under its own account or container. Single sign-on, passkeys, device pairing |
 
 Root steps (accounts, services, installs) stay in the terminal. Details and caveats are in the [roadmap](docs/07-roadmap.md).

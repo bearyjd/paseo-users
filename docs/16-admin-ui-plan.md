@@ -1,7 +1,6 @@
 # 16 — Plan: operate people from the Paseo UI
 
-The People screen shipped in v0.3.0. Shared-service diagnostics and the hostnames preview shipped in 0.4.0, signed edits in 0.5.0 and password rotation in 0.6.0. In 0.8.0 you can queue signed restart and revoke requests for plain shared people and run them from your terminal. To use it, see the [guide](17-signed-changes-guide.md). More edits are planned. The State column links to evidence for
-command-line fixes. The setup incidents came from one manual run.
+The People screen shipped in v0.3.0. Shared-service diagnostics and the hostnames preview shipped in 0.4.0, signed edits in 0.5.0 and password rotation in 0.6.0. In 0.8.0 you can queue signed restart and revoke requests for plain shared people and run them from your terminal. To use it, see the [guide](17-signed-changes-guide.md). Fixes marked **unreleased** are on `main` and in no release yet. The State column links to evidence. The setup incidents came from one manual run.
 
 ## 1. What doing it by hand showed
 
@@ -9,14 +8,14 @@ Each row is a step that had to be done outside the tool, or that failed, while s
 
 | # | What happened | Fix | State |
 | --- | --- | --- | --- |
-| 1 | The daemon answered `{"error":"Invalid Host header"}` for the proxy's domain name. Paseo allows only `localhost`, `*.localhost` and IP addresses by default; more names come from `PASEO_HOSTNAMES`. | per-person `hostnames`, `paseo-users hostnames` | `docs/13`, `test/ctl/hostnames.test.ts`. Not run through a real proxy: **unverified** |
+| 1 | The daemon answered `{"error":"Invalid Host header"}` for the proxy's domain name. Paseo allows only `localhost`, `*.localhost` and IP addresses by default; more names come from `PASEO_HOSTNAMES`. | per-person `hostnames`, `paseo-users hostnames` | `docs/13`, `test/ctl/hostnames.test.ts`. `check-url` (**unreleased**) tells you when the name is refused. Not run through a real proxy: **unverified** |
 | 2 | `apply` reinstalled a unit but the running daemon kept the old environment, because the plan ends with `enable --now`. | print the restart as a separate step; the UI makes it its own confirmation | The CLI prints a separate restart for `hostnames`, `workspace` and `password`. |
-| 3 | A config written before the shared-history acknowledgement rule failed `parseConfig` with a long message. It was fixed by editing the JSON by hand. | an upgrade path that names the fix and records it only after you accept it | **not built** |
+| 3 | A config written before the shared-history acknowledgement rule failed `parseConfig` with a long message. It was fixed by editing the JSON by hand. | an upgrade path that names the fix and records it only after you accept it | **Built, unreleased:** `acknowledge-shared-history [--accept]` (`docs/13`, `test/ctl/acknowledge-shared-history.test.ts`). Not run on a real host |
 | 4 | Changing a passphrase was five commands (write, back up, install, restart, check) with no built-in rollback. | one operation: write, back up, install, restart on request, roll back on request | `password --apply` installs the staged password only. A separate restart loads it. For shared people, the People screen now rotates with a backup and offers keep or roll back, each signed (0.6.0, T28 in [04](04-threat-model.md)); the restart stays separate. The CLI `password` command has no backup or rollback. |
-| 5 | The person's config and render directory sat outside the default store, so every command needed `--config` and `--out`. | `init --from` into the default store, and move the whole old render directory, `secrets/` included | **not built**. `init --from` copies the config only (`docs/13`). Without the old render directory, the next `render` generates a new password (`tools/ctl/render.ts`) that `apply` would install |
+| 5 | The person's config and render directory sat outside the default store, so every command needed `--config` and `--out`. | `init --from` into the default store, and move the whole old render directory, `secrets/` included | **Built, unreleased:** `init --from <config> --from-render <dir>` (`docs/13`, `test/ctl/init-from-render.test.ts`, temp directories only). Plain `init --from` still copies the config only, and now warns that the next `render` makes new passwords. Not tried with a real person's directory |
 | 6 | The live unit had a drop-in the config knew nothing about. | read-only diagnostics for installed units | The 0.4.0 People screen flags drop-ins, pending reloads and unexpected unit locations. It also compares the installed unit with the CLI plan. |
-| 7 | The check "send the proxy's `Host` header, expect 200" was improvised. | a built-in "test the public URL" check | **not built** |
-| 8 | The docs said Paseo 0.17.4; the installed CLI was 0.19.0. | `doctor` reports your installed version against the versions the docs and manifest name; for separate people it shows `unknown` (their install is in their account) | **not built** |
+| 7 | The check "send the proxy's `Host` header, expect 200" was improvised. | a built-in "test the public URL" check | **Built, unreleased, terminal only:** `check-url <name>` (`docs/13`, `test/ctl/check-url.test.ts`, `probes/check-url.probe.ts`). No screen button. No real proxy tried |
+| 8 | The docs said Paseo 0.17.4; the installed CLI was 0.19.0. | `doctor` reports your installed version against the versions the docs and manifest name; for separate people it shows `unknown` (their install is in their account) | **Built, unreleased:** `doctor` compares the host binary with the manifest range, not with the versions the docs name. Separate people show `unknown` (`docs/13`, `test/ctl/doctor.test.ts`) |
 
 Not planned here: the daemon has no non-interactive `set-password`, so passwords stay in plaintext `0600` files
 (`docs/11`). Avoiding that would need a change upstream, or the tool writing the daemon's password hash itself, which is
@@ -46,7 +45,9 @@ not looked into.
   isolation strategies. These modules use Node built-ins and `zod`. The planner, renderer and apply code live in
   `tools/ctl`. CLI edits use `withConfigLock` in the shared store. Future People writes must use that same lock
   around reading the revision, checking the preview and replacing the file. `applyAtRevision` in the shared store does this: the revision is the SHA-256 of the file bytes, and a stale
-  confirmation is refused without writing (`test/ctl/config-revision.test.ts`). No RPC calls it yet. `previewHostnameChange` and `confirmHostnameChange` (`server/people/hostname-change.ts`) are the first change built on it, and the CLI `hostnames` command uses the same validation. The read-only `users.people.hostnames.preview` RPC returns that preview (`enforcement: "none"`, no confirm path). Unit tests cover it; a daemon probe for it is written but **not run**: the installed Paseo 0.20.2 is outside the manifest's `>=0.17.4 <0.20.0` range and does not load the plugin. Any plugin process runner must
+  confirmation is refused without writing (`test/ctl/config-revision.test.ts`). The signed confirm RPCs write through it
+  (`server/people/signed-confirm.ts`). The read-only `users.people.hostnames.preview` RPC returns a preview
+  (`enforcement: "none"`); `probes/plugin-load.probe.ts` covers it. Any plugin process runner must
   keep command output out of the plugin log.
 
 ## 3. Phases
@@ -60,16 +61,18 @@ not looked into.
    diagnostics request no unit environment or logs and return no paths. When systemd names the expected unit
    location, the plugin compares the installed file byte for byte with the CLI plan. Comments and whitespace can
    cause differences. Linked, oversized or unreadable units report that comparison was unavailable. Drop-ins,
-   environment files and the daemon's running environment are outside the file comparison. Showing the person's
-   notice is planned. A "test the public URL" button is optional; it needs a configured URL (the config holds hostnames only),
-   sends no credential and makes an outbound request.
-3. **Partly built: operator-level changes for shared people.** Built and signed: hostnames, adding a shared person, and passphrase rotation (see section 4, "Passphrase rotation"). Not built: restart from the screen. The original plan was, each showing what it will do and asking you to confirm: add a shared
+   environment files and the daemon's running environment are outside the file comparison.
+   **Unreleased:** **A person's notice** shows one person's notice as plain text (`users.people.notice.get`,
+   `test/ctl/notice-preview.test.ts`), not yet rendered in a Paseo app. A "test the public URL" button is not built;
+   the terminal has `check-url`.
+3. **Partly built: operator-level changes for shared people.** Built and signed: hostnames, adding a shared person, passphrase rotation (see section 4, "Passphrase rotation"), and, since 0.8.0, queued restart and revoke requests that you run from your terminal (`docs/19`). The screen itself restarts nothing. The original plan was, each showing what it will do and asking you to confirm: add a shared
    person, hostnames, set or rotate a passphrase with backup and rollback. Depends on the decision in section 2. A restart
    is always its own confirmation, never a side effect of another. The plugin never runs privileged steps, and refuses to
    change anything if its process is root. Unless you asked to change a password, it stops when the staged one differs from the installed one. Project folders
    (`docs/15`) stay on the command line, because RPCs take no paths.
 4. **Root steps stay outside the UI.** `useradd`, `linger`, installs into another account, `migrate`, and applying changes
-   to a separate or unix-account person need root. The screen shows the exact command with a copy button. Review the staged files and `apply.sh` in the terminal. Run privileged steps through the CLI, which validates
+   to a separate or unix-account person need root. **Not built:** the screen shows no command for these steps; it tells you to use the
+   terminal. Review the staged files and `apply.sh` in the terminal. Run privileged steps through the CLI, which validates
    the staged files and installs account-owned files under the account UID.
 
 Update `OVERVIEW.md`, the manifest description and `docs/14` when you ship the screen or add subprocess calls.
@@ -81,8 +84,8 @@ Expect the registry to review file access and subprocess code. Service managemen
   only if that connection is. It still lands in a plaintext `0600` file. A third option sends nothing: the screen
   generates it and you read it from the file on the host. Any rollback backup is `0600` and deleted once the change is
   confirmed.
-- **Restart from the UI.** A shared person's service is in your user manager, so you can restart it from a shell. Whether
-  plugin code can is **unverified**. If it can, allow it behind a confirmation, or keep it a copied command?
+- **Restart from the UI (decided, built in 0.8.0).** The screen queues a signed request and your terminal runs it
+  (`docs/19`). Plugin code does not restart anything.
 
 - **Operator identity for writes.** Same-UID agents can already edit the 0600 config directly, so an RPC gives them
   nothing new. The caller to exclude is one holding only a daemon password, pairing link or local credential. Options
@@ -154,5 +157,8 @@ Expect the registry to review file access and subprocess code. Service managemen
   states came from a synthetic `systemctl` stand-in plus unit files in a temporary home, not a real service manager.
   The long command wraps at the hyphen of `--expect-revision` on a phone; Copy still copies the whole string. Earlier,
   the packaged 0.19.1 web app loaded and refreshed the People list with sample configuration at desktop and phone widths. `probes/plugin-load.probe.ts` checks the client bundle and read RPC.
-- That the daemon user can restart another person's shared service from plugin code.
+- Unreleased work: the notice section has not been rendered in any Paseo app. `check-url` has not run through a real
+  proxy, tunnel or public name. `init --from-render` and `acknowledge-shared-history` have not run on a real person's
+  files. `doctor` has not run on a host with a separate or sandboxed person, or against a prerelease daemon.
+- Signed restart and revoke from the People screen against a real person's service (`docs/19`).
 - Everything in `docs/13` marked unverified for separate accounts.

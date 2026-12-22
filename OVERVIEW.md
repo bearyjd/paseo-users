@@ -18,7 +18,11 @@ Set an operator public key to apply signed hostname, add-person and password cha
 
 For plain shared people, you can also preview and queue signed restart and revoke requests. **Requested** in history means your approval is in the queue. Run the matching command in your terminal as your normal Linux user to execute and verify it. A process running as your Linux user can edit the CLI configuration and local records.
 
+Not in a release yet: People can also show one person's notice as plain text. It only reads the CLI configuration, and it has not been rendered in a Paseo app.
+
 See the [People guide](docs/17-signed-changes-guide.md) and [terminal workflow](docs/19-signed-restart-revoke.md#terminal-workflow). The command line tool is built separately from the repository.
+
+Also not in a release yet, in the command line tool: `doctor` checks your Paseo version, `check-url` tests a person's public hostname, `init --from-render` keeps passwords when you adopt an older setup, and `acknowledge-shared-history` repairs an older configuration. See [docs/13](docs/13-cli.md).
 
 ## Shared mode or separate mode
 
@@ -52,21 +56,21 @@ The account code is covered by unit tests. On an unpublished patched Paseo, admi
 
 Planned, with no dates (the full roadmap is in the repository README):
 
-1. Verify separate mode across a reboot, provider logins, native app connections and migration with existing data.
+1. Verify what is left on a real host: OpenCode login, a proxy sign-in after a reboot, migration of data in real use, signed restart and revoke from the screen on a real person's service, and the unreleased work above.
 2. Configuration changes from the screen need a signed, preview-bound request (built); stronger operator identity needs support in Paseo. Steps that need root stay in a terminal.
 3. One daemon with accounts: sign-in and account screens, then per-user limits on projects, sessions, terminals and files in Paseo itself. Developer accounts depend on this.
 4. Later: running each workspace in its own account or container, and single sign-on or passkeys.
 
 ## Setup
 
-- Paseo 0.17.4 up to, but not including, 0.23. Plugin loading was checked on 0.17.4, 0.18.2, 0.19.1, 0.20.2, 0.20.3, 0.21.1, 0.22.0 and 0.22.1.
+- Paseo 0.17.4 up to, but not including, 0.23. Plugin loading was checked on 0.17.4, 0.18.2, 0.19.1, 0.20.2, 0.20.3, 0.21.1, 0.22.0, 0.22.1 and 0.22.3 (the last with the pinned SDK 0.19.1).
 - Node.js 22 or later. Paseo 0.19 itself needs 22.16 or later.
 - Status and People listing need no plugin settings. Signed changes need an operator public key and the host's `flock` tool. Signed service requests also use Linux systemd and the CLI.
 - Tested on Linux only. The command line tool needs systemd and is built from a clone of the repository (see `docs/13-cli.md`).
 
 ## Data and permissions
 
-- The plugin reads the default CLI configuration. For shared services it runs a bounded user-systemd query for selected properties and can compare the installed unit with the CLI plan. Service requests also check unit and credential-file metadata. They do not read service logs, environment values or credential contents. The plugin makes no network calls and sends no data to agents or providers.
+- The plugin reads the default CLI configuration. For shared services it runs a bounded user-systemd query for selected properties and can compare the installed unit with the CLI plan. Service requests also check unit and credential-file metadata. They do not read service logs, environment values or credential contents. The plugin makes no network calls and sends no data to agents or providers. In the unreleased command line tool, `check-url` sends one request without credentials to the hostname you check, and `doctor` runs your Paseo binary with `--version`.
 - Signed confirmations can update the CLI configuration, change a shared person's password file and backup, or queue a service request. A service preview may initialize a random installation ID. The owner-only `request-state.json` beside the configuration holds replay counters and the signed fields of queued requests. A claim advances the counter and removes the signature before the terminal acts.
 - The plugin keeps up to 200 entries in owner-only `history.jsonl` beside the configuration. Each entry records the action, person, time and outcome. History holds no signature or password. A process with your Linux user permissions can edit it.
 - Plugin calls need the daemon's management permission. Confirmation also needs a valid operator signature.
