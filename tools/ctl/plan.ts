@@ -32,6 +32,10 @@ export interface Plan {
   rotate: string[];
 }
 
+/** What decides whether a staged password may carry over to a person of the same name: who they are on the host. */
+export const personKind = (x: { isolation?: string | undefined; unixAccount?: string | undefined; install?: string | undefined }): string =>
+  `${x.isolation ?? "same-user"}|${x.unixAccount ?? ""}|${x.install === "separate" ? "separate" : ""}`;
+
 /** Steps shared by several people carry one id; keep the first and refuse conflicting duplicates. */
 function dedupe(steps: Step[]): Step[] {
   const byId = new Map<string, Step>();

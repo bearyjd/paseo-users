@@ -124,7 +124,7 @@ One clarification of decision 2: a revoke replaces a restart that is only queued
 and the generation moves past the restart when the revoke is claimed or discarded,
 not at the moment of replacing (a signed revoke would otherwise be stale at once).
 `listServiceRequests` returns an empty list for a damaged state, so a screen must
-read damage separately. A crash during the write itself was not tested.
+read damage separately. For a crash at each step, see [Crashes and restored copies](#crashes-and-restored-copies).
 
 **Built (preview, queue confirmation and sign command):**
 
@@ -169,6 +169,8 @@ To discard a queued request, run `paseo-users service-request discard <name>`.
 If a request stays in progress after an error or interruption, check the
 unit and credential state yourself before running
 `paseo-users service-request clear <name> --yes`. This records no success.
+`list` shows such a request with "outcome unknown", and running it again is
+refused with the same words.
 CLI apply, revoke and password install operations use the configuration lock
 and invalidate affected plain shared service approvals before acting.
 This includes whole-plan apply through an explicit configuration file. A
@@ -253,6 +255,89 @@ The operator key was a throwaway made on the host for this trial; on a real setu
 The trial did not use the People screen, a second machine for signing, or a real person's service. Everything
 was removed afterwards (unit, data, scratch configuration and key).
 
+## Crashes and restored copies
+
+Verified on 2026-12-22 with a synthetic person and service manager.
+
+### A killed process
+
+`test/ctl/request-crash.test.ts` starts a real process that runs the compiled
+code, and the process kills itself with SIGKILL at a named step. The steps are
+places in the code, not times: every step of the state write (create, half
+written, written, mode, sync, close, rename, mode, folder open, sync, close)
+and right before and after each command. An uninterrupted run must pass exactly
+these steps, so a changed write order fails the test. The wrapper lives in
+`test/ctl/crash-child.ts`. The product has no option, variable or RPC for it.
+
+| Killed | What you find | What happens next |
+| --- | --- | --- |
+| Before the rename, in any write | The previous state, byte for byte while queueing or claiming | Repeat the step. A queued request can still run once. |
+| Queueing, after the rename | The request is queued, though nobody was told so | It can run once. Submitting it again is refused. |
+| Claiming, after the rename, up to the last write | **in-progress**, generation advanced, signature gone. The command may or may not have run. | Nothing runs it again. The outcome is reported as unknown until you check and clear it. |
+| Last write, after the rename | No request. The action was verified, but you did not see the message. | The signature is refused. |
+| Discarding, after the rename | No request, generation advanced | The signature is refused. |
+
+An empty queue therefore does not say that an action succeeded. No generation
+went down or was used twice in any of these runs.
+
+A killed process cannot tidy up:
+
+- A killed write can leave a `.request-state.json-*.tmp` file (0600) in the
+  configuration folder. It is never read. It may hold a signed request, so delete it.
+- A killed revoke can leave `paseo-request-*` and `paseo-users-apply-*` folders
+  (0700) in your temporary folder with the new password inside. Delete them once
+  you have finished the recovery.
+- **Unverified:** a `systemctl` command that was already started can finish after
+  the CLI is killed. Let it finish before you check and clear.
+
+**Not covered:** SIGKILL ends a process, and the kernel keeps what was written.
+It does not show what survives a power cut or a kernel crash. The write syncs the file
+before the rename and the folder after it, but no test cut the power.
+
+### A restored copy
+
+The queue, the counters and the installation ID are one file,
+`request-state.json`. Without a check, an older copy would bring back a lower
+generation under the same installation ID, and a used signature would work again
+until it expired. A test on the earlier code confirmed this.
+
+Each write now stores the file's inode number and creation time in it. A
+copy lands in another file, or in a file whose creation time differs from the
+one stored, and reads as **restored**. Nothing in a restored state can be approved.
+The next preview, claim, discard, clear or direct revoke replaces the
+installation ID, drops queued requests, and keeps the counters and any
+in-progress request. Every signature made before that names the old ID and is
+refused. Preview and sign again. Verified by `test/ctl/request-restore.test.ts`
+for copies written over the file and put in its place, both with the old modification time:
+
+| You restore | Result |
+| --- | --- |
+| `request-state.json` | Old signatures and queued requests are refused, including discarded ones. |
+| `config.json` only | Generations are untouched. A used signature is refused as an earlier generation. |
+| Both | As for `request-state.json`. |
+| A folder without `request-state.json` | The next preview creates a new installation ID. Old signatures are refused. |
+
+What this does not do:
+
+- **It cannot recover what the copy never had.** If a request was in progress
+  when you restored an older copy, that record is gone and a new request is accepted. `list`
+  warns until the state is replaced. Check the services yourself after a restore.
+- **It does not see a whole filesystem, volume or virtual machine rolled back.** These keep
+  the inode and creation time. A used signature then works until its
+  signed expiry: 300 seconds from the preview, never more than 3600 seconds
+  ahead of the check, and longer if the clock went back too. To be safe,
+  move `request-state.json` away after such a rollback, before the daemon starts.
+- **It depends on the filesystem.** Checked on ext4 and tmpfs. Where creation time is not
+  reported, only the inode number is compared, and a reused number would hide
+  a restore. Where either value changes by itself, requests are refused.
+- **It does not stop a process running as your user.** That process can write a
+  matching record and replay an unexpired signature (a test does this), delete an
+  in-progress record, change `operatorKey`, or run `systemctl --user` directly.
+
+A state file from 0.8.0 has no record and is treated as restored once: preview
+and sign anything queued again. Version 0.8.0 reads a new file as damaged, so update
+the plugin and the CLI together. To go back to 0.8.0, move the file away.
+
 ## Failure and replay (unverified)
 
 - Restart may leave both configuration and password files unchanged. A random
@@ -291,8 +376,8 @@ You decided these on 2026-12-20. Implementation and verification are tracked abo
    sign it with every request. Keep a per-person generation that is never reset
    or reused. A missing or damaged ID or counter refuses the request; it never
    restarts from the same installation ID. Retain counters across person removal
-   and invalidate old approvals after restoring a backup. Backup rollback handling
-   is still unverified.
+   and invalidate old approvals after restoring a backup. A restored copy gets a new
+   installation ID, within the [limits below](#crashes-and-restored-copies).
    **Built (foundation only):** `server/people/request-state.ts` keeps the ID and
    counters in `request-state.json` beside the configuration (0600, at most 64 KiB,
    one link, your user). It is verified by `test/ctl/request-state.test.ts`: it
@@ -300,7 +385,8 @@ You decided these on 2026-12-20. Implementation and verification are tracked abo
    with the new value on disk before returning, lets exactly one of several
    simultaneous claims win, never resets a counter when a person is removed and
    added again, and refuses and leaves in place a damaged, unsafe, symlinked or
-   oversized file. The request RPCs and CLI use this state. A crash during the write was not tested.
+   oversized file. The request RPCs and CLI use this state. Each write also records which file it went to, so a
+   restored copy is recognized ([Crashes and restored copies](#crashes-and-restored-copies)).
 4. **Identity, evidence and CLI coordination.** Bind to the unit's fragment path
    and modification time and its active state, not to a process ID, which changes
    on every restart. The CLI takes the same configuration lock and advances the
@@ -309,5 +395,7 @@ You decided these on 2026-12-20. Implementation and verification are tracked abo
 
 ## Still to verify (unverified)
 
-- Durability after an actual crash during a state write or execution.
-- Handling restored backups and commands run outside the configuration lock.
+- Durability after a power cut or kernel crash. The SIGKILL tests do not show it.
+- A real service manager finishing a command after the CLI is killed.
+- A state file on filesystems other than ext4 and tmpfs, and a real snapshot rollback.
+- Commands run outside the configuration lock.
