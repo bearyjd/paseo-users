@@ -8,8 +8,12 @@ security boundaries for each approach.
 ## Available now
 
 - **Stock Paseo plugin.** The registry lists v0.5.2 (review
-  [#5583](https://github.com/getpaseo/plugins/pull/5583), 2026-12-14), supporting Paseo `>=0.17.4 <0.22.0`; v0.6.3 raises the bound to `<0.23.0` for Paseo 0.22, and v0.7.0 adds the signed-change history. It adds
-  signed changes. Signed password rotation for shared people is released in v0.6.0 (tagged 2026-12-18). A registry review of v0.6.1 is open ([#6371](https://github.com/getpaseo/plugins/pull/6371)); v0.6.2 fixes the People screen on hosts where `/home` is a symlink.
+  [#5583](https://github.com/getpaseo/plugins/pull/5583), 2026-12-14), supporting Paseo `>=0.17.4 <0.22.0`. The latest
+  release is v0.8.0 (2026-12-21), supporting Paseo `>=0.17.4 <0.23.0`; its registry review is open
+  ([#6615](https://github.com/getpaseo/plugins/pull/6615)). The v0.7.0 submission was withdrawn on 2026-12-22 in favour of it.
+  Releases since the listing added signed password rotation for shared people (v0.6.0), a fix for hosts where `/home`
+  is a symlink (v0.6.2), Paseo 0.22 support (v0.6.3), the signed-change history (v0.7.0) and signed restart and revoke
+  requests (v0.8.0).
   Settings → Plugins → Paseo Users shows the people in the default CLI configuration, their mode and configured port,
   [service diagnostics](16-admin-ui-plan.md) for shared daemons (state and differences from the CLI plan), and two
   previews (a hostnames change and adding a shared person) that return a terminal command. With an operator key set
@@ -32,8 +36,8 @@ security boundaries for each approach.
 
 | Stage | Daemon per person | One daemon with accounts |
 | --- | --- | --- |
-| Built | [Signed restart and revoke requests](19-signed-restart-revoke.md) for plain shared people, with terminal execution and queue history. Verified with disposable systemd, Paseo 0.22.1 RPCs, Chromium and the Linux desktop app. | Administrator sign-in on the unpublished core branch |
-| Now | Registry review of 0.7.0 (password rotation, signed-change history, Paseo 0.22, listing images). Real-host leftovers below | Paused until core changes are approved |
+| Built | [Signed restart and revoke requests](19-signed-restart-revoke.md) for plain shared people, with terminal execution and queue history (released in 0.8.0). Verified with disposable systemd, Paseo 0.22.1 RPCs, Chromium and the Linux desktop app, and on a real host's user systemd with a throwaway shared person ([docs/19](19-signed-restart-revoke.md#real-host-2026-12-22)). | Administrator sign-in on the unpublished core branch |
+| Now | Registry review of 0.8.0 (everything since the 0.5.2 listing). Real-host leftovers below, including signed restart and revoke from the People screen on a real person's service | Paused until core changes are approved |
 | Next | Probe and support new Paseo minors | App sign-in step, account screens |
 | Later | Rotation for separate-mode people | Per-user resource limits (R3-R7), developer accounts |
 | Exploring | Stronger operator identity | Workspace isolation, SSO, passkeys |
@@ -52,8 +56,11 @@ contains agents.
    on Paseo 0.19.1 and again on 0.20.3. Shared mode with synthetic people also came up, passed health checks and was
    revoked on a real host (2026-12-13).
    A real host passed a full reboot, Claude and Codex logins and agent turns with the current pins, and a native
-   app connection (2026-12-16). Still to verify are OpenCode login, a proxy sign-in after a reboot, and migration of
-   data that has been in real use.
+   app connection (2026-12-16). Still to verify are OpenCode login, a proxy sign-in after a reboot, migration of
+   data that has been in real use, and signed restart and revoke requests from the People screen, signed on a second machine, against a
+   real person's service. Restart, revoke and replay refusal already passed by RPC and CLI on a real host's user
+   systemd with a throwaway shared person ([docs/19](19-signed-restart-revoke.md#real-host-2026-12-22),
+   2026-12-22).
 3. **Prepare the first configuration write.** CLI edits now use the shared store's cross-process lock. The store can now reject a
    stale confirmation under that lock (`applyAtRevision`); a read-only hostnames preview RPC and People screen section exist, and the terminal commits with `--expect-revision`. The owner chose terminal commits (option A in `docs/16`), then added signed confirmations (option B, released in 0.5.0 and checked on a phone on 2026-12-13): with an operator key set, the screen applies a change only with a signature made off the host. A same-UID agent can still edit the config, so this does not contain agents; option C (core caller context) would. More actions can be made signable the same way; restarts and root steps stay in the terminal. Keep service restarts separately confirmed and privileged work in the terminal.
 
