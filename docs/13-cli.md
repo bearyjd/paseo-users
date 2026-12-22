@@ -38,7 +38,8 @@ paseo-users init --from config.json
 ```
 
 The file is validated with the same parser, then stored as it is. The host is not touched. The shared-history rule
-below applies: add `"acknowledge": ["shared-provider-history"]` to each same-user person who has a neighbour.
+below applies: if a same-user person with a neighbour lacks the acknowledgement, the error names the command that repairs
+your file (see [upgrading an older config](#upgrading-an-older-config)). Run it, then run `init --from` again.
 
 ## Commands
 
@@ -57,6 +58,7 @@ A value flag may be given once. A repeated flag (for example two `--providers`) 
 | `operator-key [<hex> [--replace] \| --clear]` | Show, set or remove the public key the People screen checks signatures against. Terminal only. Changing a key that is set needs `--replace`. | No |
 | `sign hostnames <name> --hostnames a,b\|--clear \| add-shared <name> ... \| password-rotate\|password-rollback\|password-keep <name> --state S --revision R --expires N --nonce H [--key f] [--yes]` | Run on your machine, with the command the People screen prints. Shows the change in words, asks for `yes`, prints the signature to paste into the screen. Refuses an expired request and a key file other users can read. | No |
 | `sign restart\|revoke <name> ... [--key f] [--yes]` | Sign the request command shown in People on your own machine. Paste the signature back into People to queue it. | No |
+| `acknowledge-shared-history [--accept]` | Show who shares provider history with whom. With `--accept`, record `"shared-provider-history"` for those who lack it ([upgrading an older config](#upgrading-an-older-config)). | No |
 | `list [--json]` | People, mode (`shared`, `sandboxed`, `separate`, or `unix-account` for an account that uses the host binary), port and state. State is `systemctl --user is-active paseo-<name>.service`, asked for `shared` people (their daemon runs in your user manager) and, with `systemctl is-active`, for `sandboxed` people (a system unit). Every unix-account person shows `unknown`, because their daemon is in another account's user manager, as does anything the command cannot tell. | No (read-only) |
 | `plan [name] [--json]` | Show the plan. With a name: that person's steps plus, for a shared person, the `same-user.` prerequisites, still validated against everyone. A separate person's plan has only their own steps and names none of your home, host `paseoBinary` or `environmentPath`. `--json` carries `install` and `providers` for a separate person. | No |
 | `render [--out d] [--rotate name\|all]` | Write the plan, `apply.sh`, units, secrets and `notice-<name>.md` (a separate person gets the separate page). | No |
@@ -105,6 +107,25 @@ A same-user person who has a neighbour (another person who is not a separate ins
 `"shared-provider-history"` in `acknowledge`, or validation fails. Reason: same-user people share the Linux user's
 provider session history and project directories. `add --acknowledge-shared-history` writes it. It also records it for
 existing same-user people who gain their first neighbour from this `add`, and says so. A separate person has their own Linux user and shares no history with anyone, so they are not a neighbour: `add <name> --separate` works next to a lone shared person without any acknowledgement. Unknown values are errors.
+
+### Upgrading an older config
+
+A config written before this rule fails every command that validates it. The error names the command to run:
+
+```bash
+paseo-users acknowledge-shared-history                              # shows who shares with whom; writes nothing
+paseo-users acknowledge-shared-history --accept                     # records it
+paseo-users acknowledge-shared-history --config old.json --accept   # for a file that is not the default config
+```
+
+- Without `--accept` nothing is written. If something is missing, the command prints the list and exits 2.
+- With `--accept` it adds `"shared-provider-history"` to each person who lacks it. Other fields keep their values. The
+  file is rewritten as two-space JSON with mode 0600, under the config lock, by atomic replace.
+- If the config has any other validation problem, the command lists the problems, writes nothing and exits 2. Fix those
+  first.
+- The host is not changed.
+
+Covered by `test/ctl/acknowledge-shared-history.test.ts`. **UNVERIFIED** on a real host.
 
 ## Hostnames behind a proxy
 
