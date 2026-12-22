@@ -13,7 +13,7 @@
     },
     {
       "description": "CI and @types/node track the lowest Node this package supports (engines.node, currently 22). Raise them by hand when the floor moves.",
-      "matchPackageNames": ["node", "@types/node"],
+      "matchPackageNames": ["node", "actions/node-versions", "@types/node"],
       "matchUpdateTypes": ["major"],
       "enabled": false
     },
