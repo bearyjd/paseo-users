@@ -1,5 +1,5 @@
 import { execFile, spawn } from "node:child_process";
-import { mkdir, mkdtemp, open, readFile, realpath, rm, stat } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, open, readFile, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, isAbsolute, resolve } from "node:path";
 import { applyPlan, ApplyRefused, checkFreshAccountHome, readMigrationSecret, type CommandRunner } from "./apply.js";
@@ -359,9 +359,25 @@ async function forgetStagedSecrets(io: CliIo, store: Store, names: string[]): Pr
     if (!PERSON_NAME.test(name)) continue;
     await rm(join(secrets, `${name}.password`), { force: true });
     await rm(join(secrets, secretSourceRel(name).replace(/^secrets\//, "")), { force: true });
-    await rm(join(secrets, "..", "..", passwordStage(name), "secrets"), { recursive: true, force: true });
   }
+  await forgetStagedRotations(io, names);
   return "deleted";
+}
+
+/**
+ * Deletes only the staged rotations of these names, which lie beside the default render directory, and returns the names that
+ * had one. The caller makes sure the default config is the one being edited.
+ */
+async function forgetStagedRotations(io: CliIo, names: string[]): Promise<string[]> {
+  const state = stateDir(io.env ?? {});
+  const forgotten: string[] = [];
+  for (const name of names) {
+    if (!PERSON_NAME.test(name)) continue;
+    const secrets = join(state, passwordStage(name), "secrets");
+    if (await lstat(secrets).then(() => true, () => false)) forgotten.push(name);
+    await rm(secrets, { recursive: true, force: true });
+  }
+  return forgotten;
 }
 
 /** Names in `before` that are gone from `after` or became a different kind of person (another account or mode). */
@@ -551,20 +567,22 @@ async function cmdInit(args: string[], io: CliIo): Promise<number> {
       // Validate everything but the people list, which `add` fills in (a config needs at least one person to parse).
       parseConfig({ ...raw, people: [{ name: "placeholder", acknowledge: ["shared-provider-history"] }] });
     }
-    if (from && fromRender !== undefined && renderTarget !== undefined) {
-      // The destination had to be empty, so there is no earlier person's staged password to forget here.
-      const imported: RenderImport = await importRenderDir(fromRender, renderTarget, parseConfig(raw), {
-        commit: () => writeRawConfig(store.file, raw, store.ownDir),
-      });
-      io.stdout(`Wrote ${store.file} (mode 0600) and copied the old render directory to ${renderTarget}. The host was not changed.\n`);
-      io.stdout(`  passwords to keep: ${imported.kept.join(", ")}\n`);
-      if (imported.missing.length > 0) io.stdout(`  no password in the old directory, so the next render makes a new one: ${imported.missing.join(", ")}\n`);
-      io.stdout(`${resolve(fromRender)} was not changed and still holds the passwords: delete it yourself once you no longer need it.\nNext: paseo-users render\n`);
-      return 0;
-    }
     // Read the config being replaced, if it can be read, so that a name reused by a different person (or dropped) does not
     // leave the previous person's staged password behind to be picked up by the next render.
     const replaced = exists ? replacedNames(await readRawConfig(store.file).catch(() => ({ people: [] }) as unknown as RawConfig), raw) : [];
+    if (from && fromRender !== undefined && renderTarget !== undefined) {
+      // The render directory had to be empty, so what is in it now was imported and stays. A staged rotation lies beside it.
+      const imported: RenderImport = await importRenderDir(fromRender, renderTarget, parseConfig(raw), {
+        commit: () => writeRawConfig(store.file, raw, store.ownDir),
+      });
+      const forgotten = await forgetStagedRotations(io, replaced);
+      io.stdout(`Wrote ${store.file} (mode 0600) and copied the old render directory to ${renderTarget}. The host was not changed.\n`);
+      io.stdout(`  passwords to keep: ${imported.kept.join(", ")}\n`);
+      if (imported.missing.length > 0) io.stdout(`  no password in the old directory, so the next render makes a new one: ${imported.missing.join(", ")}\n`);
+      if (forgotten.length > 0) io.stdout(`Deleted the staged password rotations of ${forgotten.join(", ")}: they are gone or are a different person now.\n`);
+      io.stdout(`${resolve(fromRender)} was not changed and still holds the passwords: delete it yourself once you no longer need it.\nNext: paseo-users render\n`);
+      return 0;
+    }
     await writeRawConfig(store.file, raw, store.ownDir);
     const forgotten = replaced.length > 0 && (await forgetStagedSecrets(io, store, replaced)) === "deleted";
     io.stdout(`Wrote ${store.file} (mode 0600). The host was not changed.\n`);

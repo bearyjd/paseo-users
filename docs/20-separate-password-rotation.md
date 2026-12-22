@@ -37,7 +37,8 @@ paseo-users password cy --rollback --apply --yes --i-understand-this-changes-the
 
 The staging directory is separate from `render/`, because the plan in it is the rotation and not the host plan. After a
 rotation the current password is in `password-<name>/secrets/`, and `render/secrets/` still holds the one from the first
-setup. `remove <name>` deletes both copies for the default config.
+setup. `remove <name>` deletes both copies for the default config. `init --force` does the same for anyone who is gone or is
+a different person in the new config; with `--from-render` it deletes only the rotation copy and keeps the imported one.
 
 ## Steps
 

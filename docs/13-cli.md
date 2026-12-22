@@ -73,7 +73,9 @@ failed import leaves neither. If the process is killed part way, a private `.ren
 passwords can stay in the state directory: delete it.
 
 The command brings over what was staged, not what is installed. A password changed since that render, for example in the People
-screen, is not in the old directory.
+screen, is not in the old directory. Neither is one you [rotated](20-separate-password-rotation.md) for a person with their own
+Linux account: that copy is in `password-<name>`, which is not imported. With `--force`, the staged rotation of anyone who is
+gone from the config or is a different person now is deleted.
 
 Covered by `test/ctl/init-from-render.test.ts` in temp directories. **UNVERIFIED** with a real person's directory.
 
