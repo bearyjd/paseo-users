@@ -22,9 +22,20 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
   ([docs/13](docs/13-cli.md#upgrading-an-older-config)).
 - The People screen can show a configured person's notice as plain text, through the read-only
   `users.people.notice.get` RPC. The screen has not been rendered in a Paseo app.
+- Password rotation with a backup for people with their own Linux account. `password <name> --apply` (as root) keeps the
+  old password file as a private backup, then `--keep` deletes it or `--rollback` puts it back. `--status` reports a
+  waiting or interrupted rotation. Terminal only; the restart stays a separate step. Not checked on a real host or with a
+  real daemon, which is required before release ([docs/20](docs/20-separate-password-rotation.md)).
 
 ### Changed
 
+- For people with their own Linux account, `password <name> --apply` now refuses when a rotation is waiting, or when the
+  account's password file is missing, empty, not 0600, a link, or holds anything but a password. It used to overwrite the
+  file. [docs/20](docs/20-separate-password-rotation.md#states) says how to repair it.
+- For the same people, `password <name>` prints the exact restart command, the keep and rollback commands and the steps
+  `--apply` runs, and says that a first `apply` installs the staged password.
+- `revoke` for a person with their own Linux account ends by deleting the backup of an unconfirmed rotation, so a
+  rollback cannot undo the revoke.
 - Plain `paseo-users init --from` now warns that it copied only the config, so the next `render` makes new passwords.
 - The error for a missing shared-history acknowledgement names the repair command.
 - `request-state.json` records which file it was written to. A file from 0.8.0 counts as restored once, so sign queued
@@ -48,6 +59,10 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 - `check-url` told `reachable` from `invalid-host` against a disposable Paseo 0.22.1 daemon on loopback over plain
   HTTP. No real proxy, tunnel or public name was tried.
 - `doctor` has unit tests with stand-in binaries. No prerelease daemon was tried.
+- Password rotation for a person with their own Linux account, in a disposable container without systemd or Paseo: a
+  first `apply` installed a chosen password (that `apply` then stopped at the npm install, with no network), then rotate,
+  a refused second rotate, rollback, keep, and refusal of a planted link and of a backup owned by another user
+  ([docs/20](docs/20-separate-password-rotation.md#verification)).
 - The probe suite against Paseo 0.22.3 with the pinned SDK 0.19.1: 20 passed, 0 failed, 11 core-branch tests skipped.
   Runs with SDK 0.22.3 did not exit cleanly on a loaded host. The supported range is unchanged
   ([docs/10](docs/10-testing-and-acceptance.md#paseo-0223-probe-run-2026-12-22)).

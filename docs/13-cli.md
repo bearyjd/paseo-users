@@ -74,7 +74,8 @@ failed import leaves neither. If the process is killed part way, a private `.ren
 passwords can stay in the state directory: delete it.
 
 The command brings over what was staged, not what is installed. A password changed since that render, for example in the People
-screen, is not in the old directory.
+screen, is not in the old directory. If you rolled back a [rotation](20-separate-password-rotation.md#which-password-a-command-uses)
+for a person with their own Linux account, the old directory still holds the password you rolled back.
 
 Covered by `test/ctl/init-from-render.test.ts` in temp directories. **UNVERIFIED** with a real person's directory.
 
@@ -108,8 +109,10 @@ A value flag may be given once. A repeated flag (for example two `--providers`) 
 | `revoke-plan <name> [--out d] [--json]` | Show (and optionally render) the revoke plan. | No |
 | `revoke <name> [--out d] [--apply --yes --i-understand-this-changes-the-host]` | Render the revoke plan into `revoke-<name>`; apply only with the flags. | Only with `--apply` and both flags |
 | `migrate <name> [--out d] [--apply --yes --i-understand-this-changes-the-host]` | Move a person from the shared install to their own account ([12](12-separate-installs-plan.md) section 5). The stored config must already describe them as `unix-account` + `install: separate` on the port they use now, or it refuses (exit 2). `add` refuses a name that exists, so change their entry in the config file (`isolation`, `unixAccount`, `install`, `providers`, `port`, and a top-level `paseoVersion`); `remove` then `add --separate --port <their port>` should also work (not exercised by a test). Renders the plan into `migrate-<name>`, with no new password and no `secrets/`; applies only with the flags, and only a plan you rendered first: with `--apply`, if `plan.json` in that directory is missing or no longer matches the config, it renders again and stops (exit 2) so you can read `apply.sh`, as `apply <name>` does. Run `migrate <name>` first, read it, then apply twice: as your normal user (stops the shared unit), then as root. The first root step is a guard that fails while the old daemon may still run, so the transfer cannot happen under a live daemon. It also refuses an `--out` (or default directory) inside the old PASEO_HOME or env file, and its root preflight checks the old unit still listens on the configured port. If a root preflight check fails, it says nothing on the host was changed, that a re-run after fixing the cause is safe, and that the unprivileged phase may already have stopped and disabled the shared unit (it prints the `systemctl --user enable --now` command to bring it back). The CLI copies data between account UIDs and retains the stopped original. If a step fails after the copy, it reports the completed transfer and remaining steps. `planMigrate` also re-checks a hand-built config (root or malformed account, duplicate providers). The earlier migration was run once on a real host with a throwaway person. **Projects under your home stop working for them** ([12](12-separate-installs-plan.md) section 6). | Only with `--apply` and both flags |
-| `password <name> [--stdin]` | Stage a random password or read one chosen passphrase from stdin. Prints the apply and restart steps. | No |
-| `password <name> --apply --yes --i-understand-this-changes-the-host [--out d]` | Install the staged password file for that person. Restart the daemon separately to load it. | Yes |
+| `password <name> [--stdin]` | Stage a random password or read one chosen passphrase from stdin. Prints the apply and restart steps. Before a person's first `apply`, this sets the password that `apply` installs. | No |
+| `password <name> --apply --yes --i-understand-this-changes-the-host [--out d]` | Install the staged password file for that person. Restart the daemon separately to load it. For a person with their own Linux account (as root) the old file is kept as a backup, and a second rotation is refused while it waits ([20](20-separate-password-rotation.md)). | Yes |
+| `password <name> --keep\|--rollback [--apply --yes --i-understand-this-changes-the-host]` | Own Linux account only, as root: delete the backup, or put the old password back. Without `--apply` it shows the plan. **UNVERIFIED on a real host.** | Only with `--apply` and both flags |
+| `password <name> --status` | Own Linux account only, as root: whether a rotation is waiting or was interrupted. | No (read-only) |
 | `apply <name> --yes --i-understand-this-changes-the-host [--out d]` | Apply only that person's steps. | Yes |
 | `help`, `--help`, `--version` | | No |
 
@@ -268,6 +271,11 @@ was read from `@getpaseo/protocol` 0.19.1 and 0.22.1 (`plugin-requirements.js`).
   command with both confirmation flags. It installs just the staged password file. Run it as the operator for shared
   mode or as root for a Unix account. The CLI drops privileges before installing an account-owned password file.
   Restart the daemon separately to load the new password.
+- For a person with their own Linux account, finish with `--keep` or `--rollback` ([20](20-separate-password-rotation.md)).
+  For them `password <name> --apply` needs an account that was applied and a good password file. It refuses a file that is
+  missing, not 0600, or holds anything but a password, so it cannot repair one. [20](20-separate-password-rotation.md#states)
+  says how to.
+  Shared and sandboxed people have no backup or rollback in the CLI.
 
 The passphrase sits in plaintext in a 0600 file, like generated passwords (see the runbook).
 

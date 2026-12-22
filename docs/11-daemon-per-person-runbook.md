@@ -102,6 +102,9 @@ Passwords are generated with `crypto.randomBytes` when you render, and written o
 
 Re-rendering keeps existing passwords. `--rotate <name>` or `--rotate all` replaces them.
 
+To change the password of a `unix-account` person later, use `paseo-users password <name>`. It keeps the old one until you
+keep the new one or roll back ([20](20-separate-password-rotation.md)).
+
 ## Config
 
 A JSON file. Everything is input; nothing is defaulted from the machine.
@@ -214,7 +217,8 @@ failure. Use the script for review. The CLI takes a private copy of validated st
 
 - `same-user`: `systemctl --user disable --now`, install a rotated password, a manual reminder to check for leftover
   processes. It cannot stop the person's agents from having read your files.
-- `unix-account`: stop and disable the unit, rotated password, `usermod -L`, `loginctl terminate-user`. The home
+- `unix-account`: stop and disable the unit, rotated password, `usermod -L`, `loginctl terminate-user`, then delete the
+  backup of an unconfirmed [password rotation](20-separate-password-rotation.md) if there is one. The home
   directory is kept until you remove it.
 
 For a plain shared person, you can queue a signed revoke through People. Review

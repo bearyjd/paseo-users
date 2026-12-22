@@ -22,7 +22,8 @@ security boundaries for each approach.
   `users.status.get` still reports `enforcement: "none"`: on stock Paseo the plugin enforces no access between
   people. It ran on the Android app against a 0.21.1 daemon (see [16](16-admin-ui-plan.md#5-not-verified)).
 - **Merged, not released.** These are on `main` and in no release or registry listing yet: `doctor`,
-  `check-url`, `init --from-render` and `acknowledge-shared-history` in the CLI ([13](13-cli.md)), the notice view on the
+  `check-url`, `init --from-render` and `acknowledge-shared-history` in the CLI ([13](13-cli.md)), password rotation with a
+  backup for people with their own Linux account ([20](20-separate-password-rotation.md)), the notice view on the
   People screen, and the restored-state and interrupted-request fixes for signed restart and revoke
   ([19](19-signed-restart-revoke.md#crashes-and-restored-copies)). See [Unreleased](../CHANGELOG.md#unreleased) for what
   each was tested against.
@@ -41,10 +42,10 @@ security boundaries for each approach.
 
 | Stage | Daemon per person | One daemon with accounts |
 | --- | --- | --- |
-| Built | [Signed restart and revoke requests](19-signed-restart-revoke.md) for plain shared people, with terminal execution and queue history (released in 0.8.0). Verified with disposable systemd, Paseo 0.22.1 RPCs, Chromium and the Linux desktop app, and on a real host's user systemd with a throwaway shared person ([docs/19](19-signed-restart-revoke.md#real-host-2026-12-22)). Merged, not released: `doctor`, `check-url`, `init --from-render`, `acknowledge-shared-history`, the notice view and the restored-state fix | Administrator sign-in on the unpublished core branch |
+| Built | [Signed restart and revoke requests](19-signed-restart-revoke.md) for plain shared people, with terminal execution and queue history (released in 0.8.0). Verified with disposable systemd, Paseo 0.22.1 RPCs, Chromium and the Linux desktop app, and on a real host's user systemd with a throwaway shared person ([docs/19](19-signed-restart-revoke.md#real-host-2026-12-22)). Merged, not released: `doctor`, `check-url`, `init --from-render`, `acknowledge-shared-history`, rotation with a backup for people with their own Linux account, the notice view and the restored-state fix | Administrator sign-in on the unpublished core branch |
 | Now | Registry review of 0.8.0 (the releases since the 0.5.2 listing). The real-host checks below | Paused until core changes are approved |
 | Next | Probe and support new Paseo minors | App sign-in step, account screens |
-| Later | Rotation with a backup for separate-mode people (open pull request [#113](https://github.com/bearyjd/paseo-users/pull/113), not merged) | Per-user resource limits (R3-R7), developer accounts |
+| Later | | Per-user resource limits (R3-R7), developer accounts |
 | Exploring | Stronger operator identity | Workspace isolation, SSO, passkeys |
 
 Items marked Next and Later are proposed intent. Each needs its own design note, threat-model update and
@@ -53,7 +54,8 @@ contains agents.
 
 ## Next for the CLI and People screen
 
-1. **Release what is merged.** No version or tag contains it yet. Follow [14](14-releasing.md).
+1. **Release what is merged.** No version or tag contains it yet. Follow [14](14-releasing.md). The separate-mode
+   rotation check in item 2 is required first ([20](20-separate-password-rotation.md#verification)).
 2. **Finish the real-host checks.** Fresh provisioning, migration, restart and revocation passed with
    [systemd in disposable Ubuntu](12-separate-installs-plan.md#current-cli-with-systemd-in-disposable-ubuntu)
    on Paseo 0.19.1 and again on 0.20.3. Shared mode with synthetic people also came up, passed health checks and was
@@ -61,6 +63,8 @@ contains agents.
    the pins of that date, and a native app connection (2026-12-16). Restart, revoke and replay refusal passed by RPC and
    CLI on a real host's user systemd with a throwaway shared person
    ([docs/19](19-signed-restart-revoke.md#real-host-2026-12-22), 2026-12-22). Still open:
+   - Password rotation for a person with their own Linux account, with a real daemon: the printed restart command, then
+     sign-in with the new password and, after a rollback, the old one.
    - OpenCode login.
    - A proxy sign-in after a reboot.
    - Migration of data that has been in real use.

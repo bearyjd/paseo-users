@@ -52,7 +52,7 @@ function dedupe(steps: Step[]): Step[] {
   return out;
 }
 
-function describe(p: Person, ctx: ResolvedConfig, registry: IsolationRegistry): PlanPerson {
+export function describePerson(p: Person, ctx: ResolvedConfig, registry: IsolationRegistry = defaultRegistry): PlanPerson {
   return {
     name: p.name,
     isolation: p.isolation,
@@ -147,7 +147,7 @@ export function planHost(ctx: ResolvedConfig, registry: IsolationRegistry = defa
     verify.push(...s.verify(p, ctx.people.filter((o) => o.name !== p.name), ctx));
   }
   return {
-    people: ctx.people.map((p) => describe(p, ctx, registry)),
+    people: ctx.people.map((p) => describePerson(p, ctx, registry)),
     steps: dedupe(steps),
     verify: dedupe(verify),
     warnings: warningsFor(ctx.people, ctx),
@@ -166,7 +166,7 @@ export function planRevoke(ctx: ResolvedConfig, name: string, registry: Isolatio
     );
   }
   return {
-    people: [describe(person, ctx, registry)],
+    people: [describePerson(person, ctx, registry)],
     steps: dedupe(registry.get(person.isolation).revoke(person, ctx)),
     verify: [],
     warnings,
@@ -399,7 +399,7 @@ export function planMigrate(ctx: ResolvedConfig, name: string, registry: Isolati
 
   const others = ctx.people.filter((o) => o.name !== n && o.isolation !== "same-user");
   return {
-    people: [describe(person, ctx, registry)],
+    people: [describePerson(person, ctx, registry)],
     steps: dedupe(steps),
     verify: dedupe(strategy.verify(person, others, ctx)).filter((s) => s.id.startsWith(`${n}.`)),
     // First, because it is about data that stops working. No path is named: warnings carry nothing of the old layout.
