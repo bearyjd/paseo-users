@@ -1,4 +1,4 @@
-import { copyFile, readFile, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { copyFile, open, readFile, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CONSENT, requestFixture, type RequestFixture } from "./request-fixture.js";
@@ -28,6 +28,18 @@ const RESTORE = {
   },
 };
 const ways = Object.entries(RESTORE);
+
+/** Overwrite the file in place with older content and a record that matches it, as a process running as the same user can. */
+async function forge(file: string, content: Record<string, unknown>) {
+  const handle = await open(file, "r+");
+  try {
+    const { ino, birthtimeNs } = await handle.stat({ bigint: true });
+    await handle.truncate(0);
+    await handle.write(JSON.stringify({ ...content, file: `${ino}:${birthtimeNs}` }), 0);
+  } finally {
+    await handle.close();
+  }
+}
 
 /** A restart that was queued, saved, then executed and verified. */
 async function executedAfterBackup() {
@@ -154,13 +166,12 @@ it("LIMIT: a copy from before a request started has no trace of it, so its unkno
 it("LIMIT: a process running as your user can rewrite the file record and replay, until the signature expires", async () => {
   const { f, signed } = await executedAfterBackup();
   await RESTORE["as a new file"](saved(f, "state"), f.stateFile);
-  const { ino, birthtimeNs } = await stat(f.stateFile, { bigint: true });
-  const forged = { ...JSON.parse(await f.stateText()), file: `${ino}:${birthtimeNs}` };
-  await writeFile(f.stateFile, JSON.stringify(forged)); // in place: same file
+  const old = JSON.parse(await f.stateText()) as Record<string, unknown>;
+  await forge(f.stateFile, old);
   expect((await f.execute()).code).toBe(0);
   expect(f.effects()).toEqual(["restart", "restart"]);
   // An undetected rollback (a filesystem snapshot looks like this too) still ends at the signed expiry.
-  await writeFile(f.stateFile, JSON.stringify({ ...forged, pending: {}, file: (JSON.parse(await f.stateText()) as { file: string }).file }));
+  await forge(f.stateFile, { ...old, pending: {} });
   expect(await f.submit(signed, signed.request.expires)).toBe("expired");
   expect(await f.submit(signed)).toBe("queued");
 });
