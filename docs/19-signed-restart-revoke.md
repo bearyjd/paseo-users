@@ -231,6 +231,28 @@ the **Requested** state, and refreshed history. A signed revoke replaced
 the queued restart. The test waited for native clipboard paste before
 checking the copied text. Android, iOS, macOS and Windows were outside this run.
 
+## Real host (2026-12-22)
+
+On 2026-12-22, a throwaway plain shared person ran as a real user unit on an Ubuntu host (systemd 259,
+Paseo 0.22.1) next to two live daemons, which were not touched. The CLI and plugin were built from `main` at
+`beba3d8`. A disposable operator daemon on a loopback port loaded the plugin and read a scratch configuration.
+The operator key was a throwaway made on the host for this trial; on a real setup it stays on another machine.
+
+- Restart: the RPC preview read the live unit (active, generation 0). The signed confirm returned **queued** with
+  `enforcement: "operator-signature"` and left the service running on the same invocation. `service-request restart`
+  reported a verified restart, systemd showed a new invocation ID, health returned 200, and the person's password
+  still signed in. Confirming the same signature again was refused as `stale`.
+- Revoke: `revoke-plan` listed stop and disable, a rotated password and the manual process check. The signed
+  request queued at generation 1 with the service still running. `service-request revoke` reported a verified
+  revoke. The unit was inactive and disabled, the old password was gone from its 0600 environment file, the port
+  closed and the queue was empty. History listed both queued requests and the refused replay.
+- The People list showed `serviceStatus: "unknown"` for the running service. That is expected here: the plugin
+  reads systemd only when the daemon's `HOME` matches the configuration's `userHome`
+  (`server/people/summary.ts`), and the operator daemon used a temporary home.
+
+The trial did not use the People screen, a second machine for signing, or a real person's service. Everything
+was removed afterwards (unit, data, scratch configuration and key).
+
 ## Failure and replay (unverified)
 
 - Restart may leave both configuration and password files unchanged. A random
