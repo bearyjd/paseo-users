@@ -151,6 +151,7 @@ Rules, enforced at parse time (all errors listed together):
 Run the tests (verified): `npm test`. The command is `paseo-users`; see [13-cli.md](13-cli.md) for the quick start
 (`npm run ctl:build && npm link`, then `init`, `add`, `plan`, `render`, `apply`), where its config and rendered files
 live, and how to adopt a config like the one above with `paseo-users init --from config.json`.
+Add `--from-render <dir>` to keep the passwords you already rendered.
 
 The older form still works without linking (build first with `npm run ctl:build`; there is no `tsx` in this repo, and Node
 cannot run the `.ts` sources directly because they import `.js` paths):
