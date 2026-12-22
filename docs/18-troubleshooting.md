@@ -9,6 +9,12 @@ Paseo accepts only `localhost`, `*.localhost` and IP addresses unless told more 
 (`paseo-users hostnames <name> --set a.example,b.example`, or the People screen), then restart their daemon.
 Not run through a real proxy: unverified ([16](16-admin-ui-plan.md), [13](13-cli.md#hostnames-behind-a-proxy)).
 
+**The public name does not work and I do not know why.**
+On the host or another machine that has the config, run `paseo-users check-url <name>` (add `--host <host>` if it asks).
+It says whether the answer was a Paseo daemon, a refused `Host` header, a TLS or DNS failure, a timeout, a redirect or
+something else ([13](13-cli.md#testing-the-public-url)). A pass does not test the password or WebSockets. No real proxy
+was tried: unverified.
+
 **What do I enter in the app?**
 One host entry per daemon: `<listen address>:<port>` and that person's own password. There is no shared login. Whether the
 app accepts arbitrary ports on your network is unverified ([11](11-daemon-per-person-runbook.md#how-people-connect)).
@@ -31,7 +37,7 @@ From the terminal: `paseo-users password <name> --stdin`, then `--apply` with bo
 
 ## The People screen
 
-**The screen says "Configuration unavailable".** The default configuration is missing, invalid, over 1 MiB, a symlink, or under a `.paseo` folder. Before 0.6.2 it was also reported when your home was reached through a symlinked parent such as `/home` -> `/var/home` (Fedora Atomic, Bazzite); upgrade, or set `XDG_CONFIG_HOME` to the real path in the daemon's environment.
+**The screen says "Configuration unavailable".** The default configuration is missing, invalid, over 1 MiB, a symlink, or under a `.paseo` folder. Before 0.6.2 it was also reported when your home was reached through a symlinked parent such as `/home` -> `/var/home` (Fedora Atomic, Bazzite); upgrade, or set `XDG_CONFIG_HOME` to the real path in the daemon's environment. A config from before the shared-history rule is also invalid; run `paseo-users list` on the host and, if it names `acknowledge-shared-history`, see [upgrading an older config](13-cli.md#upgrading-an-older-config).
 
 **Every change is refused.** No operator key is stored on the host. See the [guide](17-signed-changes-guide.md#1-one-time-setup).
 
