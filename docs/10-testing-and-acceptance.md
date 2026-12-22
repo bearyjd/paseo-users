@@ -64,6 +64,32 @@ Status: ✔ implemented and passing · ◐ kernel-level only (daemon enforcement
 Until 1, 2, 4, 5 and the corresponding disposable-instance tests pass, documentation and UI must say the release
 **does not provide secure multi-tenancy**.
 
+## Paseo 0.22.3 probe run (2026-12-22)
+
+`@getpaseo/cli` 0.22.3 was installed into a temporary prefix and put first on `PATH`; the installed `paseo` was not
+changed. A temporary extra check, not committed, got `server_info.version` `0.22.3` from a disposable daemon started the
+way the probes start one. During the first run below, the sampled daemon, plugin compiler and plugin processes ran from
+that prefix.
+
+| Run | `@getpaseo/plugin` | Result |
+| --- | --- | --- |
+| 1 | 0.19.1 (pinned) | Exit 0. 20 passed, 0 failed, 11 skipped (31) |
+| 2 | 0.22.3, installed without saving | **Exit 1.** 20 passed, 0 failed, 11 skipped, but `password-restart.probe.ts` failed as a file: teardown could not remove its temporary home (`ENOTEMPTY`). The load average was about 94 just after the run |
+| 3 | 0.22.3, installed without saving | **Exit 1.** 10 passed, 1 failed, 20 skipped: a daemon not ready in time, a hook timeout, a test timeout and another `ENOTEMPTY`. The load average was 90 at the start and 149 at the end, from other work on the host |
+
+Typecheck, build, `ctl:build` and the unit suite (1038 tests in 52 files) passed with both SDK versions. No run was
+repeated with SDK 0.22.3 on a quiet host, so **a clean exit with that SDK is not shown**. The failures in runs 2 and 3
+are timeouts and cleanup errors, and heavy load is the likely cause, not a proven one. After run 3 two probe daemons
+were left running and had to be stopped by hand: a timeout in a probe's setup or in its test can leave its daemons behind.
+
+No capability change was seen: the blocker probes passed on the 0.22.3 daemon in runs 1 and 2, and
+`PluginHandlerContext` in SDK 0.22.3 still has only `paseo`. The supported range in `paseo-plugin.json` stays
+`>=0.17.4 <0.23.0`.
+
+Not tried on 0.22.3: the core-branch probe (the 11 skips in runs 1 and 2; no `PASEO_CORE_DIR`), the web, desktop or
+phone app, systemd installs, signed restart and revoke against a service, provider logins, agents, the relay, an
+upgrade of an existing home and a real person's daemon. Paseo 0.22.2 was not run.
+
 ## Unverified (honest list)
 
 - The core branch was verified with scoped installs of the server workspaces only. The full upstream suite, the app, the CLI package (its build failed here on a `commander` typings mismatch caused by the scoped install) and the desktop shell were **not** run. Run Paseo CI before any PR.
@@ -72,7 +98,7 @@ Until 1, 2, 4, 5 and the corresponding disposable-instance tests pass, documenta
 
 - Behavior on Paseo versions other than 0.17.4 runtime / 0.17.5 source, except: plugin load and `blockers.probe.ts` also pass on
   0.18.2 and 0.19.1 (run 2026-12-04), and the plugin-load, `blockers.probe.ts` and `two-daemons.probe.ts` probes pass on 0.20.2 (16 checks, run 2026-12-11, `@getpaseo/plugin` still pinned to 0.19.1). The same probes, typecheck, build and unit suite also passed on 0.20.3 with `@getpaseo/plugin` 0.20.3 installed without saving (CLI installed to a temporary prefix). `two-daemons.probe.ts` passes on 0.19.1. Not run on 0.20.2: the core-branch probe, the web app rendering, separate-account installs and provider logins. `core-branch.probe.ts` passes (11 checks) against
-  the existing core branch, which was not rebased.
+  the existing core branch, which was not rebased. For 0.22.3, see [the run above](#paseo-0223-probe-run-2026-12-22).
 - Real-world scrypt latency on the target host's CPU (N=2^17 measured ~230 ms on the development machine).
 - Whether plugin processes can read `users.json` by design on the target host (they can; same uid) — covered by T9, not tested.
 - The mobile app's connect flow (needed for R1's sign-in step); not inspected.

@@ -126,7 +126,7 @@ export async function readRotationState(ctx: ResolvedConfig, person: Person, run
 
   // A check that must succeed first: otherwise "runuser failed" would read as "there is no backup".
   if (!(await passes("test", "-d", accountHome))) {
-    throw new UsageError(`cannot look inside ${account}'s home as that account: check that the account exists and was applied`);
+    throw new UsageError(`cannot look inside ${account}'s home as that account. If ${person.name} was never applied, run their first apply instead: it installs the staged password`);
   }
   if (!(await exists(passwordBackup))) {
     return (await exists(envFile)) && (await passes(...ownFile(envFile, account, 1))) ? "idle" : "unusable";

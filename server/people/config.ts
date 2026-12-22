@@ -193,6 +193,9 @@ export class ConfigError extends Error {
   }
 }
 
+const schemaError = (error: z.ZodError) =>
+  new ConfigError(error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`));
+
 const isInside = (parent: string, child: string) => {
   const rel = posix.relative(parent, child);
   // Whole segments: a child directory named "..x" is inside, only ".." and "../..." are outside.
@@ -206,12 +209,54 @@ function dupes<T>(items: T[]): T[] {
   return [...out];
 }
 
+type ParsedConfig = z.output<typeof ConfigSchema>;
+type ParsedPerson = ParsedConfig["people"][number];
+
+/**
+ * Who makes `p` need the shared-history acknowledgement: nobody unless `p` is same-user. A separate or sandboxed person
+ * keeps provider history out of the shared home, so they share none with anyone. Others count, as do existing daemons.
+ */
+function historyNeighbours(c: ParsedConfig, p: ParsedPerson): { people: ParsedPerson[]; daemons: string[] } {
+  if (p.isolation !== DEFAULT_ISOLATION) return { people: [], daemons: [] };
+  return {
+    people: c.people.filter((o) => o !== p && o.install !== "separate" && o.isolation !== SANDBOX_ISOLATION),
+    daemons: c.existingDaemons.map((d) => d.name),
+  };
+}
+
+export interface SharedHistoryEntry {
+  name: string;
+  /** The other people who make the acknowledgement necessary. `ownAccount`: a unix-account person, counted by the rule. */
+  people: { name: string; ownAccount: boolean }[];
+  daemons: string[];
+  /** True when "shared-provider-history" is already stored for this person. */
+  recorded: boolean;
+}
+
+/**
+ * Every person the shared-history rule applies to, recorded or not. Only the schema is checked here: a config that fails it
+ * throws ConfigError. Every other rule is parseConfig's job.
+ */
+export function sharedHistory(raw: unknown): SharedHistoryEntry[] {
+  const parsed = ConfigSchema.safeParse(raw);
+  if (!parsed.success) throw schemaError(parsed.error);
+  const c = parsed.data;
+  return c.people.flatMap((p) => {
+    const n = historyNeighbours(c, p);
+    if (n.people.length === 0 && n.daemons.length === 0) return [];
+    return [{
+      name: p.name,
+      people: n.people.map((o) => ({ name: o.name, ownAccount: o.isolation === "unix-account" })),
+      daemons: n.daemons,
+      recorded: (p.acknowledge ?? []).includes("shared-provider-history"),
+    }];
+  });
+}
+
 /** Parse, validate and resolve (assign ports). Throws ConfigError listing every problem. Fails closed. */
 export function parseConfig(raw: unknown, registry: IsolationRegistry = defaultRegistry): ResolvedConfig {
   const parsed = ConfigSchema.safeParse(raw);
-  if (!parsed.success) {
-    throw new ConfigError(parsed.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`));
-  }
+  if (!parsed.success) throw schemaError(parsed.error);
   const c = parsed.data;
   const issues: string[] = [];
 
@@ -298,13 +343,12 @@ export function parseConfig(raw: unknown, registry: IsolationRegistry = defaultR
         issues.push(`${p.name}: unknown acknowledge value "${a}" (known: ${ACKNOWLEDGEMENTS.join(", ")})`);
       }
     }
-    // A separate or sandboxed person keeps provider history out of the shared home, so they share none with anyone. Others count.
-    const hasNeighbour = c.people.some((o) => o !== p && o.install !== "separate" && o.isolation !== SANDBOX_ISOLATION) || c.existingDaemons.length > 0;
-    if (p.isolation === DEFAULT_ISOLATION && hasNeighbour && !(p.acknowledge ?? []).includes("shared-provider-history")) {
+    const n = historyNeighbours(c, p);
+    if ((n.people.length > 0 || n.daemons.length > 0) && !(p.acknowledge ?? []).includes("shared-provider-history")) {
       issues.push(
         `${p.name}: same-user people share the Linux user's provider session history and project directories with the other ` +
-          `daemons on this machine. Accept that trade-off by adding "acknowledge": ["shared-provider-history"] to ${p.name} ` +
-          `(or use: paseo-users add ${p.name} --shared --acknowledge-shared-history)`,
+          `daemons on this machine. To record "shared-provider-history" for stored people: paseo-users acknowledge-shared-history ` +
+          `(when adding someone: paseo-users add ${p.name} --shared --acknowledge-shared-history)`,
       );
     }
   }

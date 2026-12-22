@@ -26,6 +26,11 @@ export interface ApplyOptions {
   only?: (stepId: string) => boolean;
   /** Runs after validation and before the first host change. */
   beforeExecute?: () => Promise<void>;
+  /**
+   * The plan that `plan.json` must match when it is not `plan` itself (a password rotation takes its password from the host
+   * render). Every file step of `plan` must then be one of its steps, unchanged.
+   */
+  rendered?: Plan | undefined;
 }
 
 export interface ApplyResult {
@@ -170,8 +175,15 @@ export async function applyPlan(plan: Plan, outDirInput: string, runner: Command
   const outDir = resolve(outDirInput);
   const rendered = await readFile(resolve(outDir, "plan.json"), "utf8").catch(() => undefined);
   if (rendered === undefined) throw new ApplyRefused(`${outDir}/plan.json not found: run render first`);
-  if (JSON.stringify(JSON.parse(rendered)) !== JSON.stringify(plan)) {
+  const expectedPlan = opts.rendered ?? plan;
+  if (JSON.stringify(JSON.parse(rendered)) !== JSON.stringify(expectedPlan)) {
     throw new ApplyRefused("the rendered plan.json does not match the config: render again and review it");
+  }
+  if (expectedPlan !== plan) {
+    const known = new Set(expectedPlan.steps.map((step) => JSON.stringify(step)));
+    if (plan.steps.some((step) => step.file && !known.has(JSON.stringify(step)))) {
+      throw new ApplyRefused("a file step is not part of the rendered plan");
+    }
   }
 
   const steps = plan.steps.filter((step) => !opts.only || opts.only(step.id));

@@ -4,10 +4,12 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "../../server/people/config.js";
+import { applyPlan } from "../../tools/ctl/apply.js";
 import { spawnRunner } from "../../tools/ctl/cli.js";
 import { passphraseProblem } from "../../tools/ctl/passphrase.js";
 import { nextRotationAction, planPasswordRotation, type RotationState } from "../../tools/ctl/password-rotation.js";
 import { planHost, planRevoke } from "../../tools/ctl/plan.js";
+import { renderPlan } from "../../tools/ctl/render.js";
 import { sandbox, writeJson, type Sandbox } from "./cli-helpers.js";
 import { FakeRunner, cfg } from "./helpers.js";
 
@@ -41,7 +43,8 @@ class LocalRunner extends FakeRunner {
     if (JSON.stringify(argv.slice(0, wrapper.length)) !== JSON.stringify(wrapper)) throw new Error(`not run as the account: ${argv.join(" ")}`);
     if (opts?.input) this.inputs.push(opts.input.toString());
     const command = argv.slice(wrapper.length).map((a) => (a === ACCOUNT ? String(process.getuid?.()) : a));
-    return spawnRunner.run(command, { cwd: opts?.cwd ?? "/", ...(opts?.input ? { input: opts.input } : {}) });
+    // Expected failures (a missing file, for example) must not write to the test output.
+    return spawnRunner.run(["sh", "-c", 'exec "$@" 2>/dev/null', "sh", ...command], { cwd: opts?.cwd ?? "/", ...(opts?.input ? { input: opts.input } : {}) });
   }
 }
 
@@ -83,6 +86,13 @@ async function inspect(path: string) {
   } finally {
     await file.close();
   }
+}
+/** What `apply` and `password --apply` would install, after checking that both staged files agree. */
+async function stagedPassword(s: Sandbox) {
+  const secrets = join(s.stateRoot, "render", "secrets");
+  const password = (await readFile(join(secrets, "cy.password"), "utf8")).trim();
+  expect(await readFile(join(secrets, "cy.env"), "utf8")).toBe(`PASEO_PASSWORD=${password}\n`);
+  return password;
 }
 const rotate = (h: Host) => h.root(["password", "cy", "--apply", ...YES]);
 const finish = (h: Host, flag: "--keep" | "--rollback") => h.root(["password", "cy", flag, "--apply", ...YES]);
@@ -172,7 +182,7 @@ describe("rotate, then keep or roll back", () => {
 
   it("puts no password in output, arguments or the rendered plan, and restarts nothing", async () => {
     const h = await host();
-    const staged = join(h.s.stateRoot, "password-cy");
+    const staged = join(h.s.stateRoot, "render");
     const text = [
       await h.s.run(["password", "cy", "--keep"]), await rotate(h), await h.root(["password", "cy", "--status"]), await finish(h, "--rollback"),
     ].map((r) => r.out + r.err).join("\n") + JSON.stringify(h.runner.calls) +
@@ -181,6 +191,136 @@ describe("rotate, then keep or roll back", () => {
     expect(text).not.toContain(OLD);
     expect(h.runner.inputs).toEqual([`PASEO_PASSWORD=${NEW}\n`]);
     expect(h.runner.calls.flat()).not.toContain("systemctl");
+  });
+});
+
+describe("the one staged copy", () => {
+  /** What the first apply installs as cy's password file. The fake runner creates no account and changes nothing. */
+  async function firstApply(s: Sandbox) {
+    const inputs: string[] = [];
+    const runner = new FakeRunner();
+    const run = runner.run.bind(runner);
+    runner.run = (argv: string[], opts?: { cwd: string; input?: Buffer }) => {
+      if (opts?.input?.toString().startsWith("PASEO_PASSWORD=")) inputs.push(opts.input.toString());
+      return run(argv, opts);
+    };
+    expect((await s.run(["apply", "cy", ...YES], { runner, isRoot: () => true })).code).toBe(0);
+    return inputs;
+  }
+
+  it("a password chosen or rotated before the first apply is the one apply installs", async () => {
+    const s = await sandbox({ stdin: [NEW] });
+    await writeJson(s.configFile, raw());
+    expect((await s.run(["render"])).code).toBe(0);
+    const chosen = await s.run(["password", "cy", "--stdin"]);
+    expect(chosen.out).toContain("If cy was never applied, stop here: their first apply installs this password.");
+    expect((await s.run(["render"])).code).toBe(0);
+    expect(await firstApply(s)).toEqual([`PASEO_PASSWORD=${NEW}\n`]);
+
+    expect((await s.run(["password", "cy"])).code).toBe(0);
+    const random = await stagedPassword(s);
+    expect(random).not.toBe(NEW);
+    expect(await firstApply(s)).toEqual([`PASEO_PASSWORD=${random}\n`]);
+  });
+
+  it("points to the first apply when the account does not exist yet", async () => {
+    const h = await host();
+    await rm(h.home, { recursive: true });
+    const r = await rotate(h);
+    expect(r.code).toBe(2);
+    expect(r.err).toContain("If cy was never applied, run their first apply instead");
+  });
+
+  it("holds the password in use after keep, and later renders and an import keep it", async () => {
+    const h = await host();
+    await rotate(h);
+    expect((await finish(h, "--keep")).code).toBe(0);
+    expect((await h.s.run(["render"])).code).toBe(0);
+    expect(await stagedPassword(h.s)).toBe(await h.password());
+
+    // The import refuses the group-writable directories that a umask of 002 makes (docs/13).
+    await promisify(execFile)("chmod", ["-R", "go-w", join(h.s.stateRoot, "render")]);
+    const other = await sandbox();
+    const config = await writeJson(join(other.root, "adopt.json"), raw(join(h.s.root, "accounts")));
+    const adopted = await other.run(["init", "--from", config, "--from-render", join(h.s.stateRoot, "render")]);
+    expect(adopted.err).toBe("");
+    expect(adopted.code).toBe(0);
+    expect(await stagedPassword(other)).toBe(NEW);
+  });
+
+  it("holds the rolled-back password after a rollback, which says so", async () => {
+    const h = await host();
+    await rotate(h);
+    const r = await finish(h, "--rollback");
+    expect(r.out).toContain("still holds the last password you staged, which is no longer in use");
+    expect([await h.password(), await stagedPassword(h.s)]).toEqual([OLD, NEW]);
+  });
+
+  it("render --rotate replaces it for the next rotation too", async () => {
+    const h = await host();
+    expect((await h.s.run(["render", "--rotate", "cy"])).code).toBe(0);
+    expect((await rotate(h)).code).toBe(0);
+    expect(await h.password()).toBe(await stagedPassword(h.s));
+    expect(await h.password()).not.toBe(NEW);
+  });
+
+  it("staging lists the steps that run, and a rotation runs only those", async () => {
+    const h = await host();
+    const ctx = parseConfig(raw(join(h.s.root, "accounts")));
+    const shown = (await h.s.run(["password", "cy"])).out;
+    const r = await rotate(h);
+    const steps = planPasswordRotation(ctx, "cy", "rotate").steps.filter((step) => step.kind !== "manual");
+    for (const step of steps) expect(shown).toContain(step.description);
+    expect([...r.out.matchAll(/^ok +(\S+)$/gm)].map((m) => m[1])).toEqual(steps.map((step) => step.id));
+  });
+
+  it("applyPlan takes a file step only from the rendered plan", async () => {
+    const h = await host();
+    const ctx = parseConfig(raw(join(h.s.root, "accounts")));
+    const out = join(h.s.stateRoot, "render");
+    const rendered = planHost(ctx);
+    const plan = planPasswordRotation(ctx, "cy", "rotate");
+    const changed = { ...plan, steps: plan.steps.map((step) => (step.file ? { ...step, file: { ...step.file, mode: "0644" } } : step)) };
+    await expect(applyPlan(changed, out, h.runner, { isRoot: true, rendered })).rejects.toThrow("not part of the rendered plan");
+    await expect(applyPlan(plan, out, h.runner, { isRoot: true })).rejects.toThrow("does not match the config");
+    expect(h.runner.calls).toEqual([]);
+  });
+});
+
+describe("each step refuses on its own, whatever state was read before", () => {
+  const plan = (h: Host, action: Parameters<typeof planPasswordRotation>[2]) =>
+    planPasswordRotation(parseConfig(raw(join(h.s.root, "accounts"))), "cy", action);
+  /** Runs a whole plan without reading the state first, as if another run with a different config file changed it meanwhile. */
+  async function runPlan(h: Host, action: "rotate" | "discard") {
+    const out = join(h.s.root, `plan-${action}`);
+    await renderPlan(plan(h, action), out);
+    return applyPlan(plan(h, action), out, h.runner, { isRoot: true });
+  }
+
+  it("the backup step never replaces an existing backup", async () => {
+    const h = await host();
+    await writeFile(h.backup, "PASEO_PASSWORD=unconfirmed backup\n", { mode: 0o600 });
+    expect((await runPlan(h, "rotate")).failed?.id).toBe("cy.rotation-backup");
+    expect(await readFile(h.backup, "utf8")).toBe("PASEO_PASSWORD=unconfirmed backup\n");
+    expect(await h.password()).toBe(OLD);
+  });
+
+  it("clearing an interrupted rotation never deletes the backup of a waiting one", async () => {
+    const h = await host();
+    await rotate(h);
+    expect((await runPlan(h, "discard")).failed?.id).toBe("cy.rotation-check-not-installed");
+    expect(await readFile(h.backup, "utf8")).toBe(`PASEO_PASSWORD=${OLD}\n`);
+  });
+
+  it("the file checks refuse a file of another user", async () => {
+    const h = await host();
+    await writeFile(h.backup, `PASEO_PASSWORD=${OLD}\n`, { mode: 0o600 });
+    const me = process.getuid?.() ?? 0;
+    for (const step of plan(h, "keep").steps.slice(0, 2)) {
+      const command = (step.command ?? []).slice(WRAPPER(h.home).length);
+      const as = (uid: number) => spawnRunner.run(command.map((a) => (a === ACCOUNT ? String(uid) : a)), { cwd: "/" });
+      expect([(await as(me)).code, (await as(me + 1)).code]).toEqual([0, 1]);
+    }
   });
 });
 
@@ -408,7 +548,7 @@ describe("flags and refusals", () => {
     await writeJson(h.s.configFile, { ...raw(join(h.s.root, "accounts")), unixAccountHomeBase: join(h.s.root, "elsewhere") });
     const r = await rotate(h);
     expect(r.code).toBe(2);
-    expect(r.err).toContain("no current rotation is staged");
+    expect(r.err).toContain("does not match the config");
     expect(h.runner.calls).toEqual([]);
   });
 
@@ -427,9 +567,8 @@ describe("flags and refusals", () => {
 
   it("removing the person deletes the staged password", async () => {
     const h = await host();
-    const staged = join(h.s.stateRoot, "password-cy", "secrets");
-    expect(await readdir(staged)).toHaveLength(2);
+    expect(await stagedPassword(h.s)).toBe(NEW);
     expect((await h.s.run(["remove", "cy"])).code).toBe(0);
-    await expect(stat(staged)).rejects.toThrow();
+    expect(await readdir(join(h.s.stateRoot, "render", "secrets"))).toEqual(["ann.env", "ann.password"]);
   });
 });

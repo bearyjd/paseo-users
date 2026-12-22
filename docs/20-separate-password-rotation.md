@@ -13,7 +13,7 @@ file. Shared and sandboxed people are unchanged ([17](17-signed-changes-guide.md
 ## Use it
 
 ```bash
-paseo-users password cy                  # as you: stage a random password (or --stdin); read apply.sh in the directory it prints
+paseo-users password cy                  # as you: stage a random password (or --stdin); read the steps it prints
 # as root: the install command it prints (password cy --apply ... --config ... --out ...)
 # as root: the restart it prints (systemctl --machine=<acct>@.host --user restart paseo-cy.service)
 # check that the new password works, then as root one of:
@@ -26,6 +26,7 @@ paseo-users password cy --rollback --apply --yes --i-understand-this-changes-the
 - The tool never restarts the daemon. After a rollback, restart it again if you had restarted it since the rotation.
 - Restarting interrupts the agents that run in that daemon.
 - Stage a new password only after you keep or roll back. Staging again replaces your readable copy of the one that is waiting.
+- **Before the first `apply`** there is nothing to rotate. Run only the first command: `apply cy` installs that password.
 
 ## Where things are
 
@@ -33,12 +34,31 @@ paseo-users password cy --rollback --apply --yes --i-understand-this-changes-the
 | --- | --- | --- |
 | `<account home>/.paseo-daemon.env` | The password the daemon reads at start | the account, 0600 |
 | `<account home>/.paseo-daemon.env.bak` | The old password, only while a rotation waits | the account, 0600 |
-| `<state dir>/password-<name>/` | The rendered plan, `apply.sh` and the staged password in `secrets/` | you, 0700 |
+| `<state dir>/render/secrets/<name>.password` and `<name>.env` | Your staged copy: the last password you staged | you, 0600 |
 
-The staging directory is separate from `render/`, because the plan in it is the rotation and not the host plan. After a
-rotation the current password is in `password-<name>/secrets/`, and `render/secrets/` still holds the one from the first
-setup. `remove <name>` deletes both copies for the default config. `init --force` does the same for anyone who is gone or is
-a different person in the new config; with `--from-render` it deletes only the rotation copy and keeps the imported one.
+## Which password a command uses
+
+There is one staged copy, in `render/secrets/` (or in `secrets/` under the `--out` you gave). `password <name>`,
+`password <name> --stdin` and `render --rotate <name>` replace it. It says what you staged last, not what is installed.
+
+| Command | Password it uses |
+| --- | --- |
+| `password <name> --apply` | the staged copy |
+| `apply <name>` (first setup, or an account you deleted and set up again) | the staged copy. It refuses while the account home exists |
+| `render` | keeps the staged copy; makes a new password only if there is none |
+| `init --from-render <dir>` | copies the staged copy from `<dir>/secrets/`. It does not look at the host |
+
+After you keep a rotation, the staged copy is the password in use. **After a rollback it is not:** it still holds the
+password you rolled back, and `render`, `init --from-render` and a new first setup would carry that one on. The old password is
+then only in the account's file. Stage and rotate again to make them match, or stage the old password with `--stdin` if you know
+it (no `--apply` needed). The same mismatch exists between staging and `--apply`, and after an interrupted rotation.
+
+The steps of a rotation are not in `apply.sh`, which describes the host plan. `password <name>` prints them, and `--apply`
+refuses if the config changed since that render. The install step is the same one as in the host plan. Do not run that
+`secret-env` step by hand: it makes no backup.
+
+`remove <name>` deletes the staged copy for the default config. So does `init --force` for anyone who is gone or is a different
+person in the new config.
 
 ## Steps
 
@@ -78,7 +98,7 @@ A run that is killed leaves idle, waiting or interrupted. A killed keep or rollb
 A killed install can leave a `.paseo-users-<uuid>` file with the new password in the account home. Keep and roll back
 delete files with that exact name shape.
 
-**Unusable** needs you to look. Log in as the account (`sudo -iu <acct>`), never as root, and check `.paseo-daemon.env` and
+**Unusable** needs you to look. `password <name> --apply` does not repair a missing, loose or damaged file: it refuses. Log in as the account (`sudo -iu <acct>`), never as root, and check `.paseo-daemon.env` and
 `.paseo-daemon.env.bak`.
 
 **Never create an empty password file.** With a missing file the unit does not start. With an empty one it starts without a
@@ -120,7 +140,7 @@ but the daemon still has a password.
 
 - **Unit tests** (`test/ctl/separate-password-rotation.test.ts`): the plan steps, every state transition, a run killed at each
   command of rotate, keep and rollback, planted links and directories, files without a usable password, the repair command
-  above, no password in output, plans or arguments, and shared people unchanged. The commands really run, as the test user and without `runuser`.
+  above, which password `apply`, `render` and `init --from-render` use, no password in output, plans or arguments, and shared people unchanged. The commands really run, as the test user and without `runuser`.
 - **Disposable container** (2026-12-22, rootless Podman, Debian 12, Node.js 22, no network, synthetic account): the built CLI
   ran as root with real `runuser`. Rotate, a refused second rotate, rollback, rotate and keep worked, with the backup 0600 and
   owned by the account. After `SIGKILL` during the install, `--status` reported the interruption, and rollback removed the
@@ -128,6 +148,10 @@ but the daemon still has a password.
   unchanged.
   A second run, with the content check: an empty password file was refused, the repair above worked in a login shell, an
   emptied backup was not put back, and an emptied password file stopped keep and not rollback.
+  A third run (same day, Node.js 22 image), after staging moved back into `render/`: a passphrase chosen before the first
+  `apply` was the one `apply cy` installed. That `apply` stopped later, at the npm install, because there was no network. Then
+  rotate, a refused second rotate, rollback, rotate, keep and `render` left the passwords where the table above says, and a
+  planted backup link and a backup owned by root were refused. The first two runs were not repeated in full.
 - **Not verified:** a real host, a real daemon, the printed restart command after a rotation, and signing in with the new
   password and, after a rollback, the old one. The container had no systemd and no Paseo.
   That Paseo treats an empty value as "no password" was read from its source, not run.

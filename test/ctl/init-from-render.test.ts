@@ -144,32 +144,6 @@ describe("init --from --from-render", () => {
     expect((await read(join(o.dest, "secrets", "ann.password"))).trim()).toBe(o.passwords.ann);
   });
 
-  it("with --force, forgets the staged rotation of a name that is gone or is someone else now, and only that", async () => {
-    const account = (name: string, unixAccount: string) => ({ name, isolation: "unix-account", unixAccount });
-    const first = [account("ann", "svc-ann"), account("bob", "svc-bob"), account("cy", "svc-cy")];
-    const o = await old([account("ann", "svc-ann"), account("bob", "svc-bob-two")]);
-    const before = await writeJson(join(o.s.root, "before.json"), cfg({ people: first }));
-    expect((await o.s.run(["init", "--from", before])).code).toBe(0);
-    for (const { name } of first) expect((await o.s.run(["password", name])).code).toBe(0);
-    const staged = (name: string) => join(o.s.stateRoot, `password-${name}`, "secrets");
-    const waiting = await tree(staged("ann"));
-
-    // A refused import changes nothing, the staged rotations included.
-    await chmod(join(o.dir, "secrets"), 0o755);
-    expect((await adopt(o, "--force")).code).toBe(2);
-    for (const { name } of first) expect(await exists(staged(name)), name).toBe(true);
-    await chmod(join(o.dir, "secrets"), 0o700);
-
-    const r = await adopt(o, "--force");
-    expect(r.code).toBe(0);
-    noSecret(o, r);
-    expect(r.out).toContain("Deleted the staged password rotations of bob, cy");
-    expect(await exists(staged("bob"))).toBe(false);
-    expect(await exists(staged("cy"))).toBe(false);
-    expect(await tree(staged("ann"))).toEqual(waiting);
-    expect((await read(join(o.dest, "secrets", "bob.password"))).trim()).toBe(o.passwords.bob);
-  });
-
   it("names people without a password in the old directory", async () => {
     const o = await old();
     await writeJson(o.config, cfg({ people: [{ name: "ann" }, { name: "bob" }, { name: "cy" }] }));

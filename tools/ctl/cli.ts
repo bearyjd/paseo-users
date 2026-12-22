@@ -1,10 +1,10 @@
 import { execFile, spawn } from "node:child_process";
-import { lstat, mkdir, mkdtemp, open, readFile, realpath, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, open, readFile, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, isAbsolute, resolve } from "node:path";
 import { applyPlan, ApplyRefused, checkFreshAccountHome, readMigrationSecret, type CommandRunner } from "./apply.js";
 import { checkUrl, chooseHost, urlOf, type UrlCheckNet } from "./check-url.js";
-import { ConfigError, ConfigSchema, parseConfig, PERSON_NAME, type Person, type RawConfig, type ResolvedConfig } from "../../server/people/config.js";
+import { ConfigError, ConfigSchema, parseConfig, PERSON_NAME, sharedHistory, type Person, type RawConfig, type ResolvedConfig } from "../../server/people/config.js";
 import type { Detected, Detector } from "./detect.js";
 import { describeVerdict, judge, type Verdict, type VersionProbe } from "./doctor.js";
 import { renderSharedUnit, sharedLayout } from "../../server/people/isolation/same-user.js";
@@ -19,6 +19,7 @@ import { importRenderDir, type RenderImport } from "./render-import.js";
 import { renderPlan, type RenderOptions, type RenderResult } from "./render.js";
 import { secretSourceRel, shellQuote, stepArgv } from "./shell.js";
 import { isSameUser, refuseMovedPorts, resolvedPorts, withSandboxedPerson, withSharedPerson } from "../../server/people/add-person.js";
+import { sharedHistoryRepair } from "../../server/people/shared-history-repair.js";
 import { withHostnames } from "../../server/people/hostname-change.js";
 import { generateOperatorKey, isPublicKey, publicKeyOf, signRequest } from "../../server/people/operator-signature.js";
 import { describeRequest, parseSignArgs } from "../../server/people/sign-command.js";
@@ -52,6 +53,8 @@ export interface CliIo {
   /** Reads ONE line from stdin (passphrases never come from argv or env). Undefined at end of input. */
   readLine?: () => Promise<string | undefined>;
   version?: string;
+  /** Set by main for one run: the config file that run read, so an error can name the command that repairs it. */
+  source?: Store;
   /** Used by `check-url`. Tests set it so no real name is resolved; the wiring leaves it unset. */
   urlCheck?: UrlCheckNet;
   /** Used by `doctor`: runs `<binary> --version`. Wired in bin.ts; absent means the version is unknown. */
@@ -80,6 +83,9 @@ Setup and people (these change only the stored config, never the host):
        for every separate person and may be left out after the first. Providers: claude, codex, opencode.
        The person logs in to each provider by hand: the plan cannot do it. UNVERIFIED on a real host.
   remove <name>
+  acknowledge-shared-history [--accept]
+       upgrade a config written before the shared-history rule: shows who shares history with whom and, only with
+       --accept, records "shared-provider-history" for those who lack it. Any other config problem refuses it.
   hostnames <name> [--set <host,host,...> | --clear] [--expect-revision <sha256>]
        the public hostnames a person's daemon is reached by through a proxy or tunnel (PASEO_HOSTNAMES). Without
        --set or --clear it shows them. Changes the stored config only; it prints what is left to do, including the
@@ -209,7 +215,8 @@ function parseFlags(args: string[], valueFlags: string[], boolFlags: string[], r
 /** A person name never contains "." or "/", so anything that does is a config file path (the older command form). */
 const isConfigArg = (a: string | undefined): a is string => a !== undefined && !PERSON_NAME.test(a);
 
-async function loadFile(path: string): Promise<RawConfig> {
+async function loadFile(path: string, io: CliIo): Promise<RawConfig> {
+  io.source = { file: resolve(path), ownDir: false };
   let text: string;
   try {
     text = await readFile(path, "utf8");
@@ -231,7 +238,9 @@ interface Store {
 
 const storeFor = (io: CliIo, p: Parsed): Store => {
   const given = p.value("--config");
-  return given ? { file: resolve(given), ownDir: false } : { file: defaultConfigPath(io.env ?? {}), ownDir: true };
+  const store = given ? { file: resolve(given), ownDir: false } : { file: defaultConfigPath(io.env ?? {}), ownDir: true };
+  io.source = store;
+  return store;
 };
 
 const requirePeople = (raw: RawConfig): void => {
@@ -327,9 +336,6 @@ async function refuseOutInside(out: string, sources: string[]): Promise<void> {
   }
 }
 
-/** Where a rotation for a person with their own Linux account is staged, beside the host render directory. */
-const passwordStage = (name: string): string => `password-${name}`;
-
 /** True when the store is the default config file, the only one the default render directory belongs to. */
 function isDefaultStore(io: CliIo, store: Store): boolean {
   try {
@@ -360,24 +366,7 @@ async function forgetStagedSecrets(io: CliIo, store: Store, names: string[]): Pr
     await rm(join(secrets, `${name}.password`), { force: true });
     await rm(join(secrets, secretSourceRel(name).replace(/^secrets\//, "")), { force: true });
   }
-  await forgetStagedRotations(io, names);
   return "deleted";
-}
-
-/**
- * Deletes only the staged rotations of these names, which lie beside the default render directory, and returns the names that
- * had one. The caller makes sure the default config is the one being edited.
- */
-async function forgetStagedRotations(io: CliIo, names: string[]): Promise<string[]> {
-  const state = stateDir(io.env ?? {});
-  const forgotten: string[] = [];
-  for (const name of names) {
-    if (!PERSON_NAME.test(name)) continue;
-    const secrets = join(state, passwordStage(name), "secrets");
-    if (await lstat(secrets).then(() => true, () => false)) forgotten.push(name);
-    await rm(secrets, { recursive: true, force: true });
-  }
-  return forgotten;
 }
 
 /** Names in `before` that are gone from `after` or became a different kind of person (another account or mode). */
@@ -465,7 +454,8 @@ function failureState(plan: Plan, out: string, failedId: string | undefined, exe
 }
 
 async function runApply(
-  plan: Plan, out: string, io: CliIo, only?: (id: string) => boolean, beforeExecute?: () => Promise<void>, failureHelp?: string,
+  plan: Plan, out: string, io: CliIo, only?: (id: string) => boolean, beforeExecute?: () => Promise<void>,
+  special: { failureHelp?: string; rendered?: Plan } = {},
 ): Promise<number> {
   const isRoot = (io.isRoot ?? (() => process.getuid?.() === 0))();
   const privileged = plan.steps.filter((s) => s.privileged && (s.migrationHome || stepArgv(s)) && (!only || only(s.id)));
@@ -474,13 +464,13 @@ async function runApply(
   } else if (privileged.length > 0) {
     io.stderr(`${privileged.length} privileged step(s) need root and will NOT run now; run apply again as root for them.\n`);
   }
-  const result = await applyPlan(plan, out, io.runner ?? spawnRunner, { isRoot, only, beforeExecute });
+  const result = await applyPlan(plan, out, io.runner ?? spawnRunner, { isRoot, only, beforeExecute, rendered: special.rendered });
   for (const id of result.executed) io.stdout(`ok     ${id}\n`);
   for (const s of result.skipped) io.stdout(`skip   ${s.id} (${s.reason})\n`);
   if (!result.ok) {
     const why = result.failed?.error !== undefined ? `could not run: ${result.failed.error}` : `exit ${result.failed?.code}`;
     io.stderr(`FAILED at ${result.failed?.id} (${why}); later steps did not run.\n`);
-    io.stderr(failureHelp ?? failureState(plan, out, result.failed?.id, result.executed, only));
+    io.stderr(special.failureHelp ?? failureState(plan, out, result.failed?.id, result.executed, only));
     return 1;
   }
   return 0;
@@ -535,7 +525,7 @@ async function cmdInit(args: string[], io: CliIo): Promise<number> {
     if (from) {
       const others = ["--listen", "--port", "--existing", "--paseo-binary", "--path"].filter((f) => p.values.has(f));
       if (others.length > 0 || p.bools.has("--web-ui")) throw new UsageError("--from adopts a config as it is: do not combine it with other config flags");
-      raw = await loadFile(from);
+      raw = await loadFile(from, io);
       parseConfig(raw); // throws ConfigError with every problem; nothing is written
     } else {
       const detected: Detected = await (io.detector ?? (async () => ({})))();
@@ -567,22 +557,20 @@ async function cmdInit(args: string[], io: CliIo): Promise<number> {
       // Validate everything but the people list, which `add` fills in (a config needs at least one person to parse).
       parseConfig({ ...raw, people: [{ name: "placeholder", acknowledge: ["shared-provider-history"] }] });
     }
-    // Read the config being replaced, if it can be read, so that a name reused by a different person (or dropped) does not
-    // leave the previous person's staged password behind to be picked up by the next render.
-    const replaced = exists ? replacedNames(await readRawConfig(store.file).catch(() => ({ people: [] }) as unknown as RawConfig), raw) : [];
     if (from && fromRender !== undefined && renderTarget !== undefined) {
-      // The render directory had to be empty, so what is in it now was imported and stays. A staged rotation lies beside it.
+      // The destination had to be empty, so there is no earlier person's staged password to forget here.
       const imported: RenderImport = await importRenderDir(fromRender, renderTarget, parseConfig(raw), {
         commit: () => writeRawConfig(store.file, raw, store.ownDir),
       });
-      const forgotten = await forgetStagedRotations(io, replaced);
       io.stdout(`Wrote ${store.file} (mode 0600) and copied the old render directory to ${renderTarget}. The host was not changed.\n`);
       io.stdout(`  passwords to keep: ${imported.kept.join(", ")}\n`);
       if (imported.missing.length > 0) io.stdout(`  no password in the old directory, so the next render makes a new one: ${imported.missing.join(", ")}\n`);
-      if (forgotten.length > 0) io.stdout(`Deleted the staged password rotations of ${forgotten.join(", ")}: they are gone or are a different person now.\n`);
       io.stdout(`${resolve(fromRender)} was not changed and still holds the passwords: delete it yourself once you no longer need it.\nNext: paseo-users render\n`);
       return 0;
     }
+    // Read the config being replaced, if it can be read, so that a name reused by a different person (or dropped) does not
+    // leave the previous person's staged password behind to be picked up by the next render.
+    const replaced = exists ? replacedNames(await readRawConfig(store.file).catch(() => ({ people: [] }) as unknown as RawConfig), raw) : [];
     await writeRawConfig(store.file, raw, store.ownDir);
     const forgotten = replaced.length > 0 && (await forgetStagedSecrets(io, store, replaced)) === "deleted";
     io.stdout(`Wrote ${store.file} (mode 0600). The host was not changed.\n`);
@@ -1044,6 +1032,66 @@ async function cmdRemove(args: string[], io: CliIo): Promise<number> {
   });
 }
 
+const ACK_COMMAND = "acknowledge-shared-history";
+
+/**
+ * `acknowledge-shared-history [--accept]`: the upgrade path for a config that lacks the shared-history acknowledgement. It
+ * shows who shares history with whom and, only with --accept, records "shared-provider-history" for the people who lack
+ * it. Any other validation problem refuses it. Changes the stored config only.
+ */
+async function cmdAcknowledgeSharedHistory(args: string[], io: CliIo): Promise<number> {
+  const p = parseFlags(args, ["--config"], ["--accept"]);
+  if (p.positional.length > 0) throw new UsageError(`usage: ${ACK_COMMAND} [--accept] [--config <file>]`);
+  const store = storeFor(io, p);
+  const accept = p.bools.has("--accept");
+  const run = async (): Promise<number> => {
+    const raw = await readRawConfig(store.file);
+    requirePeople(raw);
+    const { entries, missing, next } = sharedHistoryRepair(raw); // throws ConfigError; nothing is written
+    if (entries.length === 0) {
+      io.stdout("Nobody in this config shares provider history, so there is nothing to acknowledge. Nothing changed.\n");
+      return 0;
+    }
+    io.stdout("Same-user daemons run as your Linux user and share its provider session history and project directories.\n\n");
+    for (const e of entries) {
+      const others = [
+        ...e.people.map((o) => (o.ownAccount ? `${o.name} (unix-account: own Linux account, still counted by the rule)` : o.name)),
+        ...e.daemons.map((d) => `existing daemon "${d}"`),
+      ];
+      io.stdout(`  ${e.name} [${e.recorded ? "already recorded" : "NOT recorded"}] shares with: ${others.join(", ")}\n`);
+    }
+    io.stdout("\n");
+    if (missing.length === 0) {
+      io.stdout("The acknowledgement is already recorded for all of them. Nothing changed.\n");
+      return 0;
+    }
+    if (!accept) {
+      const command = ["paseo-users", ACK_COMMAND, "--accept", ...(store.ownDir ? [] : ["--config", store.file])].map(shellQuote).join(" ");
+      io.stderr(`refusing: nothing was written. To accept this trade-off for ${missing.join(", ")}, run: ${command}\n`);
+      return 2;
+    }
+    await writeRawConfig(store.file, next, store.ownDir);
+    io.stdout(`Recorded "shared-provider-history" for ${missing.join(", ")}. Nothing else changed. The host was not changed.\n`);
+    return 0;
+  };
+  return accept ? withConfigLock(store.file, run) : run();
+}
+
+/**
+ * The line added to a validation error when the file the run read lacks a shared-history acknowledgement. Best effort: a
+ * file that cannot be read or does not match the schema gets no hint.
+ */
+async function repairHint(source: Store | undefined): Promise<string> {
+  if (!source) return "";
+  try {
+    if (!sharedHistory(await readRawConfig(source.file)).some((e) => !e.recorded)) return "";
+  } catch {
+    return "";
+  }
+  const command = ["paseo-users", ACK_COMMAND, ...(source.ownDir ? [] : ["--config", source.file])].map(shellQuote).join(" ");
+  return `To see who shares history and repair this config, run: ${command}\n`;
+}
+
 const KNOWN_STATES = new Set(["active", "inactive", "failed", "activating", "deactivating", "reloading"]);
 
 async function cmdList(args: string[], io: CliIo): Promise<number> {
@@ -1160,7 +1208,7 @@ async function cmdPlan(args: string[], io: CliIo): Promise<number> {
   let config: ResolvedConfig;
   let name: string | undefined;
   if (isConfigArg(a)) {
-    config = parseConfig(await loadFile(a));
+    config = parseConfig(await loadFile(a, io));
     name = b;
   } else {
     config = await loadStored(storeFor(io, p));
@@ -1182,7 +1230,7 @@ async function cmdRender(args: string[], io: CliIo): Promise<number> {
     const given = p.value("--out");
     if (!given) throw new UsageError("--out <dir> required");
     out = given;
-    config = parseConfig(await loadFile(a));
+    config = parseConfig(await loadFile(a, io));
   } else {
     if (a !== undefined) throw new UsageError(`unexpected argument ${a}`);
     config = await loadStored(storeFor(io, p));
@@ -1200,7 +1248,7 @@ async function cmdRevokePlan(args: string[], io: CliIo): Promise<number> {
   let config: ResolvedConfig;
   let name: string | undefined;
   if (isConfigArg(a)) {
-    config = parseConfig(await loadFile(a));
+    config = parseConfig(await loadFile(a, io));
     name = b;
   } else {
     config = await loadStored(storeFor(io, p));
@@ -1249,7 +1297,7 @@ async function cmdApply(args: string[], io: CliIo): Promise<number> {
       throw new UsageError(`cannot read ${a}: ${error.code ?? "error"}`);
     });
     return withConfigLock(path, async () => {
-      const config = parseConfig(await loadFile(path));
+      const config = parseConfig(await loadFile(path, io));
       const plan = planHost(config);
       return runApply(plan, out, io, undefined, () => invalidatePlainSharedApprovals(path, config, io));
     });
@@ -1469,8 +1517,8 @@ async function cmdPassword(args: string[], io: CliIo): Promise<number> {
   const config = await loadStored(store);
   const name = requirePerson(config, p.positional[0]);
   const account = config.people.find((x) => x.name === name && x.isolation === "unix-account");
-  const plan = account ? planPasswordRotation(config, name, "rotate") : planHost(config);
-  const out = await outDirFor(io, p, account ? passwordStage(name) : "render");
+  const plan = planHost(config);
+  const out = await outDirFor(io, p, "render");
   const secretStep = plan.steps.find((step) => step.id === `${name}.secret-env`);
   if (!secretStep) throw new UsageError("no password file is configured for this person");
   let opts: RenderOptions;
@@ -1484,9 +1532,12 @@ async function cmdPassword(args: string[], io: CliIo): Promise<number> {
   } else {
     opts = { rotate: [name] };
   }
-  const r = await (account ? renderPlan : renderHost)(plan, out, opts);
+  const r = await renderHost(plan, out, opts);
   const person = plan.people.find((x) => x.name === name);
   io.stdout(`${p.bools.has("--stdin") ? "Set the chosen passphrase" : "Generated a new random password"} for ${name} in ${r.outDir}/secrets/ (the host was NOT changed; the passphrase is not shown).\n`);
+  if (account) {
+    io.stdout(`If ${name} was never applied, stop here: their first apply${p.value("--out") === undefined ? "" : " (with this --out)"} installs this password. Otherwise rotate it:\n`);
+  }
   io.stdout(`The running daemon keeps the old password until you do ${account ? "steps 1 and 2" : "these two steps"}:\n`);
   const applyArgs = ["paseo-users", "password", name, "--apply", "--yes", "--i-understand-this-changes-the-host",
     "--config", store.file, "--out", r.outDir].map(shellQuote).join(" ");
@@ -1501,7 +1552,11 @@ async function cmdPassword(args: string[], io: CliIo): Promise<number> {
       ? `  2. restart the daemon so it reads the new password: systemctl --user restart paseo-${name}.service\n`
       : `  2. restart the daemon so it reads the new password: ${account ? restartCommand(account, config) : ""}\n`,
   );
-  if (account) io.stdout(`  3. ${rotationChoices(name, store)}`);
+  if (account) {
+    io.stdout(`  3. ${rotationChoices(name, store)}`);
+    const steps = planPasswordRotation(config, name, "rotate").steps.filter((step) => step.kind !== "manual");
+    io.stdout(`Step 1 runs only these, as ${account.unixAccount}. The first two are not in apply.sh:\n${steps.map((step) => `     ${step.description}\n`).join("")}`);
+  }
   io.stdout(`Read ${r.outDir}/apply.sh first; it was rendered again.\n`);
   return 0;
 }
@@ -1576,7 +1631,7 @@ async function cmdPasswordRotation(p: Parsed, io: CliIo): Promise<number> {
     const out = await mkdtemp(join(tmpdir(), "paseo-users-rotation-"));
     try {
       await renderPlan(plan, out);
-      const result = await runApply(plan, out, io, undefined, undefined, rotationFailureHelp(name, store));
+      const result = await runApply(plan, out, io, undefined, undefined, { failureHelp: rotationFailureHelp(name, store) });
       if (result !== 0) return result;
     } finally {
       await rm(out, { recursive: true, force: true });
@@ -1586,30 +1641,21 @@ async function cmdPasswordRotation(p: Parsed, io: CliIo): Promise<number> {
         ? `The backup is deleted. ${name}'s new password stays.\n`
         : action === "discard"
           ? `The interrupted rotation is cleared. The old password was never replaced, so no restart is needed.\n`
-          : `The old password is back in place; the one you staged is no longer in use. If you restarted the daemon since the rotation, restart it again: ${restartCommand(person, config)}\n`,
+          : `The old password is back in place. The render directory still holds the last password you staged, which is no longer in use. If you restarted the daemon since the rotation, restart it again: ${restartCommand(person, config)}\n`,
     );
     return 0;
   });
 }
 
-/** Install the staged password for a person with their own Linux account, keeping the old file as a backup. The caller holds the lock. */
-async function rotateAccountPassword(config: ResolvedConfig, person: Person, store: Store, output: string | undefined, io: CliIo): Promise<number> {
+/**
+ * Install the staged password for a person with their own Linux account, keeping the old file as a backup. The password comes
+ * from the host render in `out`, the same copy the first `apply` installs. The caller holds the lock.
+ */
+async function rotateAccountPassword(config: ResolvedConfig, person: Person, store: Store, rendered: Plan, out: string, io: CliIo): Promise<number> {
   const { name } = person;
-  const plan = planPasswordRotation(config, name, "rotate");
-  const out = output ?? join(stateDir(io.env ?? {}), passwordStage(name));
-  const reviewed = await readFile(join(out, "plan.json"), "utf8").catch(() => undefined);
-  let current = false;
-  try {
-    current = reviewed !== undefined && JSON.stringify(JSON.parse(reviewed)) === JSON.stringify(plan);
-  } catch {
-    current = false;
-  }
-  if (!current) {
-    throw new UsageError(`refusing: no current rotation is staged for ${name} in ${out}. As your normal user, run "paseo-users password ${name}", read apply.sh there, then use the command it prints`);
-  }
-  const result = await runApply(plan, out, io, undefined, async () => {
+  const result = await runApply(planPasswordRotation(config, name, "rotate"), out, io, undefined, async () => {
     nextRotationAction("rotate", await readRotationState(config, person, io.runner ?? spawnRunner), name);
-  }, rotationFailureHelp(name, store));
+  }, { failureHelp: rotationFailureHelp(name, store), rendered });
   if (result === 0) {
     io.stdout(`Password installed. The old one is kept as a backup. Restart the daemon separately to load the new one:\n     ${restartCommand(person, config)}\n${rotationChoices(name, store)}`);
   }
@@ -1631,7 +1677,7 @@ function installStagedPassword(store: Store, requestedName: string | undefined, 
       throw new UsageError(secretStep.privileged ? "the account password install needs root" : "run the password install as your normal user");
     }
     const person = config.people.find((x) => x.name === name);
-    if (person?.isolation === "unix-account") return rotateAccountPassword(config, person, store, output, io);
+    if (person?.isolation === "unix-account") return rotateAccountPassword(config, person, store, plan, out, io);
     const result = await runApply(plan, out, io, (id) => id === secretStepId,
       () => invalidatePlainSharedApprovals(store.file, config, io, name));
     if (result === 0) io.stdout("Password installed. Restart the daemon separately to load it.\n");
@@ -1639,8 +1685,9 @@ function installStagedPassword(store: Store, requestedName: string | undefined, 
   });
 }
 
-export async function main(argv: string[], io: CliIo): Promise<number> {
+export async function main(argv: string[], base: CliIo): Promise<number> {
   const [cmd, ...rest] = argv;
+  const io: CliIo = { ...base };
   try {
     switch (cmd) {
       case "init":
@@ -1653,6 +1700,8 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
         return await cmdHostnames(rest, io);
       case "workspace":
         return await cmdWorkspace(rest, io);
+      case ACK_COMMAND:
+        return await cmdAcknowledgeSharedHistory(rest, io);
       case "check-url":
         return await cmdCheckUrl(rest, io);
       case "keygen":
@@ -1695,6 +1744,7 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
   } catch (e) {
     if (e instanceof Error) {
       io.stderr(`${e.message}\n`);
+      if (e instanceof ConfigError && cmd !== ACK_COMMAND) io.stderr(await repairHint(io.source));
       // Refusals, validation and usage problems are 2. A file-system or process failure is a runtime failure.
       const runtime = !(e instanceof UsageError || e instanceof ConfigError || e instanceof ApplyRefused || e instanceof ConfirmRefused) && typeof (e as NodeJS.ErrnoException).code === "string";
       return runtime ? 1 : 2;
