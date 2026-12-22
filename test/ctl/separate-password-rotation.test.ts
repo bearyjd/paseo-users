@@ -1,4 +1,4 @@
-import { chmod, link, mkdir, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { chmod, link, mkdir, open, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "../../server/people/config.js";
@@ -71,6 +71,16 @@ async function host(): Promise<Host> {
   expect((await s.run(["password", "cy", "--stdin"])).code).toBe(0);
   return h;
 }
+/** Content and metadata from one open file, so both describe the same file. */
+async function inspect(path: string) {
+  const file = await open(path, "r");
+  try {
+    const { mode, nlink, uid } = await file.stat();
+    return { text: await file.readFile("utf8"), mode: mode & 0o777, nlink, uid };
+  } finally {
+    await file.close();
+  }
+}
 const rotate = (h: Host) => h.root(["password", "cy", "--apply", ...YES]);
 const finish = (h: Host, flag: "--keep" | "--rollback") => h.root(["password", "cy", flag, "--apply", ...YES]);
 const status = async (h: Host) => (await h.root(["password", "cy", "--status"])).out;
@@ -130,17 +140,16 @@ describe("rotate, then keep or roll back", () => {
     expect(r.err).not.toContain("FAILED");
     expect(r.code).toBe(0);
     expect(await h.password()).toBe(NEW);
-    expect(await readFile(h.backup, "utf8")).toBe(`PASEO_PASSWORD=${OLD}\n`);
-    const info = await stat(h.backup);
-    expect([info.mode & 0o777, info.nlink, info.uid]).toEqual([0o600, 1, process.getuid?.()]);
-    expect((await stat(h.env)).mode & 0o777).toBe(0o600);
+    const backup = { text: `PASEO_PASSWORD=${OLD}\n`, mode: 0o600, nlink: 1, uid: process.getuid?.() };
+    expect(await inspect(h.backup)).toEqual(backup);
+    expect((await inspect(h.env)).mode).toBe(0o600);
     expect(r.out).toContain(`sudo systemctl --machine=${ACCOUNT}@.host --user restart paseo-cy.service`);
     expect(await status(h)).toContain("is waiting");
 
     const again = await rotate(h);
     expect(again.code).toBe(2);
     expect(again.err).toContain("is waiting");
-    expect(await readFile(h.backup, "utf8")).toContain(OLD);
+    expect(await inspect(h.backup)).toEqual(backup);
 
     expect((await finish(h, "--keep")).code).toBe(0);
     expect(await h.password()).toBe(NEW);
