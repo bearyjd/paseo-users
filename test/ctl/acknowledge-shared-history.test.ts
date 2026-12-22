@@ -41,7 +41,7 @@ async function snapshot(file: string) {
 describe("acknowledge-shared-history", () => {
   it("is named by the error of an old config", async () => {
     const { s } = await stored(oldConfig());
-    for (const argv of [["list"], ["plan"], ["doctor"], ["hostnames", "ann", "--set", "a.example.test"]]) {
+    for (const argv of [["list"], ["plan"], ["doctor"], ["check-url", "ann"], ["hostnames", "ann", "--set", "a.example.test"]]) {
       const r = await s.run(argv);
       expect(r.code).toBe(2);
       expect(r.err).toContain("To see who shares history and repair this config, run: paseo-users acknowledge-shared-history\n");
