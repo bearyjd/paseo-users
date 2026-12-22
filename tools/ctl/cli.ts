@@ -4,8 +4,9 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, isAbsolute, resolve } from "node:path";
 import { applyPlan, ApplyRefused, checkFreshAccountHome, readMigrationSecret, type CommandRunner } from "./apply.js";
 import { checkUrl, chooseHost, urlOf, type UrlCheckNet } from "./check-url.js";
-import { ConfigError, parseConfig, PERSON_NAME, type RawConfig, type ResolvedConfig } from "../../server/people/config.js";
+import { ConfigError, ConfigSchema, parseConfig, PERSON_NAME, type RawConfig, type ResolvedConfig } from "../../server/people/config.js";
 import type { Detected, Detector } from "./detect.js";
+import { describeVerdict, judge, type Verdict, type VersionProbe } from "./doctor.js";
 import { renderSharedUnit, sharedLayout } from "../../server/people/isolation/same-user.js";
 import { sharedUnitDir, unitName } from "../../server/people/isolation/shared.js";
 import { accountLayout } from "../../server/people/isolation/unix-account.js";
@@ -51,6 +52,10 @@ export interface CliIo {
   version?: string;
   /** Used by `check-url`. Tests set it so no real name is resolved; the wiring leaves it unset. */
   urlCheck?: UrlCheckNet;
+  /** Used by `doctor`: runs `<binary> --version`. Wired in bin.ts; absent means the version is unknown. */
+  paseoVersionProbe?: (binary: string) => Promise<VersionProbe>;
+  /** `requirements.paseo` from this package's paseo-plugin.json. Undefined when it could not be read. */
+  paseoRange?: string;
 }
 
 const USAGE = `paseo-users (formerly paseo-ctl): plan and manage one Paseo daemon per person.
@@ -88,6 +93,7 @@ Setup and people (these change only the stored config, never the host):
        sign a change the People screen previewed (copy the command it shows). Run on YOUR machine; prints a signature
        to paste back into the screen.
   list [--json]                people, mode, port and whether the daemon is running (read-only)
+  doctor                       check the host's paseo version against the range in paseo-plugin.json (read-only)
   service-request list
   service-request discard <name>               discard a queued request
   service-request clear <name> --yes           clear an in-progress request after checking the outcome
@@ -1035,6 +1041,51 @@ async function cmdCheckUrl(args: string[], io: CliIo): Promise<number> {
 
 // ---------------------------------------------------------------- plan / render / revoke / apply / password
 
+async function cmdDoctor(args: string[], io: CliIo): Promise<number> {
+  const p = parseFlags(args, ["--config"], []);
+  if (p.positional.length > 0) throw new UsageError("usage: doctor [--config <file>]");
+  const store = storeFor(io, p);
+  // Without a default config (before init) the first paseo on PATH is checked. A --config file must exist.
+  const configured = !store.ownDir || (await stat(store.file).then(() => true, (e: NodeJS.ErrnoException) => e.code !== "ENOENT"));
+  let binary: string | undefined;
+  let people: ResolvedConfig["people"] = [];
+  if (configured) {
+    const raw = await readRawConfig(store.file);
+    if (raw.people?.length) {
+      const config = parseConfig(raw);
+      binary = config.paseoBinary;
+      people = config.people;
+    } else {
+      const parsed = ConfigSchema.shape.paseoBinary.safeParse(raw.paseoBinary);
+      if (!parsed.success) throw new ConfigError(parsed.error.issues.map((i) => `paseoBinary: ${i.message}`));
+      binary = parsed.data;
+    }
+  } else {
+    binary = (await io.detector?.())?.paseoBinary;
+  }
+
+  const isRoot = (io.isRoot ?? (() => process.getuid?.() === 0))();
+  let verdict: Verdict;
+  if (binary === undefined) verdict = { status: "not-found" };
+  // The binary is often writable by an ordinary account: never execute it with root's rights.
+  else if (isRoot) verdict = { status: "unknown", reason: "not run as root; run doctor as your normal user" };
+  else if (!io.paseoVersionProbe) verdict = { status: "unknown", reason: "this run cannot start processes" };
+  else verdict = judge(await io.paseoVersionProbe(binary), io.paseoRange);
+
+  const where = binary ?? "no paseo on PATH";
+  io.stdout(`Supported Paseo range (paseo-plugin.json): ${io.paseoRange ?? "unknown"}\n`);
+  io.stdout(`Paseo on this host (${where}): ${describeVerdict(verdict)}\n`);
+  if (people.length > 0) {
+    const width = Math.max(...people.map((x) => x.name.length));
+    io.stdout("People:\n");
+    for (const x of people) {
+      const text = x.install === "separate" ? "unknown (own install in their account, not checked)" : "uses the host paseo above";
+      io.stdout(`  ${x.name.padEnd(width)}  ${text}\n`);
+    }
+  }
+  return verdict.status === "in-range" ? 0 : 1;
+}
+
 async function cmdPlan(args: string[], io: CliIo): Promise<number> {
   const p = parseFlags(args, ["--config"], ["--json"]);
   const [a, b] = p.positional;
@@ -1425,6 +1476,8 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
         return await cmdSign(rest, io);
       case "list":
         return await cmdList(rest, io);
+      case "doctor":
+        return await cmdDoctor(rest, io);
       case "plan":
         return await cmdPlan(rest, io);
       case "render":
