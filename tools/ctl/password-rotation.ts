@@ -13,7 +13,8 @@ import { accountFileArgv, shellQuote } from "./shell.js";
  *
  * Every command here runs as the account, so root never opens, follows or changes a path the account controls. The state
  * lives in the account home only: the backup is a second hard link to the old password file, made before the new file is
- * renamed over the first name. No step reads a password.
+ * renamed over the first name. The only thing that reads a password is the account's own `grep -q` in `ownFile`: it answers
+ * with an exit code and prints nothing.
  */
 
 /** `discard` clears a rotation that stopped after the backup and before the new password was installed. */
@@ -23,7 +24,7 @@ export type RotationAction = "rotate" | "keep" | "rollback" | "discard";
  * - `idle`: a usable password file and no backup.
  * - `interrupted`: the backup is still the same file as the password file, so the old password is in place.
  * - `waiting`: the backup is a file of its own. Keep it or roll back.
- * - `unusable`: anything this tool did not make. Refused; look at it by hand.
+ * - `unusable`: anything else, including a file with no password in it. Refused; look at it by hand.
  */
 export type RotationState = "idle" | "interrupted" | "waiting" | "unusable";
 
@@ -38,10 +39,24 @@ function layout(person: Person, ctx: ResolvedConfig) {
   return { account, accountHome, envFile, passwordBackup, as: (...command: string[]) => accountFileArgv(target, ...command) };
 }
 
-/** Fails unless `path` itself is a regular 0600 file of the account with exactly `links` hard links. find never follows it. */
+/**
+ * One line that certainly sets a password. A daemon without a password admits anyone as owner, so this leaves out every value
+ * systemd could read as empty: nothing, only spaces, and quotes or backslashes (which `passphraseProblem` forbids too).
+ * The ranges are only right in the C locale.
+ */
+const PASSWORD_LINE = "PASEO_PASSWORD=[]!#-&(-[^-~][] !#-&(-[^-~]*";
+
+/**
+ * Fails unless `path` itself is a regular 0600 file of the account with exactly `links` hard links, and every line in it (at
+ * least one) sets a password. find never follows it, and grep only runs once the other tests passed. If grep cannot run or
+ * read the file, the first grep test fails, so the file is refused.
+ */
 const ownFile = (path: string, account: string, links: number): string[] => [
   "find", path, "-maxdepth", "0", "(", "!", "-type", "f", "-o", "!", "-perm", "0600", "-o", "!", "-user", account,
-  "-o", "!", "-links", String(links), ")", "-exec", "false", "{}", "+",
+  "-o", "!", "-links", String(links),
+  "-o", "!", "-exec", "env", "LC_ALL=C", "grep", "-qaxE", PASSWORD_LINE, "{}", ";",
+  "-o", "-exec", "env", "LC_ALL=C", "grep", "-qavxE", PASSWORD_LINE, "{}", ";",
+  ")", "-exec", "false", "{}", "+",
 ];
 
 export function restartCommand(person: Person, ctx: ResolvedConfig): string {
@@ -58,9 +73,9 @@ export function planPasswordRotation(ctx: ResolvedConfig, name: string, action: 
   const step = (id: string, description: string, ...command: string[]): Step =>
     ({ id: `${name}.rotation-${id}`, description, kind: "command", privileged: true, command: as(...command) });
 
-  const checkCurrent = step("check-current", `Refuse unless ${envFile} is a regular 0600 file of ${account} with one hard link`,
+  const checkCurrent = step("check-current", `Refuse unless ${envFile} is a regular 0600 file of ${account} with one hard link and holds only a password`,
     ...ownFile(envFile, account, 1));
-  const checkBackup = step("check-backup", `Refuse unless ${passwordBackup} is a regular 0600 file of ${account} with one hard link`,
+  const checkBackup = step("check-backup", `Refuse unless ${passwordBackup} is a regular 0600 file of ${account} with one hard link and holds only a password`,
     ...ownFile(passwordBackup, account, 1));
   const clean = step("clean-partial", "Remove a partly written password file left by an interrupted install",
     "find", accountHome, "-maxdepth", "1", "-type", "f", "-name", PARTIAL_FILES, "-delete");
@@ -126,7 +141,7 @@ export async function readRotationState(ctx: ResolvedConfig, person: Person, run
 export function nextRotationAction(requested: "rotate" | "keep" | "rollback", state: RotationState, name: string): RotationAction {
   if (state === "unusable") {
     throw new UsageError(
-      `refusing: ${name}'s password file or its backup is missing or is not a private file this tool made. Nothing was changed. See docs/20-separate-password-rotation.md`,
+      `refusing: ${name}'s password file or its backup is missing, holds no usable password, or is not a private file this tool made. Nothing was changed. See docs/20-separate-password-rotation.md`,
     );
   }
   if (requested === "rotate") {

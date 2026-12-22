@@ -1490,7 +1490,7 @@ async function cmdPasswordRotation(p: Parsed, io: CliIo): Promise<number> {
       idle: `${name}: no rotation is waiting.\n`,
       waiting: `${name}: a rotation is waiting. The old password is kept as a backup. ${rotationChoices(name, store)}`,
       interrupted: `${name}: a rotation was interrupted. The new password was not installed and the old one is still in place. Clear it, as root:\n     ${rotationCommand(name, store, "--rollback")}\n`,
-      unusable: `${name}: the password file or its backup is missing or is not a private file this tool made. Look at it by hand (docs/20-separate-password-rotation.md).\n`,
+      unusable: `${name}: the password file or its backup is missing, holds no usable password, or is not a private file this tool made. Look at it by hand (docs/20-separate-password-rotation.md).\n`,
     }[state]);
     return state === "unusable" ? 1 : 0;
   }

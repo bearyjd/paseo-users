@@ -1,8 +1,11 @@
+import { execFile } from "node:child_process";
 import { chmod, link, mkdir, open, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "../../server/people/config.js";
 import { spawnRunner } from "../../tools/ctl/cli.js";
+import { passphraseProblem } from "../../tools/ctl/passphrase.js";
 import { nextRotationAction, planPasswordRotation, type RotationState } from "../../tools/ctl/password-rotation.js";
 import { planHost, planRevoke } from "../../tools/ctl/plan.js";
 import { sandbox, writeJson, type Sandbox } from "./cli-helpers.js";
@@ -287,14 +290,92 @@ describe("files the account changed", () => {
     expect(await h.password()).toBe(OLD);
   });
 
-  it("can rotate after a missing password file is replaced by an empty one, as docs/20 says", async () => {
+  // An empty PASEO_PASSWORD means "no password" to Paseo: anyone who reaches the daemon is owner.
+  const noPassword: [string, string][] = [
+    ["an empty file", ""],
+    ["a blank line", "\n"],
+    ["no value", "PASEO_PASSWORD=\n"],
+    ["only spaces", "PASEO_PASSWORD=   \n"],
+    ["an empty quoted value", 'PASEO_PASSWORD=""\n'],
+    ["a line continuation", "PASEO_PASSWORD=\\\n"],
+    ["a comment", `#PASEO_PASSWORD=${OLD}\n`],
+    ["another variable", `OTHER=${OLD}\n`],
+    ["a password that a later line clears", `PASEO_PASSWORD=${OLD}\nPASEO_PASSWORD=\n`],
+    ["a NUL byte", `PASEO_PASSWORD=${OLD}\0\n`],
+  ];
+  it.each(noPassword)("never backs up or restores a file with %s", async (_label, text) => {
+    // As the password file: no rotation starts, so it cannot become a backup.
+    const idle = await host();
+    await writeFile(idle.env, text);
+    const r = await rotate(idle);
+    expect([r.code, r.err]).toEqual([2, expect.stringMatching(/holds no usable password.*Nothing was changed/)]);
+    expect((await idle.root(["password", "cy", "--status"])).code).toBe(1);
+    expect(await idle.files()).toEqual([".paseo-daemon.env"]);
+
+    // As the backup: not put back over the password in use.
+    const waiting = await host();
+    await rotate(waiting);
+    await writeFile(waiting.backup, text);
+    expect((await finish(waiting, "--rollback")).code).toBe(2);
+    expect(await waiting.password()).toBe(NEW);
+
+    // As the new password file: the good backup is not deleted, and still goes back.
+    const damaged = await host();
+    await rotate(damaged);
+    await writeFile(damaged.env, text);
+    expect((await finish(damaged, "--keep")).code).toBe(1);
+    expect((await finish(damaged, "--rollback")).code).toBe(0);
+    expect(await damaged.password()).toBe(OLD);
+
+    // Emptied while both names are one file: not reported as "the old password is still in place".
+    const interrupted = await host();
+    await link(interrupted.env, interrupted.backup);
+    await writeFile(interrupted.env, text);
+    expect((await finish(interrupted, "--rollback")).code).toBe(2);
+  }, 60_000);
+
+  it("the plans check the content too, not only the state that was read before", async () => {
     const h = await host();
-    await rm(h.env);
-    await writeFile(h.env, "", { mode: 0o600 });
-    expect((await rotate(h)).code).toBe(0);
-    expect((await finish(h, "--keep")).code).toBe(0);
-    expect(await h.password()).toBe(NEW);
+    const ctx = parseConfig(raw(join(h.s.root, "accounts")));
+    const check = (action: "rotate" | "rollback") => planPasswordRotation(ctx, "cy", action).steps[0]?.command ?? [];
+    await writeFile(h.backup, `PASEO_PASSWORD=${OLD}\n`, { mode: 0o600 });
+    expect([(await h.runner.run(check("rotate"))).code, (await h.runner.run(check("rollback"))).code]).toEqual([0, 0]);
+    await writeFile(h.env, "");
+    await writeFile(h.backup, "");
+    expect((await h.runner.run(check("rotate"))).code).not.toBe(0);
+    expect((await h.runner.run(check("rollback"))).code).not.toBe(0);
   });
+
+  it("accepts every character a chosen passphrase may have", async () => {
+    const all = Array.from({ length: 0x7f - 0x21 }, (_, i) => String.fromCharCode(0x21 + i)).filter((c) => !"\"'\\$%".includes(c));
+    const h = await host();
+    // Every line is checked, so one file covers each of them as the first character.
+    const values = all.map((first) => `${first} ${all.join("")}`);
+    expect(values.map((v) => passphraseProblem(v)).filter(Boolean)).toEqual([]);
+    await writeFile(h.env, values.map((v) => `PASEO_PASSWORD=${v}\n`).join(""));
+    expect(await status(h)).toContain("no rotation is waiting");
+  });
+
+  it("the repair in docs/20 always leaves a password, also after a rollback", async () => {
+    const doc = await readFile(new URL("../../docs/20-separate-password-rotation.md", import.meta.url), "utf8");
+    expect(doc).not.toContain("/dev/null");
+    const repair = /```bash\n(\(\n[\s\S]*?\n\))\n```/.exec(doc)?.[1] ?? "";
+    expect(repair).toContain("mktemp");
+    for (const damage of [(h: Host) => rm(h.env), (h: Host) => writeFile(h.env, "")]) {
+      const h = await host();
+      await damage(h);
+      expect((await rotate(h)).code).toBe(2);
+      const { stdout, stderr } = await promisify(execFile)("bash", ["-c", repair], { env: { HOME: h.home, PATH: process.env["PATH"] } });
+      expect(stdout + stderr).toBe("");
+      const random = await h.password();
+      expect(random).toMatch(/^[0-9a-f]{48}$/);
+      expect((await inspect(h.env)).mode).toBe(0o600);
+      expect((await rotate(h)).code).toBe(0);
+      expect((await finish(h, "--rollback")).code).toBe(0);
+      expect(await h.password()).toBe(random);
+      expect(await h.files()).toEqual([".paseo-daemon.env"]);
+    }
+  }, 60_000);
 
   it("does not read a failing runuser as 'no backup'", async () => {
     const h = await host();

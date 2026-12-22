@@ -52,10 +52,14 @@ order are in `tools/ctl/password-rotation.ts`.
 | roll back after an interruption | check that both names are still one file; delete partly written files; delete the backup |
 
 "Check" means a regular file, mode 0600, owned by the account, with the expected number of hard links, looked at without
-following a link.
+following a link, that holds a password: at least one line, and every line is `PASEO_PASSWORD=` with a value that is not
+empty, not only spaces, and has no quotes or backslashes. The account's own `grep` tests this and prints nothing.
+
+The content matters because Paseo treats an empty password as "no password" and lets anyone who can reach the daemon in as
+owner ([01](01-current-paseo-auth-architecture.md#2-connection-admission)). An empty or damaged file is never accepted, backed up or put back.
 
 Why a hard link: creating one is atomic and fails if the name exists, so the backup is never half written and never
-replaces one you have not confirmed. It keeps the owner and mode, and no process has to read the password. It also marks
+replaces one you have not confirmed. It keeps the owner and mode, and the password is not copied. It also marks
 an interruption: until the new file is renamed into place, both names are the same file.
 
 ## States
@@ -74,8 +78,30 @@ A killed install can leave a `.paseo-users-<uuid>` file with the new password in
 delete files with that exact name shape.
 
 **Unusable** needs you to look. Log in as the account (`sudo -iu <acct>`), never as root, and check `.paseo-daemon.env` and
-`.paseo-daemon.env.bak`. If the password file is missing, create an empty one with
-`install -m 0600 /dev/null ~/.paseo-daemon.env`. If the mode is loose, `chmod 600` it. Then rotate.
+`.paseo-daemon.env.bak`.
+
+**Never create an empty password file.** With a missing file the unit does not start. With an empty one it starts without a
+password.
+
+- The mode is loose: `chmod 600` the file.
+- The password file is good but the backup is not: delete the backup.
+- The password file is missing, empty or damaged, and the backup is good: `--rollback` puts the backup back.
+- The password file is missing, empty or damaged, and there is no good backup: delete a bad backup, then run this as the
+  account. It writes a random password that nobody sees, and never leaves a file without one in place:
+
+```bash
+(
+  set -eu
+  p=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
+  [ "${#p}" -eq 48 ]
+  f=$(mktemp ~/.paseo-daemon.env.XXXXXX)
+  printf 'PASEO_PASSWORD=%s\n' "$p" > "$f"
+  mv -fT -- "$f" ~/.paseo-daemon.env
+)
+```
+
+Then rotate and `--keep`. A rollback at that point puts the random password back: nobody can sign in until you rotate again,
+but the daemon still has a password.
 
 ## Limits
 
@@ -83,7 +109,8 @@ delete files with that exact name shape.
   planted links. It does not protect the password from that account ([04](04-threat-model.md), T31).
 - The old password sits in the account home in plaintext until you keep or roll back, and it stays valid until you restart
   the daemon.
-- A rotation replaces the whole file. Extra lines that someone added to it are only in the backup.
+- Extra lines in the password file (other variables, comments, blank lines) are refused, as in the shared rotation. Move them
+  to `.paseo-provider.env` first.
 - `revoke` ends by deleting a waiting backup, so a rollback cannot undo it.
 - The configuration lock stops two runs that use the same config. Runs with different config files rely on the hard link
   refusing an existing name.
@@ -91,12 +118,15 @@ delete files with that exact name shape.
 ## Verification
 
 - **Unit tests** (`test/ctl/separate-password-rotation.test.ts`): the plan steps, every state transition, a run killed at each
-  command of rotate, keep and rollback, planted links and directories, no password in output, plans or arguments, and shared
-  people unchanged. The commands really run, as the test user and without `runuser`.
+  command of rotate, keep and rollback, planted links and directories, files without a usable password, the repair command
+  above, no password in output, plans or arguments, and shared people unchanged. The commands really run, as the test user and without `runuser`.
 - **Disposable container** (2026-12-22, rootless Podman, Debian 12, Node.js 22, no network, synthetic account): the built CLI
   ran as root with real `runuser`. Rotate, a refused second rotate, rollback, rotate and keep worked, with the backup 0600 and
   owned by the account. After `SIGKILL` during the install, `--status` reported the interruption, and rollback removed the
   partial file and left the old password. Links from both file names to a root-only file were refused and that file was
   unchanged.
+  A second run, with the content check: an empty password file was refused, the repair above worked in a login shell, an
+  emptied backup was not put back, and an emptied password file stopped keep and not rollback.
 - **Not verified:** a real host, a real daemon, the printed restart command after a rotation, and signing in with the new
   password and, after a rollback, the old one. The container had no systemd and no Paseo.
+  That Paseo treats an empty value as "no password" was read from its source, not run.
