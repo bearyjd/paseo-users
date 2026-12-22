@@ -53,6 +53,7 @@ A value flag may be given once. A repeated flag (for example two `--providers`) 
 | `add <name> --separate --unix-account <acct> --providers <id,id> [--paseo-version x.y.z] [--port n]` | Add a person with their own computer account and own installs ([12](12-separate-installs-plan.md)). Nothing defaults: account, providers and an exact version are required (the version may be left out once one is stored; a different one is refused). The result is validated before anything is written; a refusal exits 2 and leaves the config as it was. Providers: `claude`, `codex`, `opencode`. The person logs in to each provider by hand. `--shared` and `--separate` exclude each other and one is required; `--unix-account`, `--providers` and `--paseo-version` are refused with `--shared`, and `--acknowledge-shared-history` with `--separate` (all exit 2). A separate person is not a neighbour, so no acknowledgement is needed for them. **UNVERIFIED on a real host.** | No |
 | `remove <name>` | Remove from the config only. Run `revoke` first if they were ever applied. Also deletes that name's staged password files (`secrets/<name>.*`) in the default render directory, so a later person with the same name gets a new password; delete them yourself in any `--out` directory you rendered into. `add` does the same for its name. Only the default config does this: with another `--config` file the default render directory is left alone. `init --force` does it for every name that is gone from the replaced config or is now a different kind of person (another account or mode). Removing someone writes the auto-assigned port of the people after them into the config, so their ports do not move. `add` refuses a `--port` that would move an earlier person's port (exit 2, config unchanged). | No |
 | `hostnames <name> [--set <host,host,...> \| --clear] [--expect-revision <sha256>]` | Show, set or clear the public hostnames this person's daemon is reached by through a reverse proxy or tunnel (`PASEO_HOSTNAMES`, see [Hostnames](#hostnames-behind-a-proxy)). Changes the stored config only; prints what is left to do, including the restart. `add` also takes `--hostnames`. With `--expect-revision` (the revision a People screen preview shows) the change is refused if the configuration has changed since. | No |
+| `check-url <name> [--host h] [--port n] [--http]` | Request the person's public URL and explain the answer ([Testing the public URL](#testing-the-public-url)). Makes one outbound request. Exit 0 only for `reachable`. | No |
 | `keygen [--out f]` | Run on **your own machine**, not the host. Writes an Ed25519 private key (mode 0600, never overwrites) and prints the public key. Default file: `operator.key` beside the config. | No |
 | `operator-key [<hex> [--replace] \| --clear]` | Show, set or remove the public key the People screen checks signatures against. Terminal only. Changing a key that is set needs `--replace`. | No |
 | `sign hostnames <name> --hostnames a,b\|--clear \| add-shared <name> ... \| password-rotate\|password-rollback\|password-keep <name> --state S --revision R --expires N --nonce H [--key f] [--yes]` | Run on your machine, with the command the People screen prints. Shows the change in words, asks for `yes`, prints the signature to paste into the screen. Refuses an expired request and a key file other users can read. | No |
@@ -131,6 +132,43 @@ paseo-users render
 Verified: the allowlist rules, the `PASEO_HOSTNAMES` name and its comma-separated format were read from the installed Paseo
 0.19.0 server source (`server/hostnames.js`, `server/config.js`); the rendered unit line is covered by `test/ctl/hostnames.test.ts`.
 **UNVERIFIED:** a request through a real proxy after the restart, and the separate-person install-by-hand commands.
+To test the name after the restart, see [Testing the public URL](#testing-the-public-url).
+
+## Testing the public URL
+
+```bash
+paseo-users check-url ann                                  # one exact hostname configured
+paseo-users check-url bob --host bob.example.test          # several, or a ".example.test" entry
+```
+
+It sends one `GET https://<host>/api/health` and prints `PASS` or `FAIL`, a result name and what to look at.
+
+| Result | Meaning |
+| --- | --- |
+| `reachable` | HTTP 200 with Paseo's health answer. |
+| `invalid-host` | HTTP 403 `Invalid Host header`: the daemon does not accept the name it received. |
+| `tls-failure` | The TLS handshake failed, for example a certificate that is expired, untrusted or for another name. |
+| `dns-failure` | The name did not resolve. |
+| `timeout` | No complete answer in 10 seconds. The message says at which step it stopped. |
+| `redirect` | A 3xx answer. It is not followed. The target is shown without its query. |
+| `no-connection` | The connection was refused, reset or unreachable. |
+| `other-answer` | Anything else: a proxy error page, a sign-in page, another service, or no usable HTTP. |
+
+- The host must be allowed by that person's hostnames, or nothing is sent (exit 2). Without `--host` they must have exactly
+  one entry, and it must be exact. A `.example.test` entry always needs `--host`.
+- It sends no password, cookie or token. It follows no redirect, reads at most 4096 bytes of the body, and prints remote
+  text with everything but printable ASCII replaced and cut short.
+- `--port` defaults to 443. `--http` asks over plain HTTP (port 80) for a setup without TLS.
+- The certificate is checked against Node's trusted roots. For a private CA, set `NODE_EXTRA_CA_CERTS` to its file.
+- The request leaves from the machine you run it on. Another device can get a different DNS answer or route.
+- `reachable` does not show that the answer came from **that person's** daemon: every Paseo daemon answers the same way.
+  It also does not test the password or the WebSocket connection the app uses, so a proxy that does not pass WebSockets
+  still passes this check.
+- It is a terminal command only. The plugin has no RPC for it.
+
+Verified: the classification against local synthetic servers (`test/ctl/check-url.test.ts`), and `reachable` and
+`invalid-host` against a disposable Paseo 0.22.1 daemon on loopback over plain HTTP (`probes/check-url.probe.ts`).
+**UNVERIFIED:** no real proxy or tunnel was tried, and no request to a real public name was made.
 
 ## Doctor
 
@@ -198,7 +236,7 @@ To use the `paseo` CLI against a person's daemon, set `PASEO_PASSWORD` and pass 
 | Code | Meaning |
 | --- | --- |
 | 0 | Success |
-| 1 | Runtime failure: a step failed during `apply`, or a file-system or process error |
+| 1 | Runtime failure: a step failed during `apply`, a file-system or process error, or a `check-url` result other than `reachable` |
 | 2 | Usage error, invalid config, or a refusal (missing flags, stale plan, an invalid `--separate`) |
 
 ## Verification status
