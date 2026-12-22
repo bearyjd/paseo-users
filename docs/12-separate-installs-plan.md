@@ -121,7 +121,7 @@ shell string.
    against neighbours, and the manual `verify-app`.
 
 Revocation is the same as for any unix-account person: disable the unit, rotate the password, lock the account, end its
-processes. The account home is kept.
+processes, delete a waiting [password backup](20-separate-password-rotation.md). The account home is kept.
 
 ## 4. What changes in the tool
 
