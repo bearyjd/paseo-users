@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, open, readFile, realpath, rm, stat } from "node:fs/prom
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, isAbsolute, resolve } from "node:path";
 import { applyPlan, ApplyRefused, checkFreshAccountHome, readMigrationSecret, type CommandRunner } from "./apply.js";
+import { checkUrl, chooseHost, urlOf, type UrlCheckNet } from "./check-url.js";
 import { ConfigError, ConfigSchema, parseConfig, PERSON_NAME, type Person, type RawConfig, type ResolvedConfig } from "../../server/people/config.js";
 import type { Detected, Detector } from "./detect.js";
 import { describeVerdict, judge, type Verdict, type VersionProbe } from "./doctor.js";
@@ -50,6 +51,8 @@ export interface CliIo {
   /** Reads ONE line from stdin (passphrases never come from argv or env). Undefined at end of input. */
   readLine?: () => Promise<string | undefined>;
   version?: string;
+  /** Used by `check-url`. Tests set it so no real name is resolved; the wiring leaves it unset. */
+  urlCheck?: UrlCheckNet;
   /** Used by `doctor`: runs `<binary> --version`. Wired in bin.ts; absent means the version is unknown. */
   paseoVersionProbe?: (binary: string) => Promise<VersionProbe>;
   /** `requirements.paseo` from this package's paseo-plugin.json. Undefined when it could not be read. */
@@ -79,6 +82,10 @@ Setup and people (these change only the stored config, never the host):
        --set or --clear it shows them. Changes the stored config only; it prints what is left to do, including the
        restart, which this tool never does for you. add also takes --hostnames <host,host,...>. With --expect-revision the
        change is refused unless the configuration is still the revision a preview showed.
+  check-url <name> [--host <host>] [--port <n>] [--http]
+       request https://<host>/api/health for a person's public hostname and explain the answer. --host is needed unless
+       they have exactly one exact hostname, and must be allowed by their hostnames. Sends no password or cookie and
+       follows no redirect. Exit 0 only if a Paseo health answer comes back, 1 otherwise.
   keygen [--out <file>]
        make the operator's signing key. Run it on YOUR machine, not the Paseo host: the private key stays there.
   operator-key [<public-key-hex> [--replace] | --clear]
@@ -1025,6 +1032,22 @@ async function cmdList(args: string[], io: CliIo): Promise<number> {
   return 0;
 }
 
+async function cmdCheckUrl(args: string[], io: CliIo): Promise<number> {
+  const p = parseFlags(args, ["--host", "--port", "--config"], ["--http"]);
+  if (p.positional.length !== 1) throw new UsageError("usage: check-url <name> [--host <host>] [--port <n>] [--http]");
+  const config = await loadStored(storeFor(io, p));
+  const name = requirePerson(config, p.positional[0]);
+  const person = config.people.find((x) => x.name === name);
+  const secure = !p.bools.has("--http");
+  const given = p.value("--port");
+  const port = given === undefined ? (secure ? 443 : 80) : Number(given);
+  if ((given !== undefined && !/^\d{1,5}$/.test(given)) || port < 1 || port > 65535) throw new UsageError("--port must be a number from 1 to 65535");
+  const target = { host: chooseHost(name, person?.hostnames ?? [], p.value("--host")), port, secure };
+  const check = await checkUrl(target, io.urlCheck);
+  io.stdout(`GET ${urlOf(target)}\n${check.result === "reachable" ? "PASS" : "FAIL"} ${check.result}: ${check.detail}\n`);
+  return check.result === "reachable" ? 0 : 1;
+}
+
 // ---------------------------------------------------------------- plan / render / revoke / apply / password
 
 async function cmdDoctor(args: string[], io: CliIo): Promise<number> {
@@ -1567,6 +1590,8 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
         return await cmdHostnames(rest, io);
       case "workspace":
         return await cmdWorkspace(rest, io);
+      case "check-url":
+        return await cmdCheckUrl(rest, io);
       case "keygen":
         return await cmdKeygen(rest, io);
       case "operator-key":

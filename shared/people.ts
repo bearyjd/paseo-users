@@ -273,3 +273,25 @@ export const historyRpc = defineRpc({
   input: z.strictObject({}),
   output: historyOutputSchema,
 });
+
+const personNoticeSchema = z.discriminatedUnion("state", [
+  z.object({
+    state: z.literal("ready"),
+    person: z.string(),
+    /** Markdown source, to be shown as plain text. */
+    notice: z.string(),
+    /** Always "none": the notice describes the configured setup and enforces nothing. */
+    enforcement: z.literal("none"),
+  }),
+  z.object({ state: z.literal("unconfigured") }),
+  z.object({ state: z.literal("unavailable") }),
+  z.object({ state: z.literal("unknown-person") }),
+]);
+export type PersonNotice = z.infer<typeof personNoticeSchema>;
+
+/** Read-only: the notice page for one configured person. Takes a person name only, never a path. */
+export const personNoticeRpc = defineRpc({
+  name: "users.people.notice.get",
+  input: z.strictObject({ person: serviceIntent.person }),
+  output: personNoticeSchema,
+});
