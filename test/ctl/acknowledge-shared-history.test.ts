@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { readdir, readFile, stat } from "node:fs/promises";
+import { open, readdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "../../server/people/config.js";
@@ -26,6 +26,16 @@ async function stored(value: unknown) {
   const s = await sandbox();
   await writeJson(s.configFile, value);
   return { s, before: await readFile(s.configFile, "utf8") };
+}
+
+/** Contents and metadata through one handle, so no path is checked and then used (CodeQL js/file-system-race). */
+async function snapshot(file: string) {
+  const handle = await open(file, "r");
+  try {
+    return { text: await handle.readFile("utf8"), info: await handle.stat() };
+  } finally {
+    await handle.close();
+  }
 }
 
 describe("acknowledge-shared-history", () => {
@@ -73,19 +83,19 @@ describe("acknowledge-shared-history", () => {
 
   it("repairs with --accept, preserving every other field, by atomic replace", async () => {
     const { s } = await stored(oldConfig());
-    const inode = (await stat(s.configFile)).ino;
+    const inode = (await snapshot(s.configFile)).info.ino;
     const r = await s.run(["acknowledge-shared-history", "--accept"]);
     expect(r.code, r.err).toBe(0);
     expect(r.out).toContain("ann, bob");
     const expected = oldConfig() as { people: Record<string, unknown>[] };
     expected.people[0]!.acknowledge = [ACK];
     expected.people[1]!.acknowledge = [ACK];
-    const written = JSON.parse(await readFile(s.configFile, "utf8"));
+    const after = await snapshot(s.configFile);
+    const written = JSON.parse(after.text);
     expect(written).toEqual(expected);
     expect(() => parseConfig(written)).not.toThrow();
-    const after = await stat(s.configFile);
-    expect(after.mode & 0o777).toBe(0o600);
-    expect(after.ino).not.toBe(inode);
+    expect(after.info.mode & 0o777).toBe(0o600);
+    expect(after.info.ino).not.toBe(inode);
     expect(await readdir(dirname(s.configFile))).toEqual(["config.json"]);
     expect((await s.run(["list"])).code).toBe(0);
   });
