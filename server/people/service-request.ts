@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { ConfigError, PERSON_NAME, parseConfig, type ResolvedConfig } from "./config.js";
 import { DEFAULT_ISOLATION } from "./isolation/registry.js";
 import { MAX_LIFETIME_SECONDS, SignatureError, signBytes, verifyBytes } from "./operator-signature.js";
-import { readRequestState } from "./request-state.js";
+import { readRequestState, RESTORED_MESSAGE } from "./request-state.js";
 import { readSafeConfigFile } from "./safe-config.js";
 import { ConfirmRefused } from "./signed-confirm.js";
 import { UsageError, withConfigLock } from "./store.js";
@@ -169,6 +169,7 @@ export async function checkServiceRequestLocked(
   if (config.revision !== request.revision) throw new ConfirmRefused("stale", "the configuration changed since the preview: review it again");
   verifyServiceRequest(config.raw.operatorKey, request, signature, now);
   const stored = await readRequestState(path);
+  if (stored.state === "restored") throw new ConfirmRefused("stale", RESTORED_MESSAGE);
   if (stored.state !== "ready") return invalid("the request state is missing or damaged");
   if (stored.value.installationId !== request.installationId) throw new ConfirmRefused("stale", "the request is for another installation");
   const current = Object.hasOwn(stored.value.generations, request.person) ? (stored.value.generations[request.person] as number) : 0;
