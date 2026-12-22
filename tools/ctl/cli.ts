@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, open, readFile, realpath, rm, stat } from "node:fs/prom
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, isAbsolute, resolve } from "node:path";
 import { applyPlan, ApplyRefused, checkFreshAccountHome, readMigrationSecret, type CommandRunner } from "./apply.js";
-import { ConfigError, parseConfig, PERSON_NAME, type RawConfig, type ResolvedConfig } from "../../server/people/config.js";
+import { ConfigError, parseConfig, PERSON_NAME, type Person, type RawConfig, type ResolvedConfig } from "../../server/people/config.js";
 import type { Detected, Detector } from "./detect.js";
 import { renderSharedUnit, sharedLayout } from "../../server/people/isolation/same-user.js";
 import { sharedUnitDir, unitName } from "../../server/people/isolation/shared.js";
@@ -12,6 +12,7 @@ import { ACCOUNT_COMMAND_PATH, transferMigrationHome } from "./migration-home.js
 import { writeNotices } from "./notice.js";
 import { passphraseProblem } from "./passphrase.js";
 import { personStepFilter, planForPerson, planHost, planMigrate, planRevoke, type Plan } from "./plan.js";
+import { nextRotationAction, planPasswordRotation, readRotationState, restartCommand } from "./password-rotation.js";
 import { renderPlan, type RenderOptions, type RenderResult } from "./render.js";
 import { secretSourceRel, shellQuote, stepArgv } from "./shell.js";
 import { isSameUser, refuseMovedPorts, resolvedPorts, withSandboxedPerson, withSharedPerson } from "../../server/people/add-person.js";
@@ -93,7 +94,11 @@ Plan and render (the stored config is used; pass --config <file> to use another)
   revoke-plan <name> [--out <dir>] [--json]
   password <name> [--stdin] [--out <dir>]          stage a new daemon password
   password <name> --apply --yes --i-understand-this-changes-the-host [--out <dir>]
-       install only the reviewed password file, without restarting the daemon
+       install only the reviewed password file, without restarting the daemon. For a person with their own Linux
+       account (as root) the old file is kept as a backup until you keep or roll back:
+  password <name> --status                         is a rotation waiting or interrupted? (own account, as root, read-only)
+  password <name> --keep|--rollback [--apply --yes --i-understand-this-changes-the-host]
+       delete the backup, or put the old password back (own account, as root). Without --apply it only shows the plan.
   revoke <name> [--out <dir>] [--apply --yes --i-understand-this-changes-the-host]
   migrate <name> [--out <dir>] [--apply --yes --i-understand-this-changes-the-host]
        move a person from the shared install to their own account (config: isolation unix-account, install separate,
@@ -305,6 +310,9 @@ async function refuseOutInside(out: string, sources: string[]): Promise<void> {
   }
 }
 
+/** Where a rotation for a person with their own Linux account is staged, beside the host render directory. */
+const passwordStage = (name: string): string => `password-${name}`;
+
 /** True when the store is the default config file, the only one the default render directory belongs to. */
 function isDefaultStore(io: CliIo, store: Store): boolean {
   try {
@@ -334,6 +342,7 @@ async function forgetStagedSecrets(io: CliIo, store: Store, names: string[]): Pr
     if (!PERSON_NAME.test(name)) continue;
     await rm(join(secrets, `${name}.password`), { force: true });
     await rm(join(secrets, secretSourceRel(name).replace(/^secrets\//, "")), { force: true });
+    await rm(join(secrets, "..", "..", passwordStage(name), "secrets"), { recursive: true, force: true });
   }
   return "deleted";
 }
@@ -427,7 +436,7 @@ function failureState(plan: Plan, out: string, failedId: string | undefined, exe
 }
 
 async function runApply(
-  plan: Plan, out: string, io: CliIo, only?: (id: string) => boolean, beforeExecute?: () => Promise<void>,
+  plan: Plan, out: string, io: CliIo, only?: (id: string) => boolean, beforeExecute?: () => Promise<void>, failureHelp?: string,
 ): Promise<number> {
   const isRoot = (io.isRoot ?? (() => process.getuid?.() === 0))();
   const privileged = plan.steps.filter((s) => s.privileged && (s.migrationHome || stepArgv(s)) && (!only || only(s.id)));
@@ -442,7 +451,7 @@ async function runApply(
   if (!result.ok) {
     const why = result.failed?.error !== undefined ? `could not run: ${result.failed.error}` : `exit ${result.failed?.code}`;
     io.stderr(`FAILED at ${result.failed?.id} (${why}); later steps did not run.\n`);
-    io.stderr(failureState(plan, out, result.failed?.id, result.executed, only));
+    io.stderr(failureHelp ?? failureState(plan, out, result.failed?.id, result.executed, only));
     return 1;
   }
   return 0;
@@ -1310,9 +1319,10 @@ async function cmdMigrate(args: string[], io: CliIo): Promise<number> {
 }
 
 async function cmdPassword(args: string[], io: CliIo): Promise<number> {
-  const p = parseFlags(args, ["--out", "--config"], ["--stdin", "--apply", ...APPLY_FLAGS]);
+  const p = parseFlags(args, ["--out", "--config"], ["--stdin", "--apply", "--status", "--keep", "--rollback", ...APPLY_FLAGS]);
   if (p.positional.length > 1) throw new UsageError("usage: password <name> [--stdin]  (the passphrase is read from stdin, never from the command line)");
   const wantApply = p.bools.has("--apply");
+  if (["--status", "--keep", "--rollback"].some((f) => p.bools.has(f))) return cmdPasswordRotation(p, io);
   if (wantApply && (!hasApplyFlags(p) || p.bools.has("--stdin"))) {
     throw new UsageError("stage and review the password first, then use --apply with both confirmation flags and without --stdin");
   }
@@ -1321,8 +1331,9 @@ async function cmdPassword(args: string[], io: CliIo): Promise<number> {
 
   const config = await loadStored(store);
   const name = requirePerson(config, p.positional[0]);
-  const plan = planHost(config);
-  const out = await outDirFor(io, p, "render");
+  const account = config.people.find((x) => x.name === name && x.isolation === "unix-account");
+  const plan = account ? planPasswordRotation(config, name, "rotate") : planHost(config);
+  const out = await outDirFor(io, p, account ? passwordStage(name) : "render");
   const secretStep = plan.steps.find((step) => step.id === `${name}.secret-env`);
   if (!secretStep) throw new UsageError("no password file is configured for this person");
   let opts: RenderOptions;
@@ -1336,10 +1347,10 @@ async function cmdPassword(args: string[], io: CliIo): Promise<number> {
   } else {
     opts = { rotate: [name] };
   }
-  const r = await renderHost(plan, out, opts);
+  const r = await (account ? renderPlan : renderHost)(plan, out, opts);
   const person = plan.people.find((x) => x.name === name);
   io.stdout(`${p.bools.has("--stdin") ? "Set the chosen passphrase" : "Generated a new random password"} for ${name} in ${r.outDir}/secrets/ (the host was NOT changed; the passphrase is not shown).\n`);
-  io.stdout("The running daemon keeps the old password until you do these two steps:\n");
+  io.stdout(`The running daemon keeps the old password until you do ${account ? "steps 1 and 2" : "these two steps"}:\n`);
   const applyArgs = ["paseo-users", "password", name, "--apply", "--yes", "--i-understand-this-changes-the-host",
     "--config", store.file, "--out", r.outDir].map(shellQuote).join(" ");
   io.stdout(`  1. ${secretStep.privileged ? "as root" : "as your normal user"}: ${applyArgs}\n`);
@@ -1351,10 +1362,121 @@ async function cmdPassword(args: string[], io: CliIo): Promise<number> {
       ? `  2. restart the daemon so it reads the new password: sudo systemctl restart paseo-${name}.service\n`
       : person?.isolation === "same-user"
       ? `  2. restart the daemon so it reads the new password: systemctl --user restart paseo-${name}.service\n`
-      : `  2. restart ${name}'s daemon in their account's systemd user manager (see docs/11-daemon-per-person-runbook.md)\n`,
+      : `  2. restart the daemon so it reads the new password: ${account ? restartCommand(account, config) : ""}\n`,
   );
+  if (account) io.stdout(`  3. ${rotationChoices(name, store)}`);
   io.stdout(`Read ${r.outDir}/apply.sh first; it was rendered again.\n`);
   return 0;
+}
+
+const rotationCommand = (name: string, store: Store, flag: string, apply = true): string =>
+  ["paseo-users", "password", name, flag, ...(apply ? ["--apply", ...APPLY_FLAGS] : []), "--config", store.file].map(shellQuote).join(" ");
+
+const rotationChoices = (name: string, store: Store): string =>
+  "Check that the new password works. Then, as root, keep it or roll back:\n" +
+  `     ${rotationCommand(name, store, "--keep")}\n` +
+  `     ${rotationCommand(name, store, "--rollback")}\n`;
+
+const rotationFailureHelp = (name: string, store: Store): string =>
+  `The daemon was not restarted. To see what this left behind, as root: ${rotationCommand(name, store, "--status", false)}\n`;
+
+/** `password <name> --status|--keep|--rollback`: the rest of a rotation for a person with their own Linux account (docs/20). */
+async function cmdPasswordRotation(p: Parsed, io: CliIo): Promise<number> {
+  const chosen = (["--status", "--keep", "--rollback"] as const).filter((f) => p.bools.has(f));
+  const wantApply = p.bools.has("--apply");
+  const consent = APPLY_FLAGS.some((f) => p.bools.has(f));
+  const [flag] = chosen;
+  if (!flag || chosen.length > 1 || p.bools.has("--stdin") || p.value("--out") !== undefined || (flag === "--status" && (wantApply || consent))) {
+    throw new UsageError("usage: password <name> --status | --keep|--rollback [--apply --yes --i-understand-this-changes-the-host]");
+  }
+  if (wantApply && !hasApplyFlags(p)) {
+    io.stderr(REFUSAL);
+    return 2;
+  }
+  const store = storeFor(io, p);
+  const load = async () => {
+    const config = await loadStored(store);
+    const name = requirePerson(config, p.positional[0]);
+    const person = config.people.find((x) => x.name === name);
+    if (person?.isolation !== "unix-account") {
+      throw new UsageError(`${flag} is only for people with their own Linux account. For a shared person, use the People screen (docs/17)`);
+    }
+    return { config, name, person };
+  };
+  const requireRoot = () => {
+    if (!(io.isRoot ?? (() => process.getuid?.() === 0))()) throw new UsageError("this needs root: the files belong to the person's account");
+  };
+  const runner = io.runner ?? spawnRunner;
+
+  if (flag === "--status") {
+    const { config, name, person } = await load();
+    requireRoot();
+    const state = await readRotationState(config, person, runner);
+    io.stdout({
+      idle: `${name}: no rotation is waiting.\n`,
+      waiting: `${name}: a rotation is waiting. The old password is kept as a backup. ${rotationChoices(name, store)}`,
+      interrupted: `${name}: a rotation was interrupted. The new password was not installed and the old one is still in place. Clear it, as root:\n     ${rotationCommand(name, store, "--rollback")}\n`,
+      unusable: `${name}: the password file or its backup is missing or is not a private file this tool made. Look at it by hand (docs/20-separate-password-rotation.md).\n`,
+    }[state]);
+    return state === "unusable" ? 1 : 0;
+  }
+
+  const requested = flag === "--keep" ? "keep" : "rollback";
+  if (!wantApply) {
+    const { config, name } = await load();
+    io.stdout(summary(planPasswordRotation(config, name, requested)));
+    if (requested === "rollback") io.stdout("If the rotation was interrupted before the new password was installed, this only deletes the backup.\n");
+    io.stdout(`Nothing was changed. To run it, as root: ${rotationCommand(name, store, flag)}\n`);
+    return 0;
+  }
+  return withConfigLock(store.file, async () => {
+    const { config, name, person } = await load();
+    requireRoot();
+    const action = nextRotationAction(requested, await readRotationState(config, person, runner), name);
+    const plan = planPasswordRotation(config, name, action);
+    io.stdout(summary(plan));
+    // No secret is staged for these. A directory of root's own, so root leaves nothing in the operator's state directory.
+    const out = await mkdtemp(join(tmpdir(), "paseo-users-rotation-"));
+    try {
+      await renderPlan(plan, out);
+      const result = await runApply(plan, out, io, undefined, undefined, rotationFailureHelp(name, store));
+      if (result !== 0) return result;
+    } finally {
+      await rm(out, { recursive: true, force: true });
+    }
+    io.stdout(
+      action === "keep"
+        ? `The backup is deleted. ${name}'s new password stays.\n`
+        : action === "discard"
+          ? `The interrupted rotation is cleared. The old password was never replaced, so no restart is needed.\n`
+          : `The old password is back in place; the one you staged is no longer in use. If you restarted the daemon since the rotation, restart it again: ${restartCommand(person, config)}\n`,
+    );
+    return 0;
+  });
+}
+
+/** Install the staged password for a person with their own Linux account, keeping the old file as a backup. The caller holds the lock. */
+async function rotateAccountPassword(config: ResolvedConfig, person: Person, store: Store, output: string | undefined, io: CliIo): Promise<number> {
+  const { name } = person;
+  const plan = planPasswordRotation(config, name, "rotate");
+  const out = output ?? join(stateDir(io.env ?? {}), passwordStage(name));
+  const reviewed = await readFile(join(out, "plan.json"), "utf8").catch(() => undefined);
+  let current = false;
+  try {
+    current = reviewed !== undefined && JSON.stringify(JSON.parse(reviewed)) === JSON.stringify(plan);
+  } catch {
+    current = false;
+  }
+  if (!current) {
+    throw new UsageError(`refusing: no current rotation is staged for ${name} in ${out}. As your normal user, run "paseo-users password ${name}", read apply.sh there, then use the command it prints`);
+  }
+  const result = await runApply(plan, out, io, undefined, async () => {
+    nextRotationAction("rotate", await readRotationState(config, person, io.runner ?? spawnRunner), name);
+  }, rotationFailureHelp(name, store));
+  if (result === 0) {
+    io.stdout(`Password installed. The old one is kept as a backup. Restart the daemon separately to load the new one:\n     ${restartCommand(person, config)}\n${rotationChoices(name, store)}`);
+  }
+  return result;
 }
 
 function installStagedPassword(store: Store, requestedName: string | undefined, output: string | undefined, io: CliIo): Promise<number> {
@@ -1371,6 +1493,8 @@ function installStagedPassword(store: Store, requestedName: string | undefined, 
     if ((secretStep.privileged === true) !== isRoot) {
       throw new UsageError(secretStep.privileged ? "the account password install needs root" : "run the password install as your normal user");
     }
+    const person = config.people.find((x) => x.name === name);
+    if (person?.isolation === "unix-account") return rotateAccountPassword(config, person, store, output, io);
     const result = await runApply(plan, out, io, (id) => id === secretStepId,
       () => invalidatePlainSharedApprovals(store.file, config, io, name));
     if (result === 0) io.stdout("Password installed. Restart the daemon separately to load it.\n");

@@ -67,8 +67,10 @@ A value flag may be given once. A repeated flag (for example two `--providers`) 
 | `revoke-plan <name> [--out d] [--json]` | Show (and optionally render) the revoke plan. | No |
 | `revoke <name> [--out d] [--apply --yes --i-understand-this-changes-the-host]` | Render the revoke plan into `revoke-<name>`; apply only with the flags. | Only with `--apply` and both flags |
 | `migrate <name> [--out d] [--apply --yes --i-understand-this-changes-the-host]` | Move a person from the shared install to their own account ([12](12-separate-installs-plan.md) section 5). The stored config must already describe them as `unix-account` + `install: separate` on the port they use now, or it refuses (exit 2). `add` refuses a name that exists, so change their entry in the config file (`isolation`, `unixAccount`, `install`, `providers`, `port`, and a top-level `paseoVersion`); `remove` then `add --separate --port <their port>` should also work (not exercised by a test). Renders the plan into `migrate-<name>`, with no new password and no `secrets/`; applies only with the flags, and only a plan you rendered first: with `--apply`, if `plan.json` in that directory is missing or no longer matches the config, it renders again and stops (exit 2) so you can read `apply.sh`, as `apply <name>` does. Run `migrate <name>` first, read it, then apply twice: as your normal user (stops the shared unit), then as root. The first root step is a guard that fails while the old daemon may still run, so the transfer cannot happen under a live daemon. It also refuses an `--out` (or default directory) inside the old PASEO_HOME or env file, and its root preflight checks the old unit still listens on the configured port. If a root preflight check fails, it says nothing on the host was changed, that a re-run after fixing the cause is safe, and that the unprivileged phase may already have stopped and disabled the shared unit (it prints the `systemctl --user enable --now` command to bring it back). The CLI copies data between account UIDs and retains the stopped original. If a step fails after the copy, it reports the completed transfer and remaining steps. `planMigrate` also re-checks a hand-built config (root or malformed account, duplicate providers). The earlier migration was run once on a real host with a throwaway person. **Projects under your home stop working for them** ([12](12-separate-installs-plan.md) section 6). | Only with `--apply` and both flags |
-| `password <name> [--stdin]` | Stage a random password or read one chosen passphrase from stdin. Prints the apply and restart steps. | No |
-| `password <name> --apply --yes --i-understand-this-changes-the-host [--out d]` | Install the staged password file for that person. Restart the daemon separately to load it. | Yes |
+| `password <name> [--stdin]` | Stage a random password or read one chosen passphrase from stdin. Prints the apply and restart steps. For a person with their own Linux account it stages into `password-<name>`. | No |
+| `password <name> --apply --yes --i-understand-this-changes-the-host [--out d]` | Install the staged password file for that person. Restart the daemon separately to load it. For a person with their own Linux account (as root) the old file is kept as a backup, and a second rotation is refused while it waits ([20](20-separate-password-rotation.md)). | Yes |
+| `password <name> --keep\|--rollback [--apply --yes --i-understand-this-changes-the-host]` | Own Linux account only, as root: delete the backup, or put the old password back. Without `--apply` it shows the plan. **UNVERIFIED on a real host.** | Only with `--apply` and both flags |
+| `password <name> --status` | Own Linux account only, as root: whether a rotation is waiting or was interrupted. | No (read-only) |
 | `apply <name> --yes --i-understand-this-changes-the-host [--out d]` | Apply only that person's steps. | Yes |
 | `help`, `--help`, `--version` | | No |
 
@@ -89,6 +91,7 @@ writes the notice pages. A separate person's page says: own computer account wit
 | Config | `$XDG_CONFIG_HOME/paseo-users/config.json` (default `~/.config/paseo-users/config.json`) | dir 0700, file 0600 |
 | Rendered plan and secrets | `$XDG_STATE_HOME/paseo-users/render` (default `~/.local/state/paseo-users/render`) | dir 0700, `secrets/` 0700, files 0600 |
 | Revoke plans | `$XDG_STATE_HOME/paseo-users/revoke-<name>` | same |
+| Staged rotation for a person with their own Linux account | `$XDG_STATE_HOME/paseo-users/password-<name>` | same |
 | Migration plans | `$XDG_STATE_HOME/paseo-users/migrate-<name>` | same (no `secrets/`) |
 
 The config is the same JSON as in the runbook (`RawConfig`). A fresh `init` stores `"people": []` until the first `add`;
@@ -138,10 +141,12 @@ Verified: the allowlist rules, the `PASEO_HOSTNAMES` name and its comma-separate
   At least 12 characters, not the person's name, printable ASCII without leading or trailing space and without
   `" ' \ $ %` (these are special in systemd environment files). It is never taken from arguments or the environment and
   is never printed. Later `render` runs keep it. Whether the daemon accepts every allowed character is UNVERIFIED.
-- Both only rewrite files in the render directory. Review the plan, then run the printed `password <name> --apply`
+- Both only rewrite files in the render directory (`password-<name>` for a person with their own Linux account). Review the plan, then run the printed `password <name> --apply`
   command with both confirmation flags. It installs just the staged password file. Run it as the operator for shared
   mode or as root for a Unix account. The CLI drops privileges before installing an account-owned password file.
   Restart the daemon separately to load the new password.
+- For a person with their own Linux account, finish with `--keep` or `--rollback` ([20](20-separate-password-rotation.md)).
+  Shared and sandboxed people have no backup or rollback in the CLI.
 
 The passphrase sits in plaintext in a 0600 file, like generated passwords (see the runbook).
 

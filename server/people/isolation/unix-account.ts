@@ -10,6 +10,8 @@ const acct = (p: Person): string => p.unixAccount ?? "";
 const accountHome = (p: Person, ctx: ResolvedConfig) => join(ctx.unixAccountHomeBase, acct(p));
 const home = (p: Person, ctx: ResolvedConfig) => join(accountHome(p, ctx), ".paseo-daemon");
 const envFile = (p: Person, ctx: ResolvedConfig) => join(accountHome(p, ctx), ".paseo-daemon.env");
+/** The old password while a rotation waits to be kept or rolled back (docs/20). */
+const passwordBackup = (p: Person, ctx: ResolvedConfig) => `${envFile(p, ctx)}.bak`;
 const optionalEnvFile = (p: Person, ctx: ResolvedConfig) => join(accountHome(p, ctx), ".paseo-provider.env");
 const unitDir = (p: Person, ctx: ResolvedConfig) => join(accountHome(p, ctx), ".config", "systemd", "user");
 const unitPath = (p: Person, ctx: ResolvedConfig) => join(unitDir(p, ctx), unitName(p.name));
@@ -28,12 +30,13 @@ const asAccount = (p: Person, ctx: ResolvedConfig, ...argv: string[]) => [
 ];
 const isSeparate = (p: Person) => p.install === "separate";
 
-/** The account's own layout, for the migration planner (it moves an existing PASEO_HOME and env file to these paths). */
+/** The account's own layout, for the migration planner (it moves an existing PASEO_HOME and env file to these paths) and password rotation. */
 export const accountLayout = (p: Person, ctx: ResolvedConfig) => ({
   account: acct(p),
   accountHome: accountHome(p, ctx),
   home: home(p, ctx),
   envFile: envFile(p, ctx),
+  passwordBackup: passwordBackup(p, ctx),
 });
 /** Whether `child` is `parent` or below it, by whole path segments. */
 const inside = (parent: string, child: string) => {
@@ -198,6 +201,14 @@ export const unixAccount: IsolationStrategy = {
         description: `End every remaining process of ${a} (agents the daemon started)`,
         kind: "command",
         command: ["loginctl", "terminate-user", a],
+        privileged: true,
+      },
+      {
+        // Last, so nothing the account puts at this path can stop the account from being locked and ended.
+        id: `${n}.remove-password-backup`,
+        description: `Delete the old password kept by an unconfirmed rotation, if any, so a rollback cannot undo this revoke`,
+        kind: "command",
+        command: asAccount(person, ctx, "rm", "-f", "--", passwordBackup(person, ctx)),
         privileged: true,
       },
       {

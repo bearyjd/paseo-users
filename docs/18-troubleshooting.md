@@ -24,7 +24,12 @@ The daemon is not restarted by a rotation. Restart that person's service to load
 ([guide](17-signed-changes-guide.md#3-rotate-a-shared-persons-password)).
 
 **Where is the new password?**
-In that person's password file in your people folder. The screen never shows it and it is not logged.
+In that person's password file in your people folder. The screen never shows it and it is not logged. For a person with
+their own Linux account, your copy is in `password-<name>/secrets/` in the state directory.
+
+**A rotation for a person with their own Linux account is refused.**
+An earlier one is waiting or was interrupted. As root, run `paseo-users password <name> --status --config <file>`, then keep
+it or roll back ([20](20-separate-password-rotation.md#states)).
 
 **Can I choose the password myself?**
 From the terminal: `paseo-users password <name> --stdin`, then `--apply` with both flags. The People screen only generates one.
