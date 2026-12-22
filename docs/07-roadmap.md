@@ -54,17 +54,16 @@ contains agents.
 
 ## Next for the CLI and People screen
 
-1. **Release what is merged.** No version or tag contains it yet. Follow [14](14-releasing.md). The separate-mode
-   rotation check in item 2 is required first ([20](20-separate-password-rotation.md#verification)).
-2. **Finish the real-host checks.** Fresh provisioning, migration, restart and revocation passed with
+1. **Finish the real-host checks.** Fresh provisioning, migration, restart and revocation passed with
    [systemd in disposable Ubuntu](12-separate-installs-plan.md#current-cli-with-systemd-in-disposable-ubuntu)
    on Paseo 0.19.1 and again on 0.20.3. Shared mode with synthetic people also came up, passed health checks and was
    revoked on a real host (2026-12-13). A real host passed a full reboot, Claude and Codex logins and agent turns with
    the pins of that date, and a native app connection (2026-12-16). Restart, revoke and replay refusal passed by RPC and
    CLI on a real host's user systemd with a throwaway shared person
-   ([docs/19](19-signed-restart-revoke.md#real-host-2026-12-22), 2026-12-22). Still open:
-   - Password rotation for a person with their own Linux account, with a real daemon: the printed restart command, then
-     sign-in with the new password and, after a rollback, the old one.
+   ([docs/19](19-signed-restart-revoke.md#real-host-2026-12-22), 2026-12-22). Password
+   rotation for a person with their own Linux account passed there too, with a throwaway account
+   ([docs/20](20-separate-password-rotation.md#real-host-2026-12-22), 2026-12-22). Still open:
+   - Password rotation on a separate account in real use.
    - OpenCode login.
    - A proxy sign-in after a reboot.
    - Migration of data that has been in real use.
@@ -74,7 +73,7 @@ contains agents.
    - `acknowledge-shared-history` on a real config.
    - `doctor` on a host with a separate or sandboxed person.
    - The notice view in any Paseo app.
-3. **Make more actions signable.** Hostnames, adding a shared person, password rotation and restart and revoke requests
+2. **Make more actions signable.** Hostnames, adding a shared person, password rotation and restart and revoke requests
    are signed (see the [guide](17-signed-changes-guide.md)). A same-UID agent can still edit the config, so this does not
    contain agents. Core caller context (option C in [16](16-admin-ui-plan.md#4-things-to-decide)) would be a stronger
    operator identity. Restarts and root steps stay in the terminal.

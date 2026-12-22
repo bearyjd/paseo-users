@@ -7,8 +7,8 @@ step needs root, and root steps stay in the terminal.
 It applies to everyone with `isolation: "unix-account"`, with or without `install: "separate"`. Both use the same password
 file. Shared and sandboxed people are unchanged ([17](17-signed-changes-guide.md), [13](13-cli.md#passwords)).
 
-**Not yet run on a real host with a real daemon. That check is required before this is released** (see
-[Verification](#verification)).
+Checked on a real host with a real daemon and a throwaway account on 2026-12-22 ([result](#real-host-2026-12-22)). It has not
+been used on an account in real use.
 
 ## Use it
 
@@ -152,6 +152,25 @@ but the daemon still has a password.
   `apply` was the one `apply cy` installed. That `apply` stopped later, at the npm install, because there was no network. Then
   rotate, a refused second rotate, rollback, rotate, keep and `render` left the passwords where the table above says, and a
   planted backup link and a backup owned by root were refused. The first two runs were not repeated in full.
-- **Not verified:** a real host, a real daemon, the printed restart command after a rotation, and signing in with the new
-  password and, after a rollback, the old one. The container had no systemd and no Paseo.
+  The container had no systemd and no Paseo.
+- **Real host**: see below.
+- **Not verified:** an account in real use, a person with `isolation: "unix-account"` but without `install: "separate"`, and a
+  rotation killed partway on a real host (the check recreated the files that leaves).
   That Paseo treats an empty value as "no password" was read from its source, not run.
+
+### Real host, 2026-12-22
+
+The 0.9.0 CLI ran on a real host (systemd 259, Paseo 0.22.3) with one throwaway separate person, a loopback port and a
+synthetic password. Each sign-in was an authenticated HTTP request to the daemon. All checks passed:
+
+- `apply` installed the account and its Paseo. The password chosen before that first `apply` signed in, and a request without
+  a password got 401.
+- After a rotation the backup was 0600, owned by the account, with one link. The old password still worked until the restart.
+  A second rotation was refused, and `--status` reported the waiting one.
+- The printed restart command restarted the daemon. The new password signed in and the old one got 401.
+- After `--rollback` and a restart, the old password signed in and the rolled-back one got 401.
+- After another rotation, `--keep` deleted the backup. After a restart the new password signed in, the old one got 401, and a
+  late rollback was refused.
+- With the files of an interrupted run recreated by hand, `--status` reported the interruption, `--rollback` cleared it and the
+  password in use still signed in.
+- `revoke --apply` while a rotation waited stopped the daemon and left no backup. The account and its home were then deleted.

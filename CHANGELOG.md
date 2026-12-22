@@ -26,8 +26,8 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
   `users.people.notice.get` RPC. The screen has not been rendered in a Paseo app.
 - Password rotation with a backup for people with their own Linux account. `password <name> --apply` (as root) keeps the
   old password file as a private backup, then `--keep` deletes it or `--rollback` puts it back. `--status` reports a
-  waiting or interrupted rotation. Terminal only; the restart stays a separate step. Not checked on a real host or with a
-  real daemon, which is required before release ([docs/20](docs/20-separate-password-rotation.md)).
+  waiting or interrupted rotation. Terminal only; the restart stays a separate step
+  ([docs/20](docs/20-separate-password-rotation.md)).
 
 ### Changed
 
@@ -61,7 +61,10 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 - `check-url` told `reachable` from `invalid-host` against a disposable Paseo 0.22.1 daemon on loopback over plain
   HTTP. No real proxy, tunnel or public name was tried.
 - `doctor` has unit tests with stand-in binaries. No prerelease daemon was tried.
-- Password rotation for a person with their own Linux account, in a disposable container without systemd or Paseo: a
+- Password rotation for a person with their own Linux account, on a real host (systemd 259, Paseo 0.22.3) with a throwaway
+  account: `apply`, rotate, the printed restart, sign-in with the new password and refusal of the old one, rollback, keep,
+  and revoke while a rotation waited. No account in real use was tried ([docs/20](docs/20-separate-password-rotation.md#real-host-2026-12-22)).
+- The same rotation in a disposable container without systemd or Paseo: a
   first `apply` installed a chosen password (that `apply` then stopped at the npm install, with no network), then rotate,
   a refused second rotate, rollback, keep, and refusal of a planted link and of a backup owned by another user
   ([docs/20](docs/20-separate-password-rotation.md#verification)).

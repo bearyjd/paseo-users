@@ -22,7 +22,7 @@ People can also show one person's notice as plain text. It only reads the CLI co
 
 See the [People guide](docs/17-signed-changes-guide.md) and [terminal workflow](docs/19-signed-restart-revoke.md#terminal-workflow). The command line tool is built separately from the repository.
 
-In the command line tool, `doctor` checks your Paseo version, `check-url` tests a person's public hostname, `init --from-render` keeps passwords when you adopt an older setup, and `acknowledge-shared-history` repairs an older configuration. See [docs/13](docs/13-cli.md). For a person with their own Linux account, `password` with `--apply` keeps the old password until you keep the new one or roll back. You run that step as root in your terminal, and it has not been checked on a real host or with a real daemon. See [docs/20](docs/20-separate-password-rotation.md).
+In the command line tool, `doctor` checks your Paseo version, `check-url` tests a person's public hostname, `init --from-render` keeps passwords when you adopt an older setup, and `acknowledge-shared-history` repairs an older configuration. See [docs/13](docs/13-cli.md). For a person with their own Linux account, `password` with `--apply` keeps the old password until you keep the new one or roll back. You run that step as root in your terminal, and it was checked on a real host with a throwaway account only. See [docs/20](docs/20-separate-password-rotation.md).
 
 ## Shared mode or separate mode
 
@@ -56,7 +56,7 @@ The account code is covered by unit tests. On an unpublished patched Paseo, admi
 
 Planned, with no dates (the full roadmap is in the repository README):
 
-1. Verify what is left on a real host: OpenCode login, a proxy sign-in after a reboot, migration of data in real use, signed restart and revoke from the screen on a real person's service, password rotation for a person with their own Linux account, and the other new work above.
+1. Verify what is left on a real host: OpenCode login, a proxy sign-in after a reboot, migration of data in real use, signed restart and revoke from the screen on a real person's service, password rotation on a separate account in real use, and the other new work above.
 2. Configuration changes from the screen need a signed, preview-bound request (built); stronger operator identity needs support in Paseo. Steps that need root stay in a terminal.
 3. One daemon with accounts: sign-in and account screens, then per-user limits on projects, sessions, terminals and files in Paseo itself. Developer accounts depend on this.
 4. Later: running each workspace in its own account or container, and single sign-on or passkeys.

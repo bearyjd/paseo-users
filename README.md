@@ -147,7 +147,7 @@ If you already have a config, `init --from <config> --from-render <old render di
 ([command reference](docs/13-cli.md)).
 
 For a person with their own Linux account, `password <name> --apply` changes the password file in their account, as root, and
-keeps the old password until you keep the new one or roll back. It has not run on a real host ([rotation](docs/20-separate-password-rotation.md)).
+keeps the old password until you keep the new one or roll back. It passed on a real host with a throwaway account ([rotation](docs/20-separate-password-rotation.md)).
 
 `render` writes the unit files, passwords and a review-only `apply.sh` for you to read. Use another `--listen` address if people connect from other devices.
 
@@ -228,7 +228,7 @@ flowchart LR
 | --- | --- | --- |
 | **Shipped** | CLI for shared and separate daemons, migration, revoke. People screen with service diagnostics. Signed hostname, add-person and password changes, plus queued [restart and revoke requests](docs/19-signed-restart-revoke.md) and history | Identity kernel and administrator sign-in, shown on a disposable daemon with an unpublished core branch |
 | **New in 0.9.0** | `doctor`, `check-url`, `init --from-render`, `acknowledge-shared-history`, a person's notice on the People screen, password rotation with a backup for people with their own Linux account, and a fix for restored request state | |
-| **Now** | Get 0.8.0 through [registry review](https://github.com/getpaseo/plugins/pull/6615). Verify what is left on a real host: OpenCode login, proxy sign-in after a reboot, migration of real-use data, signed restart and revoke from the People screen on a real person's service, password rotation for a person with their own Linux account, and the other new work above | None. Waiting on a decision about core changes |
+| **Now** | Get 0.8.0 through [registry review](https://github.com/getpaseo/plugins/pull/6615). Verify what is left on a real host: OpenCode login, proxy sign-in after a reboot, migration of real-use data, signed restart and revoke from the People screen on a real person's service, password rotation on a separate account in real use, and the other new work above | None. Waiting on a decision about core changes |
 | **Next** | Probe each new Paseo minor before raising the range | App sign-in step and account screens |
 | **Later** | | Per-user limits on projects, sessions, terminals, files and agent tokens. Developer accounts depend on this |
 | **Exploring** | Stronger operator identity (needs Paseo support) | Run each workspace under its own account or container. Single sign-on, passkeys, device pairing |
