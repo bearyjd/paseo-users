@@ -1378,11 +1378,15 @@ async function cmdServiceRequest(args: string[], io: CliIo): Promise<number> {
     if ((await readSafeConfigFile(path)).state !== "ready") throw new UsageError("the configuration is unavailable");
     const read = await readRequestState(path);
     if (read.state === "damaged") throw new RequestStateError(read.state);
-    const pending = read.state === "ready" ? Object.entries(read.value.pending) : [];
+    const restored = read.state === "restored";
+    if (restored) io.stdout("The request state is a restored copy, or was written by an earlier version. Its queued requests no longer count, and a request started later may be missing here. Check the services you had requests for.\n");
+    const pending = read.state === "missing" ? [] : Object.entries(read.value.pending).filter(([, entry]) => !restored || entry.status === "in-progress");
     for (const [person, entry] of pending) {
-      io.stdout(`${entry.status}  ${entry.action}  ${person}  expires at ${entry.expires} (Unix seconds)\n`);
+      io.stdout(entry.status === "queued"
+        ? `queued  ${entry.action}  ${person}  expires at ${entry.expires} (Unix seconds)\n`
+        : `in-progress  ${entry.action}  ${person}  outcome unknown unless a terminal is still running it: check the service and credential state, then clear it\n`);
     }
-    if (!pending.length) io.stdout("No service requests.\n");
+    if (!pending.length && !restored) io.stdout("No service requests.\n");
     return 0;
   }
   if (!name || extra !== undefined || !PERSON_NAME.test(name)) throw new UsageError("usage: service-request list | restart|revoke|discard|clear <name>");
