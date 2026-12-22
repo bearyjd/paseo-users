@@ -59,6 +59,7 @@ A value flag may be given once. A repeated flag (for example two `--providers`) 
 | `sign restart\|revoke <name> ... [--key f] [--yes]` | Sign the request command shown in People on your own machine. Paste the signature back into People to queue it. | No |
 | `list [--json]` | People, mode (`shared`, `sandboxed`, `separate`, or `unix-account` for an account that uses the host binary), port and state. State is `systemctl --user is-active paseo-<name>.service`, asked for `shared` people (their daemon runs in your user manager) and, with `systemctl is-active`, for `sandboxed` people (a system unit). Every unix-account person shows `unknown`, because their daemon is in another account's user manager, as does anything the command cannot tell. | No (read-only) |
 | `plan [name] [--json]` | Show the plan. With a name: that person's steps plus, for a shared person, the `same-user.` prerequisites, still validated against everyone. A separate person's plan has only their own steps and names none of your home, host `paseoBinary` or `environmentPath`. `--json` carries `install` and `providers` for a separate person. | No |
+| `doctor` | Check the version of the Paseo on this host against the range in `paseo-plugin.json` (see [Doctor](#doctor)). Runs `<paseoBinary> --version` and nothing else. | No (read-only) |
 | `render [--out d] [--rotate name\|all]` | Write the plan, `apply.sh`, units, secrets and `notice-<name>.md` (a separate person gets the separate page). | No |
 | `service-request list` | List queued or in-progress restart and revoke requests. | No |
 | `service-request restart\|revoke <name> --yes --i-understand-this-changes-the-host` | Claim, run and verify a queued request for a plain shared person. Run as your normal Linux user. | Yes |
@@ -133,6 +134,35 @@ paseo-users render
 Verified: the allowlist rules, the `PASEO_HOSTNAMES` name and its comma-separated format were read from the installed Paseo
 0.19.0 server source (`server/hostnames.js`, `server/config.js`); the rendered unit line is covered by `test/ctl/hostnames.test.ts`.
 **UNVERIFIED:** a request through a real proxy after the restart, and the separate-person install-by-hand commands.
+
+## Doctor
+
+```bash
+paseo-users doctor [--config <file>]
+```
+
+It compares the version your Paseo binary prints with `requirements.paseo` in the `paseo-plugin.json` of the same
+`paseo-users` package. It runs the `paseoBinary` in your config. Before `init`, it runs the first `paseo` on `PATH`.
+
+| Result | Meaning |
+| --- | --- |
+| `in range` | An x.y.z release inside the range. This is the only result that exits 0. |
+| `OUT OF RANGE` | An x.y.z release outside the range. |
+| `PRERELEASE` | A version such as `0.22.0-beta.1`. It is not claimed as supported, even inside the range. The line also says whether Paseo would load the plugin: its loader goes by the x.y.z part. |
+| `UNPARSEABLE` | `--version` printed something other than one version. The output is not shown. |
+| `NOT FOUND` | The binary (or the interpreter its first line names) does not exist, or there is no `paseo` on `PATH`. |
+| `unknown` | It could not tell: the run failed, took more than 10 seconds or printed more than 4 KiB, you ran it as root (it then runs nothing), or the range could not be read. |
+
+Every result but `in range` exits 1. An invalid config exits 2.
+
+- **Separate people show `unknown`.** Their Paseo is installed in their own account and `doctor` does not look there. The
+  `paseoVersion` in the config is what was asked for, not proof of what is installed.
+- Shared and sandboxed people, and account people without their own install, use the host binary.
+- It reads the binary on disk. A daemon started before an upgrade may still run the older version.
+- "In range" means the manifest allows the version. It is not proof that this version was tried.
+
+Verified: unit tests in `test/ctl/doctor.test.ts`, with shell scripts standing in for `paseo`. The loader's prerelease rule
+was read from `@getpaseo/protocol` 0.19.1 and 0.22.1 (`plugin-requirements.js`). It was not tried with a prerelease daemon.
 
 ## Passwords
 
