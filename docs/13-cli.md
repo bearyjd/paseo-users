@@ -40,13 +40,50 @@ paseo-users init --from config.json
 The file is validated with the same parser, then stored as it is. The host is not touched. The shared-history rule
 below applies: add `"acknowledge": ["shared-provider-history"]` to each same-user person who has a neighbour.
 
+### Keep the passwords
+
+Plain `init --from` copies the config only, and warns you about it. The passwords are in the old render directory. Without
+it the next `render` makes a new password for everyone, and `apply` would install it. To bring that directory along:
+
+```bash
+paseo-users init --from config.json --from-render ./rendered
+paseo-users render                     # must say: new passwords: none
+```
+
+If you already ran plain `init --from`, run the command above with `--force` before you render.
+
+`--from-render` copies the whole directory, `secrets/` included, to the default render directory: directories 0700, files
+0600. No password is printed. It names the people whose password it brought over, and anyone in the config who had none there
+and so gets a new one. The old directory is only read. It still holds the passwords, so delete it when you no longer need it.
+
+Everything is checked before anything is written. The command refuses (exit 2), and names the entry, for:
+
+- a symbolic link (the directory itself included), a file with a second hard link, or an entry owned by another user
+- `secrets/` or a file in it that other users can access, or anything else that they can change. A render made with umask 002 has
+  group-writable directories: run `chmod -R go-w <dir>` first
+- a password file over about 64 KiB, another file over 1 MiB, or more than 16 MiB in all
+- a file that the old `plan.json` does not explain, or a missing or unreadable `plan.json`
+- a `<name>.password` and `<name>.env` that are not a valid, matching pair, or a directory without any password
+- a person in the old plan who is not in the config, or has another mode or account there, and a revoke render
+- a default render directory that exists and is not empty (`--force` replaces the config, never that directory)
+- `--config`: the default render directory belongs to the default config. With another config, keep passing `--out <old directory>`
+
+The copy is built beside the destination and renamed into place, and it is taken away again if the config cannot be written. So a
+failed import leaves neither. If the process is killed part way, a private `.render-import-*` directory with
+passwords can stay in the state directory: delete it.
+
+The command brings over what was staged, not what is installed. A password changed since that render, for example in the People
+screen, is not in the old directory.
+
+Covered by `test/ctl/init-from-render.test.ts` in temp directories. **UNVERIFIED** with a real person's directory.
+
 ## Commands
 
 A value flag may be given once. A repeated flag (for example two `--providers`) is refused with exit 2; only `init --existing` and `add --read-only-path` may repeat. Apply runs commands that act as an account (`runuser ...`) from `/`, never from the render directory, and checks that every staged secret of the selected steps exists before it runs the first command.
 
 | Command | What it does | Changes the host |
 | --- | --- | --- |
-| `init [--from f] [--listen a] [--port n] [--existing name:port]... [--paseo-binary p] [--path P] [--web-ui] [--force]` | Create the config. Refuses to overwrite without `--force`. | No |
+| `init [--from f [--from-render d]] [--listen a] [--port n] [--existing name:port]... [--paseo-binary p] [--path P] [--web-ui] [--force]` | Create the config. Refuses to overwrite without `--force`. `--from-render` also brings the old render directory over, so the passwords stay ([above](#keep-the-passwords)). | No |
 | `add <name> --shared [--port n] [--acknowledge-shared-history] [--workspace-root abs] [--expect-revision sha256]` | Add a same-user person. With `--expect-revision` (the revision a People screen preview shows) the change is refused if the configuration has changed since; it is not valid with `--separate`. `--workspace-root` gives them a project folder of their own ([15](15-workspaces.md)); layout only, not access control. Refused with `--separate`. | No |
 | `add <name> --sandboxed --workspace-root abs [--operator-account acct] [--read-only-path abs]... [--port n]` | Add a person who runs as your Linux user with the rest of your home hidden ([15](15-workspaces.md#level-3-the-sandbox)). `--operator-account` is required the first time and stored; a different one is refused. `--read-only-path` may repeat. Applying installs a **system** unit (root, systemd 257+). Restart with `sudo systemctl restart paseo-<name>.service`. No provider login is shared. Tried once on one host. | No |
 | `workspace <name> --root abs \| --clear` | Set or drop a same-user or sandboxed person's project folder (a sandboxed person must have one) in the config. Refuses a path that overlaps anyone else's, your home, a hidden directory of it, any PASEO_HOME, common system and temporary directories, or a folder that is or contains an `environmentPath` entry ([15](15-workspaces.md)). The host is not changed; the folder and its files stay when cleared. Applying changes an existing folder to mode 0700 and does not restart a running daemon: restart it yourself. `remove` leaves the folder and names it. **UNVERIFIED on a real host.** | No |
