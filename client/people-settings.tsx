@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRpc } from "@getpaseo/plugin/client";
 import { SettingsAction, SettingsCard, SettingsInput, SettingsRow, SettingsSection, SettingsSelect, SettingsSwitch, copyText } from "@getpaseo/plugin/client/ui";
-import { addPersonConfirmRpc, addPersonPreviewRpc, hostnamesConfirmRpc, hostnamesPreviewRpc, passwordConfirmRpc, passwordPreviewRpc, peopleSummaryRpc, historyRpc, serviceConfirmRpc, servicePreviewRpc, type ServiceRequestPreview, type HistoryList, type AddPersonPreview, type ConfirmResult, type PasswordPreview, type SignChallenge, type HostnamesPreview, type PeopleSummary, type ServiceStatus, type ServiceWarning } from "../shared/people.js";
+import { addPersonConfirmRpc, addPersonPreviewRpc, hostnamesConfirmRpc, hostnamesPreviewRpc, passwordConfirmRpc, passwordPreviewRpc, peopleSummaryRpc, historyRpc, personNoticeRpc, serviceConfirmRpc, servicePreviewRpc, type ServiceRequestPreview, type HistoryList, type AddPersonPreview, type ConfirmResult, type PasswordPreview, type SignChallenge, type HostnamesPreview, type PeopleSummary, type PersonNotice, type ServiceStatus, type ServiceWarning } from "../shared/people.js";
 
 const modeLabels = {
   shared: "Shared mode",
@@ -74,6 +74,9 @@ export function PeopleSettings() {
           />
         ))}
       </SettingsCard>
+      {result.state === "ready" && result.people.length > 0 && (
+        <NoticeSection names={result.people.map((person) => person.name)} />
+      )}
       {result.state === "ready" && result.people.length > 0 && (
         <HostnamesPreviewSection names={result.people.map((person) => person.name)} />
       )}
@@ -229,6 +232,42 @@ function SignedApply({ sign, apply, wording = {} }: { sign: SignChallenge; apply
         <SettingsRow label={wording.queued ? "Request refused" : "Not applied"} hint={[refusalText[state.reason] ?? "Refused.", ...(state.issues ?? [])].join(" ")} />
       )}
     </>
+  );
+}
+
+/** Shows the notice page for one person as plain text. Read-only: it changes nothing and sends nothing to them. */
+function NoticeSection({ names }: { names: string[] }) {
+  const getNotice = useRpc(personNoticeRpc);
+  const [person, setPerson] = useState(names[0] ?? "");
+  const [notice, setNotice] = useState<PersonNotice | "loading" | "error" | undefined>();
+  const selected = names.includes(person) ? person : names[0] ?? "";
+  const latest = useRef(0);
+  const run = () => {
+    const mine = ++latest.current;
+    setNotice("loading");
+    void getNotice({ person: selected }).then(
+      (result) => { if (mine === latest.current) setNotice(result); },
+      () => { if (mine === latest.current) setNotice("error"); },
+    );
+  };
+  return (
+    <SettingsSection title="A person's notice" testID="paseo-users-notice">
+      <SettingsCard>
+        <SettingsSelect label="Person" value={selected} options={names.map((name) => ({ label: name, value: name }))} onValueChange={(value) => { latest.current += 1; setPerson(value); setNotice(undefined); }} />
+        <SettingsAction
+          label="Show notice"
+          hint="The plain-language page about what is theirs and what is shared, built from the current configuration. Showing it changes nothing."
+          actionLabel="Show"
+          disabled={notice === "loading"}
+          onPress={run}
+        />
+      </SettingsCard>
+      {notice === "error" && <SettingsCard><SettingsRow label="Couldn’t load the notice" hint="Check your connection and daemon management permission, then try again." /></SettingsCard>}
+      {typeof notice === "object" && notice.state !== "ready" && <SettingsCard><SettingsRow label="No notice" hint={previewIssues[notice.state]} /></SettingsCard>}
+      {typeof notice === "object" && notice.state === "ready" && (
+        <SettingsCard><SettingsRow label={`Notice for ${notice.person}`} hint={notice.notice} /></SettingsCard>
+      )}
+    </SettingsSection>
   );
 }
 
