@@ -9,6 +9,11 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 - Signed restart and revoke requests on a real host's user systemd (systemd 259, Paseo 0.22.1) with a throwaway
   shared person: queue, terminal execution, replay refusal and credential rotation ([docs/19](docs/19-signed-restart-revoke.md#real-host-2026-12-22)).
 
+### Documentation
+
+- Brought the roadmap up to date for v0.8.0: the open registry review, the withdrawn v0.7.0 submission and the
+  real-host checks still to do (signed restart and revoke from the People screen on a real person's service).
+
 ## [0.8.0] - 2026-12-21
 
 > Pre-release. The plugin enforces nothing on a stock Paseo daemon (`enforcement: "none"`). Shared mode is not a security boundary.
