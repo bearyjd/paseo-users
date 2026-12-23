@@ -160,8 +160,7 @@ Expect the registry to review file access and subprocess code. Service managemen
 - Added in 0.9.0: on 2026-12-23 the notice section showed the full text for two shared people and one separate person
   (synthetic) in the Paseo 0.22.1 web app, served by a disposable daemon, at 1360 px light and 412 px dark. Changing the
   person cleared the old notice. Markdown marks such as `##` show as they are. Not checked: the native desktop, Android and
-  iOS apps. `check-url` has not met a refused name behind a real proxy. `init --from-render` and
-  `acknowledge-shared-history` have not run on a real person's files. `doctor` has not run on a host with a separate
+  iOS apps. `check-url` has not met a refused name behind a real proxy. `doctor` has not run on a host with a separate
   person, or against a prerelease daemon.
 - Signed restart and revoke from the People screen against a real person's service (`docs/19`).
 - Everything in `docs/13` marked unverified for separate accounts.

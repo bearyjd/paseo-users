@@ -63,14 +63,13 @@ contains agents.
    rotation for a person with their own Linux account passed there too, with a throwaway account
    ([docs/20](20-separate-password-rotation.md#real-host-2026-12-22), 2026-12-22). `doctor` with a
    real sandboxed person and `check-url` through two real HTTPS proxies ([docs/13](13-cli.md)), and the notice view in the
-   Paseo 0.22.1 web app with synthetic people ([docs/16](16-admin-ui-plan.md#5-not-verified)), passed on 2026-12-23. Still open:
+   Paseo 0.22.1 web app with synthetic people ([docs/16](16-admin-ui-plan.md#5-not-verified)), passed on 2026-12-23. So did
+   `init --from-render` and `acknowledge-shared-history` on copies of real files ([docs/13](13-cli.md#keep-the-passwords)). Still open:
    - Password rotation on a separate account in real use.
    - OpenCode login.
    - A proxy sign-in after a reboot.
    - Migration of data that has been in real use.
    - Signed restart and revoke from the People screen, signed on a second machine, against a real person's service.
-   - `init --from-render` with a real person's render directory.
-   - `acknowledge-shared-history` on a real config.
    - `doctor` on a host with a separate person.
    - The notice view in the native apps.
 2. **Make more actions signable.** Hostnames, adding a shared person, password rotation and restart and revoke requests
