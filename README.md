@@ -40,7 +40,7 @@ Sample people on disposable daemons. The service request form is from the Paseo 
 Setup and every refusal are in the [guide](docs/17-signed-changes-guide.md); common problems in
 [troubleshooting](docs/18-troubleshooting.md).
 
-**A person's notice** shows one person's notice as plain text. It has not been rendered in a Paseo app.
+**A person's notice** shows one person's notice as plain text. Checked in the Paseo 0.22.1 web app with synthetic people, not in the native apps.
 
 ## The problem
 
@@ -218,7 +218,7 @@ Intent, not promises. No dates. Core changes need separate approval, and each st
 
 ```mermaid
 flowchart LR
-  A["Shipped<br/>daemon per person, People screen,<br/>signed changes and service requests"] --> B["Now<br/>registry review and<br/>real-host verification"]
+  A["Shipped<br/>daemon per person, People screen,<br/>signed changes and service requests"] --> B["Now<br/>real-host verification"]
   B --> C["Next<br/>probe new Paseo minors"]
   C --> D["Later<br/>one daemon with accounts,<br/>per-user limits in Paseo core"]
   D --> E["Exploring<br/>workspace isolation,<br/>SSO and passkeys"]
@@ -228,7 +228,7 @@ flowchart LR
 | --- | --- | --- |
 | **Shipped** | CLI for shared and separate daemons, migration, revoke. People screen with service diagnostics. Signed hostname, add-person and password changes, plus queued [restart and revoke requests](docs/19-signed-restart-revoke.md) and history | Identity kernel and administrator sign-in, shown on a disposable daemon with an unpublished core branch |
 | **New in 0.9.0** | `doctor`, `check-url`, `init --from-render`, `acknowledge-shared-history`, a person's notice on the People screen, password rotation with a backup for people with their own Linux account, and a fix for restored request state | |
-| **Now** | Get 0.8.0 through [registry review](https://github.com/getpaseo/plugins/pull/6615). Verify what is left on a real host: OpenCode login, proxy sign-in after a reboot, migration of real-use data, signed restart and revoke from the People screen on a real person's service, password rotation on a separate account in real use, and the other new work above | None. Waiting on a decision about core changes |
+| **Now** | Verify what is left on a real host: OpenCode login, proxy sign-in after a reboot, migration of real-use data, signed restart and revoke from the People screen on a real person's service, password rotation on a separate account in real use, and the other new work above | None. Waiting on a decision about core changes |
 | **Next** | Probe each new Paseo minor before raising the range | App sign-in step and account screens |
 | **Later** | | Per-user limits on projects, sessions, terminals, files and agent tokens. Developer accounts depend on this |
 | **Exploring** | Stronger operator identity (needs Paseo support) | Run each workspace under its own account or container. Single sign-on, passkeys, device pairing |

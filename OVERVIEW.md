@@ -18,7 +18,7 @@ Set an operator public key to apply signed hostname, add-person and password cha
 
 For plain shared people, you can also preview and queue signed restart and revoke requests. **Requested** in history means your approval is in the queue. Run the matching command in your terminal as your normal Linux user to execute and verify it. A process running as your Linux user can edit the CLI configuration and local records.
 
-People can also show one person's notice as plain text. It only reads the CLI configuration, and it has not been rendered in a Paseo app.
+People can also show one person's notice as plain text. It only reads the CLI configuration, and it has been checked in the Paseo web app, not in the native apps.
 
 See the [People guide](docs/17-signed-changes-guide.md) and [terminal workflow](docs/19-signed-restart-revoke.md#terminal-workflow). The command line tool is built separately from the repository.
 

@@ -229,7 +229,9 @@ It sends one `GET https://<host>/api/health` and prints `PASS` or `FAIL`, a resu
 
 Verified: the classification against local synthetic servers (`test/ctl/check-url.test.ts`), and `reachable` and
 `invalid-host` against a disposable Paseo 0.22.1 daemon on loopback over plain HTTP (`probes/check-url.probe.ts`).
-**UNVERIFIED:** no real proxy or tunnel was tried, and no request to a real public name was made.
+On 2026-12-23 it returned `reachable` through two real HTTPS proxies on port 443: a public hostname behind a reverse proxy,
+and a Tailscale Serve name inside the tailnet. The public name over `--http` gave `redirect`, and a host outside the person's
+hostnames was refused before any request. **UNVERIFIED:** `invalid-host` and `tls-failure` through a real proxy, and Cloudflare Tunnel.
 
 ## Doctor
 
@@ -259,6 +261,8 @@ Every result but `in range` exits 1. An invalid config exits 2.
 
 Verified: unit tests in `test/ctl/doctor.test.ts`, with shell scripts standing in for `paseo`. The loader's prerelease rule
 was read from `@getpaseo/protocol` 0.19.1 and 0.22.1 (`plugin-requirements.js`). It was not tried with a prerelease daemon.
+On 2026-12-23 it ran on a real host with Paseo 0.22.1 (`in range`) and reported a real sandboxed and a real shared person as
+using the host binary. A separate person showed `unknown`, but that was a config entry only: **UNVERIFIED** on a host that has one.
 
 ## Passwords
 

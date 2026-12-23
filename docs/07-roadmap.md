@@ -7,11 +7,10 @@ security boundaries for each approach.
 
 ## Available now
 
-- **Stock Paseo plugin.** The registry lists v0.5.2 (review
-  [#5583](https://github.com/getpaseo/plugins/pull/5583), 2026-12-14), supporting Paseo `>=0.17.4 <0.22.0`. The latest
-  release is v0.9.0 (2026-12-22), supporting Paseo `>=0.17.4 <0.23.0`. The registry review of v0.8.0 is open
-  ([#6615](https://github.com/getpaseo/plugins/pull/6615)); v0.9.0 has not been submitted. The v0.7.0 submission was withdrawn on 2026-12-22 in favour of it.
-  Releases since the listing added signed password rotation for shared people (v0.6.0), a fix for hosts where `/home`
+- **Stock Paseo plugin.** The registry lists v0.9.0, the latest release (review
+  [#6850](https://github.com/getpaseo/plugins/pull/6850), 2026-12-23), supporting Paseo `>=0.17.4 <0.23.0`. The listing
+  moved from v0.5.2 straight to v0.9.0: the submissions in between (v0.6.2 to v0.8.0) were closed without being listed.
+  Releases since v0.5.2 added signed password rotation for shared people (v0.6.0), a fix for hosts where `/home`
   is a symlink (v0.6.2), Paseo 0.22 support (v0.6.3), the signed-change history (v0.7.0), signed restart and revoke
   requests (v0.8.0) and the notice view (v0.9.0).
   Settings → Plugins → Paseo Users shows the people in the default CLI configuration, their mode and configured port,
@@ -43,7 +42,7 @@ security boundaries for each approach.
 | Stage | Daemon per person | One daemon with accounts |
 | --- | --- | --- |
 | Built | [Signed restart and revoke requests](19-signed-restart-revoke.md) for plain shared people, with terminal execution and queue history (released in 0.8.0). Verified with disposable systemd, Paseo 0.22.1 RPCs, Chromium and the Linux desktop app, and on a real host's user systemd with a throwaway shared person ([docs/19](19-signed-restart-revoke.md#real-host-2026-12-22)). In 0.9.0: `doctor`, `check-url`, `init --from-render`, `acknowledge-shared-history`, rotation with a backup for people with their own Linux account, the notice view and the restored-state fix | Administrator sign-in on the unpublished core branch |
-| Now | Registry review of 0.8.0 (the releases since the 0.5.2 listing). The real-host checks below | Paused until core changes are approved |
+| Now | The real-host checks below | Paused until core changes are approved |
 | Next | Probe and support new Paseo minors | App sign-in step, account screens |
 | Later | | Per-user resource limits (R3-R7), developer accounts |
 | Exploring | Stronger operator identity | Workspace isolation, SSO, passkeys |
@@ -62,17 +61,18 @@ contains agents.
    CLI on a real host's user systemd with a throwaway shared person
    ([docs/19](19-signed-restart-revoke.md#real-host-2026-12-22), 2026-12-22). Password
    rotation for a person with their own Linux account passed there too, with a throwaway account
-   ([docs/20](20-separate-password-rotation.md#real-host-2026-12-22), 2026-12-22). Still open:
+   ([docs/20](20-separate-password-rotation.md#real-host-2026-12-22), 2026-12-22). `doctor` with a
+   real sandboxed person and `check-url` through two real HTTPS proxies ([docs/13](13-cli.md)), and the notice view in the
+   Paseo 0.22.1 web app with synthetic people ([docs/16](16-admin-ui-plan.md#5-not-verified)), passed on 2026-12-23. Still open:
    - Password rotation on a separate account in real use.
    - OpenCode login.
    - A proxy sign-in after a reboot.
    - Migration of data that has been in real use.
    - Signed restart and revoke from the People screen, signed on a second machine, against a real person's service.
-   - `check-url` through a real proxy or tunnel.
    - `init --from-render` with a real person's render directory.
    - `acknowledge-shared-history` on a real config.
-   - `doctor` on a host with a separate or sandboxed person.
-   - The notice view in any Paseo app.
+   - `doctor` on a host with a separate person.
+   - The notice view in the native apps.
 2. **Make more actions signable.** Hostnames, adding a shared person, password rotation and restart and revoke requests
    are signed (see the [guide](17-signed-changes-guide.md)). A same-UID agent can still edit the config, so this does not
    contain agents. Core caller context (option C in [16](16-admin-ui-plan.md#4-things-to-decide)) would be a stronger

@@ -3,9 +3,9 @@
 How to cut a release and list the plugin in the Paseo plugin registry. The first submission was approved in
 [registry review #4591](https://github.com/getpaseo/plugins/pull/4591), and the
 [public listing](https://paseo.sh/plugins/bearyjd/users) first published `v0.2.1`. It
-pinned [`v0.5.2`](https://github.com/getpaseo/plugins/blob/main/plugins/bearyjd/users.json) after
-[review #5583](https://github.com/getpaseo/plugins/pull/5583) (2026-12-14). Earlier reviews: #4591, #4696, #5463 (which
-approved v0.4.0 before a 0.21 daemon refused it) and #5536. Check the pin in that file for the current version. Update the listing by submitting a new `ref:` after every
+pinned [`v0.9.0`](https://github.com/getpaseo/plugins/blob/main/plugins/bearyjd/users.json) after
+[review #6850](https://github.com/getpaseo/plugins/pull/6850) (2026-12-23). Earlier reviews: #4591, #4696, #5463 (which
+approved v0.4.0 before a 0.21 daemon refused it), #5536 and #5583 (v0.5.2). Check the pin in that file for the current version. Update the listing by submitting a new `ref:` after every
 release: a Git listing does not move by itself.
 See the [publishing guide](https://paseo.sh/docs/plugins/publishing.md) and
 [registry review policy](https://github.com/getpaseo/plugins/blob/main/REVIEW.md) for the current process.
