@@ -77,7 +77,18 @@ The command brings over what was staged, not what is installed. A password chang
 screen, is not in the old directory. If you rolled back a [rotation](20-separate-password-rotation.md#which-password-a-command-uses)
 for a person with their own Linux account, the old directory still holds the password you rolled back.
 
-Covered by `test/ctl/init-from-render.test.ts` in temp directories. **UNVERIFIED** with a real person's directory.
+If only `<name>.password` is missing, for example because you deleted it after handing it over, and `<name>.env` is still the
+one in use, rebuild it in a private copy of the old directory, then import the copy:
+
+```bash
+(umask 077; sed -n 's/^PASEO_PASSWORD=//p' secrets/ann.env > secrets/ann.password)
+```
+
+Covered by `test/ctl/init-from-render.test.ts` in temp directories. On 2026-12-23 it ran on copies of two render directories
+from a real host, one shared and one sandboxed person. Both were group-writable and needed the `chmod` above, and the shared
+one also needed the rebuilt file. After `init` and `render` both passwords were byte for byte the same, `render` reported
+`new passwords: none`, and the shared person's unit matched the installed one. Nothing was applied to the host.
+**UNVERIFIED** for a separate person's directory.
 
 ## Commands
 
@@ -167,7 +178,9 @@ paseo-users acknowledge-shared-history --config old.json --accept   # for a file
   first.
 - The host is not changed.
 
-Covered by `test/ctl/acknowledge-shared-history.test.ts`. **UNVERIFIED** on a real host.
+Covered by `test/ctl/acknowledge-shared-history.test.ts`. On 2026-12-23 it ran on a copy of a real shared person's config with the
+acknowledgement taken out: it refused and wrote nothing without `--accept`, and with it restored exactly the config in use.
+**UNVERIFIED** on a config that was itself written before the rule.
 
 ## Hostnames behind a proxy
 
