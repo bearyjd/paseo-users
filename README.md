@@ -40,7 +40,7 @@ Sample people on disposable daemons. The service request form is from the Paseo 
 Setup and every refusal are in the [guide](docs/17-signed-changes-guide.md); common problems in
 [troubleshooting](docs/18-troubleshooting.md).
 
-**A person's notice** shows one person's notice as plain text. It has not been rendered in a Paseo app.
+**A person's notice** shows one person's notice as plain text. Checked in the Paseo 0.22.1 web app with synthetic people, not in the native apps.
 
 ## The problem
 

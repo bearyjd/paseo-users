@@ -7,6 +7,8 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 ### Documentation
 
 - The roadmap, README and release guide say that the registry lists v0.9.0 (approved 2026-12-23).
+- Recorded the 2026-12-23 checks of `doctor` with a real sandboxed person, `check-url` through two real HTTPS proxies and
+  the notice section in the Paseo 0.22.1 web app, with what each leaves open.
 
 ## [0.9.0] - 2026-12-22
 

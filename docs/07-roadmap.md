@@ -61,17 +61,18 @@ contains agents.
    CLI on a real host's user systemd with a throwaway shared person
    ([docs/19](19-signed-restart-revoke.md#real-host-2026-12-22), 2026-12-22). Password
    rotation for a person with their own Linux account passed there too, with a throwaway account
-   ([docs/20](20-separate-password-rotation.md#real-host-2026-12-22), 2026-12-22). Still open:
+   ([docs/20](20-separate-password-rotation.md#real-host-2026-12-22), 2026-12-22). `doctor` with a
+   real sandboxed person and `check-url` through two real HTTPS proxies ([docs/13](13-cli.md)), and the notice view in the
+   Paseo 0.22.1 web app with synthetic people ([docs/16](16-admin-ui-plan.md#5-not-verified)), passed on 2026-12-23. Still open:
    - Password rotation on a separate account in real use.
    - OpenCode login.
    - A proxy sign-in after a reboot.
    - Migration of data that has been in real use.
    - Signed restart and revoke from the People screen, signed on a second machine, against a real person's service.
-   - `check-url` through a real proxy or tunnel.
    - `init --from-render` with a real person's render directory.
    - `acknowledge-shared-history` on a real config.
-   - `doctor` on a host with a separate or sandboxed person.
-   - The notice view in any Paseo app.
+   - `doctor` on a host with a separate person.
+   - The notice view in the native apps.
 2. **Make more actions signable.** Hostnames, adding a shared person, password rotation and restart and revoke requests
    are signed (see the [guide](17-signed-changes-guide.md)). A same-UID agent can still edit the config, so this does not
    contain agents. Core caller context (option C in [16](16-admin-ui-plan.md#4-things-to-decide)) would be a stronger
