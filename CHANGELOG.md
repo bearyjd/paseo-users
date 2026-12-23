@@ -4,6 +4,10 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+### Documentation
+
+- The roadmap, README and release guide say that the registry lists v0.9.0 (approved 2026-12-23).
+
 ## [0.9.0] - 2026-12-22
 
 > Pre-release. The plugin enforces nothing on a stock Paseo daemon (`enforcement: "none"`). Shared mode is not a security boundary.
