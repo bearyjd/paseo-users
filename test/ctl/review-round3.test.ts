@@ -143,7 +143,7 @@ describe("apply.sh shows how privileged commands run", () => {
     const lines = renderApplyScript(plan()).split("\n");
     const account = lines.filter((l) => l.startsWith("# [root] ") && l.includes("runuser"));
     expect(account.length).toBeGreaterThan(0);
-    for (const l of account) expect(l, l).toMatch(/\(cd \/ && runuser /);
+    for (const l of account) expect(l, l).toMatch(/\(cd \/ && set -o pipefail && setsid --wait runuser .* <\/dev\/null 2>&1 \| cat -v\)$/);
     const staged = lines.filter((l) => l.startsWith("# CLI stages validated "));
     expect(staged.length).toBeGreaterThan(0);
     for (const l of staged) expect(l, l).not.toContain("cd /");

@@ -396,7 +396,8 @@ describe("a unix-account person without a separate install", () => {
   it("rotates the password as the account before locking it and ending its processes", () => {
     const revoke = planRevoke(ctx, "cy");
     expect(revoke.steps.map((step) => step.id)).toEqual([
-      "cy.disable", "cy.secret-env", "cy.lock-account", "cy.terminate", "cy.remove-password-backup", "cy.revoke-note",
+      "cy.disable", "cy.secret-env", "cy.lock-account", "cy.terminate", "cy.disable-linger", "cy.remove-crontab",
+      "cy.remove-at-jobs", "cy.remove-password-backup", "cy.revoke-note",
     ]);
     expect(revoke.steps[1]?.file).toMatchObject({ owner: "svc-cy", ownerHome: "/home/svc-cy", secretRef: "cy", mode: "0600" });
   });
@@ -413,8 +414,8 @@ describe("revocation of a separate person is unchanged", () => {
   const sepRevoke = planRevoke(config([sep()]), "ann");
   const hostBinary = planRevoke(parseConfig(rawCfg({ people: [{ ...legacy(), name: "ann", unixAccount: "acct-ann" }] })), "ann");
 
-  it("has the same steps as for a host-binary account: disable, rotate, lock, terminate, remove a waiting password backup, note", () => {
-    expect(sepRevoke.steps.map((s) => s.id)).toEqual(["ann.disable", "ann.secret-env", "ann.lock-account", "ann.terminate", "ann.remove-password-backup", "ann.revoke-note"]);
+  it("has the same steps as for a host-binary account: disable, rotate, lock, terminate, unschedule, remove a waiting password backup, note", () => {
+    expect(sepRevoke.steps.map((s) => s.id)).toEqual(["ann.disable", "ann.secret-env", "ann.lock-account", "ann.terminate", "ann.disable-linger", "ann.remove-crontab", "ann.remove-at-jobs", "ann.remove-password-backup", "ann.revoke-note"]);
     expect(sepRevoke.steps).toEqual(hostBinary.steps);
     expect(sepRevoke.rotate).toEqual(["ann"]);
   });

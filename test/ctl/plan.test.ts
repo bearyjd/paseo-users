@@ -152,7 +152,7 @@ describe("revoke plans", () => {
     const p = planRevoke(parseConfig(cfg({ people: [{ name: "cy", isolation: "unix-account", unixAccount: "svc-cy" }] })), "cy");
     const a = argvs(p).map((x) => x.join(" "));
     expect(a).toContain("systemctl --machine=svc-cy@.host --user disable --now paseo-cy.service");
-    expect(a).toContain("usermod -L svc-cy");
+    expect(a).toContain("usermod --lock --expiredate 1970-01-02 svc-cy");
     expect(p.steps.filter((s) => s.kind !== "manual").every((s) => s.privileged)).toBe(true);
   });
 

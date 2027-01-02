@@ -17,7 +17,8 @@ import { personKind, personStepFilter, planForPerson, planHost, planMigrate, pla
 import { nextRotationAction, planPasswordRotation, readRotationState, restartCommand } from "./password-rotation.js";
 import { importRenderDir, type RenderImport } from "./render-import.js";
 import { renderPlan, type RenderOptions, type RenderResult } from "./render.js";
-import { secretSourceRel, shellQuote, stepArgv } from "./shell.js";
+import { runsAsAccount, secretSourceRel, shellQuote, stepArgv } from "./shell.js";
+import { relayOutput, spawnAccount } from "./account-process.js";
 import { isSameUser, refuseMovedPorts, resolvedPorts, withSandboxedPerson, withSharedPerson } from "../../server/people/add-person.js";
 import { sharedHistoryRepair } from "../../server/people/shared-history-repair.js";
 import { withHostnames } from "../../server/people/hostname-change.js";
@@ -142,33 +143,50 @@ Exit codes: 0 ok, 1 runtime failure, 2 usage, validation or refusal.
 apply changes the host (files, systemd, accounts). Read <dir>/apply.sh first, then use the CLI to apply validated files.
 `;
 
-export const spawnRunner: CommandRunner = {
-  checkAccountHome: checkFreshAccountHome,
-  readMigrationSecret,
-  transferMigrationHome: (transfer) => transferMigrationHome(transfer, spawnRunner),
-  accountUid: (name) => new Promise((resolve, reject) => {
-    execFile("id", ["-u", "--", name], { env: { PATH: ACCOUNT_COMMAND_PATH }, timeout: 5000 }, (error, stdout) => {
-      if (error) reject(new Error("could not resolve the target account UID"));
-      else resolve(/^\d+$/.test(stdout.trim()) ? Number(stdout.trim()) : Number.NaN);
-    });
-  }),
-  run: (argv, { cwd, input }) =>
-    new Promise((resolve, reject) => {
-      const [cmd, ...args] = argv;
-      if (!cmd) return reject(new Error("empty command"));
-      const child = spawn(cmd, args, {
-        cwd, stdio: input === undefined ? "inherit" : ["pipe", "ignore", "inherit"], shell: false,
-        ...((cmd === "runuser" || cmd === "useradd") ? { env: { PATH: ACCOUNT_COMMAND_PATH } } : {}),
+/**
+ * The real runner. A command that runs as another account gets its own session and no terminal (account-process.ts):
+ * its input is /dev/null or the given bytes, and its output is copied here through pipes. `accountPath` is where
+ * `runuser` and `useradd` are looked up; only tests change it.
+ */
+export function createSpawnRunner(accountPath: string = ACCOUNT_COMMAND_PATH): CommandRunner {
+  const runner: CommandRunner = {
+    checkAccountHome: checkFreshAccountHome,
+    readMigrationSecret,
+    transferMigrationHome: (transfer) => transferMigrationHome(transfer, runner),
+    accountUid: (name) => new Promise((resolve, reject) => {
+      execFile("id", ["-u", "--", name], { env: { PATH: ACCOUNT_COMMAND_PATH }, timeout: 5000 }, (error, stdout) => {
+        if (error) reject(new Error("could not resolve the target account UID"));
+        else resolve(/^\d+$/.test(stdout.trim()) ? Number(stdout.trim()) : Number.NaN);
       });
-      child.on("error", reject);
-      let inputError = false;
-      child.on("close", (code) => resolve({ code: inputError ? 1 : code ?? 1 }));
-      if (input !== undefined && child.stdin) {
-        child.stdin.on("error", () => { inputError = true; });
-        child.stdin.end(input);
-      }
     }),
-};
+    run: (argv, { cwd, input }) =>
+      new Promise((resolve, reject) => {
+        const [cmd, ...args] = argv;
+        if (!cmd) return reject(new Error("empty command"));
+        const env = { PATH: accountPath };
+        const child = runsAsAccount(argv)
+          ? spawnAccount(cmd, args, { cwd, env, stdio: input === undefined ? ["ignore", "pipe", "pipe"] : ["pipe", "ignore", "pipe"] })
+          : spawn(cmd, args, {
+              cwd, stdio: input === undefined ? "inherit" : ["pipe", "ignore", "inherit"], shell: false,
+              ...(cmd === "useradd" ? { env } : {}),
+            });
+        if (runsAsAccount(argv)) {
+          relayOutput(child.stdout, (text) => process.stdout.write(text));
+          relayOutput(child.stderr, (text) => process.stderr.write(text));
+        }
+        child.on("error", reject);
+        let inputError = false;
+        child.on("close", (code) => resolve({ code: inputError ? 1 : code ?? 1 }));
+        if (input !== undefined && child.stdin) {
+          child.stdin.on("error", () => { inputError = true; });
+          child.stdin.end(input);
+        }
+      }),
+  };
+  return runner;
+}
+
+export const spawnRunner: CommandRunner = createSpawnRunner();
 
 /** Real read-only query runner. Wired in bin.ts; tests inject a fake. */
 export const spawnQuery: QueryRunner = {

@@ -92,7 +92,7 @@ one also needed the rebuilt file. After `init` and `render` both passwords were 
 
 ## Commands
 
-A value flag may be given once. A repeated flag (for example two `--providers`) is refused with exit 2; only `init --existing` and `add --read-only-path` may repeat. Apply runs commands that act as an account (`runuser ...`) from `/`, never from the render directory, and checks that every staged secret of the selected steps exists before it runs the first command.
+A value flag may be given once. A repeated flag (for example two `--providers`) is refused with exit 2; only `init --existing` and `add --read-only-path` may repeat. Apply runs commands that act as an account (`runuser ...`) from `/`, never from the render directory, in a new session with no terminal ([04](04-threat-model.md), T32), and checks that every staged secret of the selected steps exists before it runs the first command.
 
 | Command | What it does | Changes the host |
 | --- | --- | --- |

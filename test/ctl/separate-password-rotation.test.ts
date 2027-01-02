@@ -129,7 +129,8 @@ describe("the plans", () => {
     expect(() => planPasswordRotation(ctx, "ann", "rotate")).toThrow(/own Linux account/);
     const steps = planRevoke(ctx, "cy").steps.filter((s) => s.kind !== "manual");
     expect(steps.at(-1)?.command).toEqual([...WRAPPER(`/home/${ACCOUNT}`), "rm", "-f", "--", `${env}.bak`]);
-    expect(steps.at(-2)?.id).toBe("cy.terminate");
+    const ids = steps.map((step) => step.id);
+    expect(ids.indexOf("cy.terminate")).toBeLessThan(ids.indexOf("cy.remove-password-backup"));
   });
 });
 

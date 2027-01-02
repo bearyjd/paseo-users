@@ -1,22 +1,23 @@
-import { execFile, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
 import type { MigrationHomeTransfer } from "../../server/people/isolation/index.js";
 import { ApplyRefused, migrationOperatorUid, openMigrationHome, type CommandRunner } from "./apply.js";
+import { spawnAccount } from "./account-process.js";
 import { accountFileArgv } from "./shell.js";
 
 const execute = promisify(execFile);
 export const ACCOUNT_COMMAND_PATH = "/usr/sbin:/usr/bin:/sbin:/bin";
 
-async function streamArchive(source: string[], destination: string[], sourceDirectory: number): Promise<void> {
+export async function streamArchive(source: string[], destination: string[], sourceDirectory: number): Promise<void> {
   const [sourceCommand, ...sourceArgs] = source;
   const [destinationCommand, ...destinationArgs] = destination;
   if (!sourceCommand || !destinationCommand) throw new ApplyRefused("missing migration command");
   const env = { PATH: ACCOUNT_COMMAND_PATH };
-  const reader = spawn(sourceCommand, sourceArgs, { cwd: "/", env, stdio: ["ignore", "pipe", "pipe", sourceDirectory] });
-  const writer = spawn(destinationCommand, destinationArgs, { cwd: "/", env, stdio: ["pipe", "ignore", "pipe"] });
+  const reader = spawnAccount(sourceCommand, sourceArgs, { cwd: "/", env, stdio: ["ignore", "pipe", "pipe", sourceDirectory] });
+  const writer = spawnAccount(destinationCommand, destinationArgs, { cwd: "/", env, stdio: ["pipe", "ignore", "pipe"] });
 
   // Do not print tar output. Warnings can describe skipped files, so treat them as a failed transfer.
   let warning = false;
@@ -27,7 +28,7 @@ async function streamArchive(source: string[], destination: string[], sourceDire
   });
   const reading = status(reader);
   const writing = status(writer);
-  const flow = pipeline(reader.stdout!, writer.stdin).catch(() => {
+  const flow = pipeline(reader.stdout!, writer.stdin!).catch(() => {
     reader.kill();
     writer.kill();
     return false;
