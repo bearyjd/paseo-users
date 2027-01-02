@@ -4,6 +4,13 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
 
 ## [Unreleased]
 
+### Security
+
+- Commands run as another account no longer share the operator's controlling terminal. A process in that account, such as
+  an npm lifecycle script, could push input into the root shell with `TIOCSTI` where the kernel allows it. The CLI now
+  starts them in a new session with `/dev/null` or pipes, and `apply.sh` shows them with `setsid --wait`. Not yet tried on
+  a real host ([T32](docs/04-threat-model.md)).
+
 ### Documentation
 
 - The roadmap, README and release guide say that the registry lists v0.9.0 (approved 2026-12-23).

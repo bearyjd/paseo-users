@@ -151,6 +151,12 @@ cases below has been tried on a real host.
 - Account-level commands run as `runuser -u <acct> -- env -i HOME=<acctHome> PATH=/usr/local/bin:/usr/bin:/bin <argv>`.
   `env -i` drops every other variable of the apply process (npm tokens, API keys, `NPM_CONFIG_*`, `NODE_OPTIONS`,
   `LD_PRELOAD`), so they do not reach npm or its lifecycle scripts.
+- `runuser -u` keeps the caller's terminal, so the CLI starts each of these commands in a new session (no controlling
+  terminal), with `/dev/null` or pipes as standard input, output and error. Ctrl-C is passed on. Their output is plain:
+  no colors or progress bars. `apply.sh` shows them as `setsid --wait ... </dev/null 2>&1 | cat -v`; Ctrl-C does not stop
+  a command detached that way. Tested with a fake `runuser`, not on a real host ([04](04-threat-model.md), T32).
+- The manual logins (`sudo -iu <acct>`) are interactive, so the CLI cannot detach them. Do not run them from a root shell.
+  Use a separate login (`ssh`, or `machinectl shell <acct>@`) or run `sudo` from your own user with `use_pty` on.
 - `plan <name>` and `apply <name>` for a separate person include only that person's own steps. The `same-user.*`
   prerequisites and any check naming a same-user neighbour's `PASEO_HOME` that is under `userHome`, under the host `paseoBinary`
   or under an absolute `environmentPath` entry are left out. A separate person's plan names none of those values anywhere.
