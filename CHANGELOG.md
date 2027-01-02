@@ -10,6 +10,9 @@ All notable changes. Format follows Keep a Changelog; versions follow SemVer.
   an npm lifecycle script, could push input into the root shell with `TIOCSTI` where the kernel allows it. The CLI now
   starts them in a new session with `/dev/null` or pipes, and `apply.sh` shows them with `setsid --wait`. Not yet tried on
   a real host ([T32](docs/04-threat-model.md)).
+- `revoke` for a person with their own Linux account now expires the account (a locked password did not stop SSH key
+  logins), turns linger off and deletes the account's crontab and at jobs, and warns about what it keeps. Not yet run on
+  a real host ([runbook](docs/11-daemon-per-person-runbook.md#revocation)).
 
 ### Documentation
 

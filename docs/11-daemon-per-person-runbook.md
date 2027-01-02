@@ -217,9 +217,24 @@ failure. Use the script for review. The CLI takes a private copy of validated st
 
 - `same-user`: `systemctl --user disable --now`, install a rotated password, a manual reminder to check for leftover
   processes. It cannot stop the person's agents from having read your files.
-- `unix-account`: stop and disable the unit, rotated password, `usermod -L`, `loginctl terminate-user`, then delete the
-  backup of an unconfirmed [password rotation](20-separate-password-rotation.md) if there is one. The home
-  directory is kept until you remove it.
+- `unix-account`: stop and disable the unit, rotated password, lock and expire the account (`usermod --lock
+  --expiredate`), `loginctl terminate-user`, `loginctl disable-linger`, delete the account's crontab and at jobs, then
+  delete the backup of an unconfirmed [password rotation](20-separate-password-rotation.md) if there is one. A host
+  without cron or at is fine. The account and home are kept until you remove them.
+
+  **Left for you to check:** `~/.ssh/authorized_keys` (an expired account refuses the key, but the key stays), other
+  systemd user units, provider logins, `/etc/cron.d` entries, sudo rules and files outside the home. Crontabs and at
+  jobs outside the usual `/var/spool` directories are not found. None of this revoke sequence beyond the earlier steps
+  has run on a real host.
+
+To let a revoked person back into the same account, do it by hand (`apply` refuses an account that already exists):
+
+1. `sudo usermod --expiredate "" <acct>`
+2. `sudo loginctl enable-linger <acct>`
+3. `sudo systemctl --machine=<acct>@.host --user enable --now paseo-<name>.service`
+4. Give them the password from the revoke's render directory. Deleted cron and at jobs do not come back.
+
+Or delete the account as below and run `apply` again for a new one.
 
 For a plain shared person, you can queue a signed revoke through People. Review
 `paseo-users revoke-plan <name>`, then run the matching [terminal command](19-signed-restart-revoke.md#terminal-workflow).
@@ -228,7 +243,7 @@ until you decide how to remove them.
 
 To delete a revoked `unix-account` person for good, note the user id first (`id -u <acct>`), then run:
 
-1. `sudo loginctl disable-linger <acct>` (`revoke` leaves linger on).
+1. `sudo loginctl disable-linger <acct>` (`revoke` in 0.9.0 and earlier left linger on).
 2. `sudo userdel -r <acct>`.
 3. `sudo find /tmp /var/tmp /dev/shm -uid <old uid>`. In both test runs, two directories were left under `/tmp`. Delete
    what you find: a later account can get the same user id.

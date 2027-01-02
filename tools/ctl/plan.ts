@@ -165,6 +165,12 @@ export function planRevoke(ctx: ResolvedConfig, name: string, registry: Isolatio
         "already read as your Linux user",
     );
   }
+  if (person.isolation === "unix-account") {
+    warnings.unshift(
+      `revoke keeps the account ${person.unixAccount}, its home, its SSH keys and its other user units. It expires the account, ` +
+        "which does not remove them: read the revoke-note step",
+    );
+  }
   return {
     people: [describePerson(person, ctx, registry)],
     steps: dedupe(registry.get(person.isolation).revoke(person, ctx)),

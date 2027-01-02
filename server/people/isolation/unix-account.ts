@@ -190,10 +190,11 @@ export const unixAccount: IsolationStrategy = {
         privileged: true,
       },
       {
+        // A locked password alone still lets an SSH key, cron or at in. An expired account does not.
         id: `${n}.lock-account`,
-        description: `Lock account ${a}`,
+        description: `Lock and expire account ${a} (an expired account refuses SSH key logins, cron and at)`,
         kind: "command",
-        command: ["usermod", "-L", a],
+        command: ["usermod", "--lock", "--expiredate", "1970-01-02", a],
         privileged: true,
       },
       {
@@ -201,6 +202,33 @@ export const unixAccount: IsolationStrategy = {
         description: `End every remaining process of ${a} (agents the daemon started)`,
         kind: "command",
         command: ["loginctl", "terminate-user", a],
+        privileged: true,
+      },
+      {
+        id: `${n}.disable-linger`,
+        description: `Stop ${a}'s user manager from starting at boot`,
+        kind: "command",
+        command: ["loginctl", "disable-linger", a],
+        privileged: true,
+      },
+      {
+        // The files, not `crontab -r`: that fails when there is no crontab, and is absent on a host without cron.
+        id: `${n}.remove-crontab`,
+        description: `Delete ${a}'s crontab, if the host has one for it`,
+        kind: "command",
+        command: ["rm", "-f", "--", `/var/spool/cron/crontabs/${a}`, `/var/spool/cron/${a}`],
+        privileged: true,
+      },
+      {
+        // By owner, as at job files are not named after the account. /var/spool exists also where at and cron do not.
+        id: `${n}.remove-at-jobs`,
+        description: `Delete the at jobs, and any other cron spool file, that ${a} owns`,
+        kind: "command",
+        command: [
+          "find", "/var/spool", "-maxdepth", "3", "-type", "f", "-user", a,
+          "(", ...["cron", "at", "atd", "atjobs"].flatMap((dir, i) => [...(i ? ["-o"] : []), "-path", `/var/spool/${dir}/*`]), ")",
+          "-delete",
+        ],
         privileged: true,
       },
       {
@@ -213,7 +241,13 @@ export const unixAccount: IsolationStrategy = {
       },
       {
         id: `${n}.revoke-note`,
-        description: `MANUAL: ${accountHome(person, ctx)} is kept. Remove it yourself when you are sure nothing is needed.`,
+        description:
+          `MANUAL: ${accountHome(person, ctx)} is kept, and so is what ${a} left in it and elsewhere: SSH keys ` +
+          `(${join(accountHome(person, ctx), ".ssh", "authorized_keys")}), other systemd user units (${unitDir(person, ctx)}), ` +
+          `provider logins, and any /etc/cron.d entry or sudo rule that names ${a}. Check them. Remove the account and home ` +
+          `when you are sure nothing is needed. To let the person back in instead (apply cannot reuse an account): ` +
+          `usermod --expiredate "" ${a}; loginctl enable-linger ${a}; systemctl --machine=${a}@.host --user enable --now ${unitName(n)}. ` +
+          `Then give them the password from this revoke's render directory. Deleted cron and at jobs do not come back.`,
         kind: "manual",
       },
     ];

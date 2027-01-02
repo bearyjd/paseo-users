@@ -120,8 +120,10 @@ shell string.
    (confirm the account cannot read the operator's home; the step does not name the path), `verify-unreadable` checks
    against neighbours, and the manual `verify-app`.
 
-Revocation is the same as for any unix-account person: disable the unit, rotate the password, lock the account, end its
-processes, delete a waiting [password backup](20-separate-password-rotation.md). The account home is kept.
+Revocation is the same as for any unix-account person: disable the unit, rotate the password, lock and expire the
+account, end its processes, turn linger off, delete its crontab and at jobs, delete a waiting
+[password backup](20-separate-password-rotation.md). The account home, SSH keys and other user units are kept
+([11](11-daemon-per-person-runbook.md#revocation)).
 
 ## 4. What changes in the tool
 
@@ -241,7 +243,7 @@ What ran and worked:
 
 What to watch for:
 
-- `revoke` leaves linger on. Turn it off yourself.
+- `revoke` in that version left linger on. Later versions turn it off (not yet run on a real host).
 - `userdel -r` left two directories under `/tmp` owned by the old user id. Look for them and delete them
   ([11](11-daemon-per-person-runbook.md), Revocation).
 - `sudo ... revoke --apply` writes root-owned files into the revoke output directory.
